@@ -2,7 +2,7 @@ import { db } from './db.js';
 import { numberToHindiWords } from '@zubaan/shared';
 
 export interface ProposalPayload {
-  kind: string;
+  kind?: string;
   customer_name?: string;
   total_amount?: number;
   advance_paid?: number;

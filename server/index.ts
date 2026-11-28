@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { initDb } from './db.js';
@@ -29,37 +30,28 @@ if (process.env.DEMO_MODE !== 'false') {
 // API Routes
 app.use('/api', apiRouter);
 
-// Guest page route (/c/:token) serves guest app
-const clientDist = path.resolve(__dirname, '../client/dist');
+// Serve client build from client/dist (works whether running from server/ or server/dist/)
+const clientDist = fs.existsSync(path.resolve(process.cwd(), 'client/dist'))
+  ? path.resolve(process.cwd(), 'client/dist')
+  : fs.existsSync(path.resolve(__dirname, '../../client/dist'))
+  ? path.resolve(__dirname, '../../client/dist')
+  : path.resolve(__dirname, '../client/dist');
+
 app.use(express.static(clientDist));
 
 app.get('/c/:token', (req, res) => {
   const indexPath = path.join(clientDist, 'index.html');
-  res.sendFile(indexPath, (err) => {
-    if (err) {
-      res.status(200).send(`
-        <!DOCTYPE html>
-        <html>
-        <head><title>Zubaan - Guest</title><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-        <body style="font-family: sans-serif; background: #1a1a2e; color: #e8e8e8; padding: 20px;">
-          <h2>Zubaan Customer Link</h2>
-          <p>Please wait while the page loads...</p>
-          <script>window.GUEST_TOKEN = "${req.params.token}";</script>
-        </body>
-        </html>
-      `);
-    }
-  });
+  res.sendFile(indexPath);
 });
 
 // Fallback to client SPA
 app.get('*', (req, res) => {
   const indexPath = path.join(clientDist, 'index.html');
-  res.sendFile(indexPath, (err) => {
-    if (err) {
-      res.json({ message: 'Zubaan API Server running. Build client to see UI.' });
-    }
-  });
+  if (fs.existsSync(indexPath)) {
+    res.sendFile(indexPath);
+  } else {
+    res.status(500).json({ error: 'Client index.html not found at ' + indexPath });
+  }
 });
 
 app.listen(PORT, () => {
