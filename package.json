@@ -1,0 +1,19 @@
+{
+  "name": "zubaan",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["shared", "server", "client"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "build": "npm run build:shared && npm run build:server && npm run build:client",
+    "build:shared": "cd shared && npm run build",
+    "build:server": "cd server && npm run build",
+    "build:client": "cd client && npm run build",
+    "test": "npm run test:shared && npm run test:server",
+    "test:shared": "cd shared && npm run test",
+    "test:server": "cd server && npm run test",
+    "test:voice": "cd shared && npx vitest run --reporter=verbose"
+  }
+}

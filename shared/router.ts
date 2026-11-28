@@ -1,0 +1,684 @@
+// shared/router.ts — Intent router for multilingual voice input
+// Pipeline: raw → normalize → parseNumbers → parseDates → intent match → entity extraction
+
+import { normalize } from './normalize.js';
+import { parseNumbers, type ParsedNumber } from './numbers.js';
+import { parseDates, type ParsedDate } from './dates.js';
+import type { RouterResult } from './types.js';
+
+// ── Intent patterns ──
+// Each pattern: [regex or keywords, intent, module, needsConfirmation, entityExtractor?]
+
+interface IntentRule {
+  patterns: RegExp[];
+  intent: string;
+  module: string | null;
+  needsConfirmation: boolean;
+  priority: number; // higher = matched first
+}
+
+const INTENT_RULES: IntentRule[] = [
+  // ── Session control (must not match "dispute band karo") ──
+  {
+    patterns: [/^(band karo|stop|बंद करो|बंद|ruko)$/, /(?<!dispute\s)(?:^|\s)(band karo|बंद करो)(?:\s|$)/, /\b(stop|ruko)\b/],
+    intent: 'session.stop', module: null, needsConfirmation: false, priority: 95,
+  },
+
+  // ── Confirmation ──
+  {
+    patterns: [/^(haan|haan ji|हाँ|हां|sahi hai|सही है|theek hai|ठीक है|yes|ok|confirm)$/],
+    intent: 'confirm.yes', module: null, needsConfirmation: false, priority: 99,
+  },
+  {
+    patterns: [/^(nahi|नहीं|galat hai|गलत|cancel|no)$/],
+    intent: 'confirm.no', module: null, needsConfirmation: false, priority: 99,
+  },
+
+  // ── Debug ──
+  {
+    patterns: [/\b(debug dikhao|debug show|debug)\b/],
+    intent: 'debug.show', module: null, needsConfirmation: false, priority: 95,
+  },
+
+  // ── Help ──
+  {
+    patterns: [/\b(kya kar sakte ho|help|madad|मदद|क्या कर सकते हो)\b/],
+    intent: 'help', module: null, needsConfirmation: false, priority: 90,
+  },
+
+  // ── Language switch ──
+  {
+    patterns: [
+      /(?:sab kuch hindi|hindi mein|switch.*hindi|हिंदी में|हिन्दी|हिंदी)/,
+      /(?:kannada mein|switch.*kannada|ಕನ್ನಡ)/,
+      /(?:marathi.*mein|switch.*marathi|मराठी\s*मध्ये|मराठी\s*में|मराठी)/,
+      /(?:english mein|switch.*english|अंग्रेजी)/,
+    ],
+    intent: 'lang.switch', module: null, needsConfirmation: false, priority: 88,
+  },
+
+  // ── Navigation ──
+  {
+    patterns: [/\b(peeche jao|back|पीछे|वापस)\b/],
+    intent: 'nav.back', module: null, needsConfirmation: false, priority: 85,
+  },
+  {
+    patterns: [
+      /\b(promise ledger|ledger)\b.*\b(pe jao|kholiye|kholo|dikhao|open|go)\b/,
+      /\b(pe jao|kholiye|kholo|open|go)\b.*\b(promise ledger|ledger)\b/,
+      /\bpromise ledger pe jao\b/,
+      /\bpromise ledger\b/,
+    ],
+    intent: 'nav.open', module: 'promise-ledger', needsConfirmation: false, priority: 82,
+  },
+  {
+    patterns: [
+      /\b(futuresight)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
+      /\b(kholiye|kholo|open|pe jao)\b.*\b(futuresight)\b/,
+      /\bfuturesight kholiye\b/,
+      /\bfuturesight\b/,
+    ],
+    intent: 'nav.open', module: 'futuresight', needsConfirmation: false, priority: 82,
+  },
+  {
+    patterns: [
+      /\b(chainmind)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
+      /\bchainmind kholiye\b/,
+      /\bchainmind\b/,
+    ],
+    intent: 'nav.open', module: 'chainmind', needsConfirmation: false, priority: 82,
+  },
+  {
+    patterns: [
+      /\b(service ?dna)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
+      /\bservice ?dna\b/,
+    ],
+    intent: 'nav.open', module: 'service-dna', needsConfirmation: false, priority: 82,
+  },
+  {
+    patterns: [
+      /\b(visual ?promise)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
+      /\bvisual ?promise\b/,
+    ],
+    intent: 'nav.open', module: 'visual-promise', needsConfirmation: false, priority: 82,
+  },
+  {
+    patterns: [
+      /\b(dispute ?twin)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
+      /\bdispute ?twin\b/,
+    ],
+    intent: 'nav.open', module: 'dispute-twin', needsConfirmation: false, priority: 82,
+  },
+  {
+    patterns: [/\b(home|ghar|होम|घर)\b/],
+    intent: 'nav.open', module: 'home', needsConfirmation: false, priority: 80,
+  },
+  // ── Order history: "X ki/ka history" (customer + history, NOT bare "history dikhao") ──
+  {
+    patterns: [/\b\w+\s+(?:ji\s+)?(?:ki|ka)\s+history\b/],
+    intent: 'order.history', module: 'promise-ledger', needsConfirmation: false, priority: 81,
+  },
+  {
+    patterns: [/\b(history dikhao|हिस्ट्री दिखाओ)\b/],
+    intent: 'nav.open', module: 'history', needsConfirmation: false, priority: 80,
+  },
+
+  // ── Dispute (higher priority than session.stop so "dispute band karo" matches here) ──
+  {
+    patterns: [/\b(dispute|vivaad|विवाद)\b.*\b(dikhao|show|दिखाओ)\b/],
+    intent: 'dispute.show', module: 'dispute-twin', needsConfirmation: false, priority: 97,
+  },
+  {
+    patterns: [/\b(resolution propose|propose resolution)\b/],
+    intent: 'dispute.propose', module: 'dispute-twin', needsConfirmation: true, priority: 97,
+  },
+  {
+    patterns: [/\bdispute\b.*\b(band|close|बंद)\b/],
+    intent: 'dispute.close', module: 'dispute-twin', needsConfirmation: true, priority: 97,
+  },
+
+  // ── Spec / VisualPromise ──
+  {
+    patterns: [/\b(spec bhejo|spec share|spec send)\b/],
+    intent: 'spec.share', module: 'visual-promise', needsConfirmation: true, priority: 73,
+  },
+  {
+    patterns: [
+      /\b(kar do|change|badal|बदल)\b.*\b(colour|color|collar|sleeve|fabric)\b/,
+      /\b(colour|color|collar|sleeve|fabric)\b.*\b(kar do|change|badal|बदल)\b/,
+    ],
+    intent: 'spec.revise', module: 'visual-promise', needsConfirmation: true, priority: 72,
+  },
+  {
+    patterns: [/\b(collar|sleeve|colour|color|fabric|cut|finish|measurement)\b/],
+    intent: 'spec.create', module: 'visual-promise', needsConfirmation: true, priority: 70,
+  },
+
+  // ── Service DNA (must be higher priority than nav history) ──
+  {
+    patterns: [/\b(bike|car|splendor|activa|scooty)\b.*\b(history|service|सर्विस)\b/],
+    intent: 'service.query', module: 'service-dna', needsConfirmation: false, priority: 84,
+  },
+  {
+    patterns: [/\b(service record jodo|service add)\b/],
+    intent: 'service.add', module: 'service-dna', needsConfirmation: true, priority: 84,
+  },
+
+  // ── Risk / FutureSight ──
+  {
+    patterns: [
+      /\b(kis order mein risk|kaun.*kaam ruke|risk hai|at risk)\b/,
+      /\b(risk|जोखिम)\b.*\b(hai|है|dikhao|show)\b/,
+    ],
+    intent: 'risk.query', module: 'futuresight', needsConfirmation: false, priority: 65,
+  },
+  {
+    patterns: [/\b(subah ka briefing|morning briefing|briefing)\b/],
+    intent: 'briefing', module: 'futuresight', needsConfirmation: false, priority: 65,
+  },
+
+  // ── Dependencies / ChainMind ──
+  {
+    patterns: [/\b(nahi aaya|nahi aayi|not arrived|नहीं आया|delayed)\b/],
+    intent: 'dep.delay', module: 'chainmind', needsConfirmation: true, priority: 63,
+  },
+  {
+    patterns: [/\b(chahiye|need|चाहिए)\b.*\b(part|brake|chain|material|item)\b/],
+    intent: 'dep.link', module: 'chainmind', needsConfirmation: true, priority: 60,
+  },
+  {
+    patterns: [/\b(part|brake|chain|material|item)\b.*\b(chahiye|need|चाहिए)\b/],
+    intent: 'dep.link', module: 'chainmind', needsConfirmation: true, priority: 60,
+  },
+  {
+    patterns: [
+      /\b(aayega|aayegi|arrive|आएगा|आएगी)\b/,
+      /\btak\s+(aayega|aayegi)\b/,
+      /\b\w+\s+(?:friday|monday|tuesday|wednesday|thursday|saturday|sunday|kal|parso)\s+tak\s+aayega\b/,
+    ],
+    intent: 'dep.update', module: 'chainmind', needsConfirmation: true, priority: 60,
+  },
+
+  // ── Order operations (must be below nav and special intents) ──
+  {
+    patterns: [/\b(verify karo|verify|वेरिफ़ाई)\b/],
+    intent: 'order.verify', module: 'promise-ledger', needsConfirmation: false, priority: 55,
+  },
+  {
+    patterns: [/\b(kya bola tha|replay|sunao|सुनाओ|रीप्ले)\b/],
+    intent: 'order.replay', module: 'promise-ledger', needsConfirmation: false, priority: 55,
+  },
+  {
+    patterns: [
+      /\b(aaj|kal|parso)\b.*\b(kiska paisa|due|kya due)\b/,
+      /\b(kiska paisa|due|kya due)\b.*\b(aaj|kal|parso)\b/,
+      /\b(list|sabhi order|all orders|सभी ऑर्डर)\b/,
+    ],
+    intent: 'order.list', module: 'promise-ledger', needsConfirmation: false, priority: 52,
+  },
+
+  // ── order.payment: "X ne Y aur diye" ──
+  {
+    patterns: [
+      /\bne\b.*\b(diye|diya|dia|paid|payment|दिए|दिया|पेमेंट)\b/,
+      /\b(payment|पेमेंट)\b.*\b(mila|aaya|आया|मिला)\b/,
+      /\b(aur diye|aur diya)\b/,
+    ],
+    intent: 'order.payment', module: 'promise-ledger', needsConfirmation: true, priority: 50,
+  },
+
+  // ── order.date: "X ka delivery Friday kar do" ──
+  {
+    patterns: [
+      /\b(delivery|deliver|डिलीवरी)\b.*\b(kar do|karo|change|badal|बदल)\b/,
+      /\b(kar do|karo|change|badal)\b.*\b(delivery|डिलीवरी)\b/,
+      /\b(friday|monday|tuesday|wednesday|thursday|saturday|sunday|kal|parso)\b.*\b(kar do|karo)\b/,
+    ],
+    intent: 'order.date', module: 'promise-ledger', needsConfirmation: true, priority: 48,
+  },
+
+  // ── order.amend ──
+  {
+    patterns: [
+      /\b(mein|me)\b.*\b(blue|black|red|white|green)\b/,
+      /\b(shirts?|kurte?|pants?|pieces?)\b.*\b(mein|me)\b/,
+      /\b(wale|wali)\b.*\b(mein|me)\b/,
+    ],
+    intent: 'order.amend', module: 'promise-ledger', needsConfirmation: true, priority: 45,
+  },
+
+  // ── Sending ──
+  {
+    patterns: [
+      /\bko\b$/,
+      /\b(ko bhejo|ko send|को भेजो|sabko|सबको)\b/,
+    ],
+    intent: 'send.target', module: null, needsConfirmation: false, priority: 42,
+  },
+
+  // ── order.new: the catch-all for new orders (name + amount pattern) ──
+  // This is intentionally lower priority so more specific intents match first
+  {
+    patterns: [
+      /\b(ka|ke|ki)\b.*\b(advance|एडवांस)\b/,
+      /\b(naya order|new order|नया ऑर्डर)\b/,
+    ],
+    intent: 'order.new', module: 'promise-ledger', needsConfirmation: true, priority: 40,
+  },
+
+  // ── Hisaab ──
+  {
+    patterns: [/\b(aaj ka hisaab|hisaab|daily hisaab|हिसाब)\b/],
+    intent: 'hisaab', module: 'daily-hisaab', needsConfirmation: false, priority: 35,
+  },
+
+  // ── Stock ──
+  {
+    patterns: [/\b(khatam|out of stock|stock|स्टॉक)\b/],
+    intent: 'stock.update', module: 'stock', needsConfirmation: true, priority: 35,
+  },
+
+  // ── Reminder ──
+  {
+    patterns: [/\b(yaad dilana|remind|reminder|रिमाइंडर)\b/],
+    intent: 'reminder.create', module: 'reminders', needsConfirmation: true, priority: 35,
+  },
+
+  // ── Quote ──
+  {
+    patterns: [/\b(quote|कोट)\b.*\b(do|दो|bhejo)\b/],
+    intent: 'quote.create', module: 'quote', needsConfirmation: true, priority: 35,
+  },
+
+  // ── Broadcast ──
+  {
+    patterns: [/\b(sabko.*bhejo|broadcast|ब्रॉडकास्ट)\b/],
+    intent: 'broadcast.create', module: 'broadcast', needsConfirmation: true, priority: 35,
+  },
+
+  // ── Job card ──
+  {
+    patterns: [/\b(job card|chain aur|ho gaya|parts ka wait|ready)\b/],
+    intent: 'job.create', module: 'job-card', needsConfirmation: true, priority: 33,
+  },
+];
+
+// ── Entity extractors ──
+
+/**
+ * Extract customer name from text.
+ * Looks for "X ji", "X ne", "X ka/ki/ke", "X ko" patterns.
+ */
+function extractCustomerName(text: string): string | null {
+  // Pattern: Name + ji
+  const jiMatch = text.match(/\b([a-zA-Z\u0900-\u097F]+)\s+ji\b/i);
+  if (jiMatch) return capitalize(jiMatch[1]) + ' ji';
+
+  // Pattern: Name + ne/ka/ki/ke/ko (at start or after certain words)
+  const namePatterns = [
+    /^([a-zA-Z\u0900-\u097F]+)\s+(?:ne|ka|ki|ke|ko)\b/i,
+    /\b([a-zA-Z\u0900-\u097F]+)\s+(?:ne|ka|ki|ke|ko)\b/i,
+  ];
+  for (const p of namePatterns) {
+    const m = text.match(p);
+    if (m) {
+      const name = m[1].toLowerCase();
+      // Skip common non-name words
+      if (!isCommonWord(name)) return capitalize(m[1]);
+    }
+  }
+
+  return null;
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+const COMMON_WORDS = new Set([
+  'aaj', 'kal', 'parso', 'kiska', 'kya', 'sabhi', 'sab', 'us', 'is',
+  'naya', 'new', 'promise', 'delivery', 'payment', 'advance', 'order',
+  'mein', 'mera', 'tera', 'uska', 'iska', 'yeh', 'woh', 'koi',
+  'ek', 'do', 'teen', 'char', 'paanch', 'total', 'balance',
+]);
+
+function isCommonWord(word: string): boolean {
+  return COMMON_WORDS.has(word.toLowerCase());
+}
+
+/**
+ * Extract language target from a language switch command.
+ */
+function extractLanguageTarget(text: string): string | null {
+  if (/hindi|हिंदी|हिन्दी/.test(text)) return 'hi-IN';
+  if (/kannada|ಕನ್ನಡ/.test(text)) return 'kn-IN';
+  if (/marathi|मराठी/.test(text)) return 'mr-IN';
+  if (/english|अंग्रेजी/.test(text)) return 'en-IN';
+  return null;
+}
+
+/**
+ * Extract module target from a navigation command.
+ */
+function extractNavTarget(text: string): string | null {
+  if (/promise\s*ledger|ledger/.test(text)) return 'promise-ledger';
+  if (/futuresight/.test(text)) return 'futuresight';
+  if (/chainmind/.test(text)) return 'chainmind';
+  if (/service\s*dna/.test(text)) return 'service-dna';
+  if (/visual\s*promise/.test(text)) return 'visual-promise';
+  if (/dispute\s*twin/.test(text)) return 'dispute-twin';
+  if (/history/.test(text)) return 'history';
+  if (/home|ghar|होम/.test(text)) return 'home';
+  if (/job\s*card/.test(text)) return 'job-card';
+  if (/hisaab|हिसाब/.test(text)) return 'daily-hisaab';
+  if (/stock/.test(text)) return 'stock';
+  if (/reminder/.test(text)) return 'reminders';
+  if (/quote/.test(text)) return 'quote';
+  if (/broadcast/.test(text)) return 'broadcast';
+  return null;
+}
+
+/**
+ * Build entities for order.new from parsed numbers and dates.
+ */
+function extractOrderEntities(
+  text: string,
+  numbers: ParsedNumber[],
+  dates: ParsedDate[]
+): { entities: Record<string, unknown>; missing: string[] } {
+  const entities: Record<string, unknown> = {};
+  const missing: string[] = [];
+
+  // Customer name
+  const customer = extractCustomerName(text);
+  if (customer) entities.customer_name = customer;
+  else missing.push('customer_name');
+
+  // Amount parsing: look for total and advance
+  if (numbers.length >= 2) {
+    // Determine which number is total and which is advance.
+    // The word "advance" (or "एडवांस") appearing after the second number means
+    // the second is advance. If "advance" appears before or near the first number,
+    // the first is advance.
+    const advanceIdx = text.indexOf('advance');
+    const advanceIdxDev = text.indexOf('एडवांस');
+    const advPos = advanceIdx >= 0 ? advanceIdx : advanceIdxDev;
+
+    // Find the text positions of each number
+    const firstNumEnd = numbers[0].endWord;
+    const secondNumStart = numbers[1].startWord;
+
+    // If "advance" appears and is closer to / after the second number, second is advance
+    // Default: first is total, second is advance (most common: "2000 ka 1000 advance")
+    if (advPos >= 0) {
+      // Check if "advance" appears in the tokens before the first number
+      const tokens = text.split(/\s+/);
+      const advTokenIdx = tokens.findIndex(t => t === 'advance' || t === 'एडवांस');
+      if (advTokenIdx >= 0 && advTokenIdx < numbers[0].startWord) {
+        // "advance 1000, total 2000" — first is advance
+        entities.advance_paid = numbers[0].value;
+        entities.total_amount = numbers[1].value;
+      } else {
+        // Default: first is total, second is advance
+        entities.total_amount = numbers[0].value;
+        entities.advance_paid = numbers[1].value;
+      }
+    } else {
+      // No "advance" keyword; assume first is total, second is advance
+      entities.total_amount = numbers[0].value;
+      entities.advance_paid = numbers[1].value;
+    }
+    entities.balance = (entities.total_amount as number) - (entities.advance_paid as number);
+  } else if (numbers.length === 1) {
+    entities.total_amount = numbers[0].value;
+    missing.push('advance_paid');
+  } else {
+    missing.push('total_amount');
+  }
+
+  // Date: check context — "pay karna hai" vs "delivery"
+  if (dates.length > 0) {
+    const paymentCtx = /pay|paisa|payment|पेमेंट/.test(text);
+    const deliveryCtx = /deliver|delivery|डिलीवरी/.test(text);
+    if (paymentCtx) {
+      entities.payment_due_date = dates[0].date;
+    } else if (deliveryCtx) {
+      entities.delivery_date = dates[0].date;
+    } else {
+      // Default: payment due date if "baad" / "din" present, else general
+      entities.payment_due_date = dates[0].date;
+    }
+  }
+
+  // Cross-check balance
+  if (entities.total_amount !== undefined && entities.advance_paid !== undefined) {
+    const computed = (entities.total_amount as number) - (entities.advance_paid as number);
+    if (computed < 0) {
+      // Advance exceeds total — flag
+      missing.push('balance_mismatch');
+    }
+    entities.balance = computed;
+  }
+
+  return { entities, missing };
+}
+
+/**
+ * Build entities for order.payment.
+ */
+function extractPaymentEntities(
+  text: string,
+  numbers: ParsedNumber[]
+): { entities: Record<string, unknown>; missing: string[] } {
+  const entities: Record<string, unknown> = {};
+  const missing: string[] = [];
+
+  const customer = extractCustomerName(text);
+  if (customer) entities.customer_name = customer;
+  else missing.push('customer_name');
+
+  if (numbers.length > 0) {
+    entities.amount = numbers[0].value;
+  } else {
+    missing.push('amount');
+  }
+
+  return { entities, missing };
+}
+
+/**
+ * Main router function.
+ * Takes raw transcript text and returns structured intent + entities.
+ */
+export function route(raw: string): RouterResult {
+  const normalized = normalize(raw);
+
+  if (!normalized) {
+    return {
+      intent: 'unknown',
+      module: null,
+      entities: {},
+      missing: [],
+      needsConfirmation: false,
+      confidence: 0,
+      raw,
+      normalized: '',
+    };
+  }
+
+  const numbers = parseNumbers(normalized);
+  const dates = parseDates(normalized);
+
+  // Sort rules by priority descending
+  const sortedRules = [...INTENT_RULES].sort((a, b) => b.priority - a.priority);
+
+  for (const rule of sortedRules) {
+    for (const pattern of rule.patterns) {
+      if (pattern.test(normalized)) {
+        let entities: Record<string, unknown> = {};
+        let missing: string[] = [];
+        let module = rule.module;
+
+        // Extract entities based on intent
+        switch (rule.intent) {
+          case 'order.new': {
+            const result = extractOrderEntities(normalized, numbers, dates);
+            entities = result.entities;
+            missing = result.missing;
+            break;
+          }
+          case 'order.payment': {
+            const result = extractPaymentEntities(normalized, numbers);
+            entities = result.entities;
+            missing = result.missing;
+            break;
+          }
+          case 'order.date': {
+            const customer = extractCustomerName(normalized);
+            if (customer) entities.customer_name = customer;
+            else missing.push('customer_name');
+            if (dates.length > 0) {
+              entities.delivery_date = dates[0].date;
+            } else missing.push('delivery_date');
+            break;
+          }
+          case 'order.history':
+          case 'order.replay':
+          case 'order.verify': {
+            const customer = extractCustomerName(normalized);
+            if (customer) entities.customer_name = customer;
+            break;
+          }
+          case 'order.amend': {
+            const customer = extractCustomerName(normalized);
+            if (customer) entities.customer_name = customer;
+            // Extract spec details from text
+            entities.specification = normalized;
+            break;
+          }
+          case 'lang.switch': {
+            const lang = extractLanguageTarget(normalized);
+            if (lang) entities.language = lang;
+            break;
+          }
+          case 'nav.open': {
+            const target = extractNavTarget(normalized);
+            if (target) module = target;
+            entities.target = module;
+            break;
+          }
+          case 'send.target': {
+            const customer = extractCustomerName(normalized);
+            if (customer) entities.customer_name = customer;
+            if (/sabko|सबको|all/.test(normalized)) entities.all = true;
+            break;
+          }
+          case 'dep.link':
+          case 'dep.update':
+          case 'dep.delay': {
+            // Extract dependency name (part name like "brake pad")
+            const depMatch = normalized.match(/\b(brake\s*pad|chain|part|material|(?:\w+\s+pad))\b/i);
+            if (depMatch) entities.dependency_name = depMatch[0];
+            const customer = extractCustomerName(normalized);
+            if (customer) entities.customer_name = customer;
+            if (dates.length > 0) entities.expected_date = dates[0].date;
+            break;
+          }
+          case 'risk.query': {
+            // No specific entities needed
+            break;
+          }
+          case 'service.query': {
+            const customer = extractCustomerName(normalized);
+            if (customer) entities.customer_name = customer;
+            // Extract asset name
+            const assetMatch = normalized.match(/\b(bike|car|splendor|activa|scooty|scooter)\b/i);
+            if (assetMatch) entities.asset = assetMatch[0];
+            break;
+          }
+          case 'spec.create':
+          case 'spec.revise': {
+            // Extract spec fields
+            const colourMatch = normalized.match(/\b(?:colour|color)\s+(\w+)/);
+            if (colourMatch) entities.colour = colourMatch[1];
+            const collarMatch = normalized.match(/\b(?:collar)\s+(\w+)/);
+            if (collarMatch) entities.collar = collarMatch[1];
+            const sleeveMatch = normalized.match(/\b(?:sleeve)\s+(\w+)/);
+            if (sleeveMatch) entities.sleeve = sleeveMatch[1];
+            break;
+          }
+          case 'confirm.edit': {
+            // Extract corrected values
+            if (numbers.length > 0) entities.corrected_value = numbers[0].value;
+            break;
+          }
+          default:
+            break;
+        }
+
+        // Add numbers and dates to entities if present and not already extracted
+        if (numbers.length > 0 && !entities.total_amount && !entities.amount) {
+          entities._numbers = numbers.map(n => n.value);
+        }
+        if (dates.length > 0 && !entities.delivery_date && !entities.payment_due_date && !entities.expected_date) {
+          entities._dates = dates.map(d => d.date);
+        }
+
+        return {
+          intent: rule.intent,
+          module: module,
+          entities,
+          missing,
+          needsConfirmation: rule.needsConfirmation,
+          confidence: 0.85,
+          raw,
+          normalized,
+        };
+      }
+    }
+  }
+
+  // ── Fallback: try to detect order.new by presence of name + number ──
+  const customer = extractCustomerName(normalized);
+  if (customer && numbers.length > 0) {
+    const result = extractOrderEntities(normalized, numbers, dates);
+    return {
+      intent: 'order.new',
+      module: 'promise-ledger',
+      entities: result.entities,
+      missing: result.missing,
+      needsConfirmation: true,
+      confidence: 0.6,
+      raw,
+      normalized,
+    };
+  }
+
+  // ── Confirm edit: correction while proposal pending ──
+  // "nahi, 7000 tha" or "advance 1500 hai"
+  if (numbers.length > 0 && /\b(tha|hai|था|है|nahi)\b/.test(normalized)) {
+    return {
+      intent: 'confirm.edit',
+      module: null,
+      entities: { corrected_value: numbers[0].value },
+      missing: [],
+      needsConfirmation: false,
+      confidence: 0.5,
+      raw,
+      normalized,
+    };
+  }
+
+  return {
+    intent: 'unknown',
+    module: null,
+    entities: {},
+    missing: [],
+    needsConfirmation: false,
+    confidence: 0,
+    raw,
+    normalized,
+  };
+}
+
+export { extractCustomerName, extractLanguageTarget, extractNavTarget };

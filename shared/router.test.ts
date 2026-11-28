@@ -1,0 +1,262 @@
+// shared/router.test.ts — Comprehensive router tests including all fixtures
+import { describe, it, expect } from 'vitest';
+import { route, extractCustomerName, extractLanguageTarget } from './router';
+import { parseNumbers } from './numbers';
+import { parseDates } from './dates';
+import fixtures from './fixtures/utterances.json';
+
+describe('extractCustomerName', () => {
+  it('extracts "Sharma ji"', () => {
+    expect(extractCustomerName('sharma ji 2000 ka')).toBe('Sharma ji');
+  });
+
+  it('extracts "Gupta ji"', () => {
+    expect(extractCustomerName('gupta ji ne 1000 diya')).toBe('Gupta ji');
+  });
+
+  it('extracts name from "X ne" pattern', () => {
+    expect(extractCustomerName('rahul ne 500 diye')).toBe('Rahul');
+  });
+
+  it('extracts name from "X ka" pattern', () => {
+    expect(extractCustomerName('sharma ji ka delivery')).toBe('Sharma ji');
+  });
+
+  it('returns null for no name', () => {
+    expect(extractCustomerName('naya order')).toBeNull();
+  });
+
+  it('does not extract common words as names', () => {
+    expect(extractCustomerName('aaj ka hisaab')).toBeNull();
+  });
+});
+
+describe('extractLanguageTarget', () => {
+  it('extracts Hindi', () => {
+    expect(extractLanguageTarget('sab kuch hindi mein karo')).toBe('hi-IN');
+  });
+
+  it('extracts Kannada', () => {
+    expect(extractLanguageTarget('kannada mein bolo')).toBe('kn-IN');
+  });
+
+  it('extracts Marathi', () => {
+    expect(extractLanguageTarget('मराठी मध्ये बोला')).toBe('mr-IN');
+  });
+
+  it('extracts English', () => {
+    expect(extractLanguageTarget('switch to english')).toBe('en-IN');
+  });
+});
+
+describe('route — intent matching', () => {
+  // ── Confirmation ──
+  it('routes "haan" to confirm.yes', () => {
+    expect(route('haan').intent).toBe('confirm.yes');
+  });
+
+  it('routes "nahi" to confirm.no', () => {
+    expect(route('nahi').intent).toBe('confirm.no');
+  });
+
+  it('routes "theek hai" to confirm.yes', () => {
+    expect(route('theek hai').intent).toBe('confirm.yes');
+  });
+
+  // ── Session ──
+  it('routes "band karo" to session.stop', () => {
+    expect(route('band karo').intent).toBe('session.stop');
+  });
+
+  it('routes "stop" to session.stop', () => {
+    expect(route('stop').intent).toBe('session.stop');
+  });
+
+  // ── Navigation ──
+  it('routes "Promise Ledger pe jao" to nav.open', () => {
+    const result = route('Promise Ledger pe jao');
+    expect(result.intent).toBe('nav.open');
+    expect(result.module).toBe('promise-ledger');
+  });
+
+  it('routes "FutureSight kholiye" to nav.open', () => {
+    const result = route('FutureSight kholiye');
+    expect(result.intent).toBe('nav.open');
+    expect(result.module).toBe('futuresight');
+  });
+
+  it('routes "history dikhao" to nav.open', () => {
+    const result = route('history dikhao');
+    expect(result.intent).toBe('nav.open');
+  });
+
+  it('routes "peeche jao" to nav.back', () => {
+    expect(route('peeche jao').intent).toBe('nav.back');
+  });
+
+  // ── Language ──
+  it('routes "sab kuch Hindi mein karo" to lang.switch', () => {
+    const result = route('sab kuch Hindi mein karo');
+    expect(result.intent).toBe('lang.switch');
+    expect(result.entities.language).toBe('hi-IN');
+  });
+
+  // ── Help ──
+  it('routes "kya kar sakte ho?" to help', () => {
+    expect(route('kya kar sakte ho?').intent).toBe('help');
+  });
+
+  // ── Order new ──
+  it('routes core example to order.new with correct entities', () => {
+    const result = route('Sharma ji, 2000 ka, 1000 advance, 4 din ke baad pay karna hai');
+    expect(result.intent).toBe('order.new');
+    expect(result.entities.customer_name).toBe('Sharma ji');
+    expect(result.entities.total_amount).toBe(2000);
+    expect(result.entities.advance_paid).toBe(1000);
+    expect(result.entities.balance).toBe(1000);
+    expect(result.needsConfirmation).toBe(true);
+  });
+
+  it('routes Hindi word numbers to order.new', () => {
+    const result = route('sharma ji do hazaar ka ek hazaar advance char din baad');
+    expect(result.intent).toBe('order.new');
+    expect(result.entities.customer_name).toBe('Sharma ji');
+    expect(result.entities.total_amount).toBe(2000);
+    expect(result.entities.advance_paid).toBe(1000);
+    expect(result.entities.balance).toBe(1000);
+  });
+
+  // ── Order payment ──
+  it('routes payment to order.payment', () => {
+    const result = route('Sharma ji ne 500 aur diye');
+    expect(result.intent).toBe('order.payment');
+    expect(result.entities.customer_name).toBe('Sharma ji');
+    expect(result.entities.amount).toBe(500);
+    expect(result.needsConfirmation).toBe(true);
+  });
+
+  // ── Order date change ──
+  it('routes date change to order.date', () => {
+    const result = route('Sharma ji ka delivery Friday kar do');
+    expect(result.intent).toBe('order.date');
+    expect(result.entities.customer_name).toBe('Sharma ji');
+  });
+
+  // ── Dependency ──
+  it('routes "brake pad nahi aaya" to dep.delay', () => {
+    expect(route('brake pad nahi aaya').intent).toBe('dep.delay');
+  });
+
+  // ── Risk ──
+  it('routes "kis order mein risk hai" to risk.query', () => {
+    expect(route('kis order mein risk hai').intent).toBe('risk.query');
+  });
+
+  // ── Spec ──
+  it('routes spec creation', () => {
+    const result = route('Kurte ka collar round, sleeve full, colour blue');
+    expect(result.intent).toBe('spec.create');
+    expect(result.entities.collar).toBe('round');
+    expect(result.entities.sleeve).toBe('full');
+    expect(result.entities.colour).toBe('blue');
+  });
+
+  // ── Dispute ──
+  it('routes dispute show', () => {
+    expect(route('Gupta ji ka dispute dikhao').intent).toBe('dispute.show');
+  });
+
+  // ── Service ──
+  it('routes service query', () => {
+    const result = route('Rahul ki bike ki history');
+    expect(result.intent).toBe('service.query');
+  });
+
+  // ── Sending ──
+  it('routes "sabko" to send.target with all=true', () => {
+    const result = route('sabko');
+    expect(result.intent).toBe('send.target');
+    expect(result.entities.all).toBe(true);
+  });
+
+  // ── Debug ──
+  it('routes "debug dikhao" to debug.show', () => {
+    expect(route('debug dikhao').intent).toBe('debug.show');
+  });
+
+  // ── Unknown ──
+  it('returns unknown for gibberish', () => {
+    expect(route('asdfghjkl').intent).toBe('unknown');
+  });
+
+  it('returns unknown for empty input', () => {
+    expect(route('').intent).toBe('unknown');
+  });
+
+  // ── Confidence ──
+  it('has confidence > 0 for matched intents', () => {
+    expect(route('haan').confidence).toBeGreaterThan(0);
+  });
+
+  it('has confidence 0 for unknown', () => {
+    expect(route('asdfghjkl').confidence).toBe(0);
+  });
+
+  // ── needsConfirmation ──
+  it('order.new needs confirmation', () => {
+    expect(route('naya order Verma ji 3000').needsConfirmation).toBe(true);
+  });
+
+  it('nav.open does not need confirmation', () => {
+    expect(route('Promise Ledger pe jao').needsConfirmation).toBe(false);
+  });
+
+  it('help does not need confirmation', () => {
+    expect(route('help').needsConfirmation).toBe(false);
+  });
+});
+
+describe('route — fixtures from utterances.json', () => {
+  const fixtureEntries = fixtures as Array<{
+    input: string;
+    lang: string;
+    expected: Record<string, unknown>;
+  }>;
+
+  for (const fixture of fixtureEntries) {
+    it(`"${fixture.input}" → ${JSON.stringify(fixture.expected)}`, () => {
+      // For number-only and date-only fixtures, test the parsers directly
+      if (fixture.expected._numbers) {
+        const nums = parseNumbers(fixture.input.toLowerCase());
+        const expectedNums = fixture.expected._numbers as number[];
+        expect(nums.length).toBeGreaterThanOrEqual(1);
+        expect(nums[0].value).toBe(expectedNums[0]);
+        return;
+      }
+
+      if (fixture.expected._dates_present) {
+        const dates = parseDates(fixture.input.toLowerCase());
+        expect(dates.length).toBeGreaterThanOrEqual(1);
+        return;
+      }
+
+      // For intent fixtures
+      const result = route(fixture.input);
+
+      if (fixture.expected.intent) {
+        expect(result.intent).toBe(fixture.expected.intent);
+      }
+
+      if (fixture.expected.module) {
+        expect(result.module).toBe(fixture.expected.module);
+      }
+
+      if (fixture.expected.entities) {
+        const expectedEntities = fixture.expected.entities as Record<string, unknown>;
+        for (const [key, value] of Object.entries(expectedEntities)) {
+          expect(result.entities[key]).toBe(value);
+        }
+      }
+    });
+  }
+});
