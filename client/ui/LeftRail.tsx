@@ -11,10 +11,11 @@ const MODULES: ModuleItem[] = [
   { id: 'promise-ledger', name: 'Promise Ledger', hint: 'bolo: Promise Ledger pe jao' },
   { id: 'futuresight', name: 'FutureSight', hint: 'bolo: FutureSight kholiye' },
   { id: 'chainmind', name: 'ChainMind', hint: 'bolo: ChainMind kholiye' },
-  { id: 'service-dna', name: 'ServiceDNA', hint: 'bolo: ServiceDNA' },
-  { id: 'visual-promise', name: 'VisualPromise', hint: 'bolo: VisualPromise' },
-  { id: 'dispute-twin', name: 'DisputeTwin', hint: 'bolo: DisputeTwin' },
+  { id: 'service-dna', name: 'ServiceDNA', hint: 'bolo: Rahul ki bike ki history' },
+  { id: 'dispute-twin', name: 'DisputeTwin', hint: 'bolo: Gupta ji ka dispute dikhao' },
+  { id: 'visual-promise', name: 'VisualPromise', hint: 'bolo: VisualPromise kholo' },
   { id: 'daily-hisaab', name: 'Daily Hisaab', hint: 'bolo: aaj ka hisaab' },
+  { id: 'settings', name: 'Settings', hint: 'settings aur demo reset' },
 ];
 
 interface LeftRailProps {

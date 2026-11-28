@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import type { SessionState, Language, RouterResult } from '@zubaan/shared';
 import { VoiceSession } from '../voice/session.js';
 import { setupHotkeys } from '../voice/hotkey.js';
+import { openFloatingPill, updatePillContent } from '../voice/pip.js';
 import { TopBar } from '../ui/TopBar.js';
 import { LeftRail } from '../ui/LeftRail.js';
 import { MicOrb } from '../ui/MicOrb.js';
@@ -10,6 +11,12 @@ import { DebugPanel } from '../ui/DebugPanel.js';
 import { Home } from '../modules/Home.js';
 import { PromiseLedger } from '../modules/PromiseLedger.js';
 import { FutureSight } from '../modules/FutureSight.js';
+import { ChainMind } from '../modules/ChainMind.js';
+import { ServiceDNA } from '../modules/ServiceDNA.js';
+import { DisputeTwin } from '../modules/DisputeTwin.js';
+import { VisualPromise } from '../modules/VisualPromise.js';
+import { DailyHisaab } from '../modules/DailyHisaab.js';
+import { Settings } from '../modules/Settings.js';
 
 export const App: React.FC = () => {
   const [sessionState, setSessionState] = useState<SessionState>('IDLE');
@@ -28,11 +35,15 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const session = new VoiceSession(
-      (s) => setSessionState(s),
+      (s) => {
+        setSessionState(s);
+        updatePillContent(s, transcript);
+      },
       (text, isFinal) => {
         if (isFinal) {
           setTranscript(text);
           setInterimTranscript('');
+          updatePillContent(sessionState, text);
         } else {
           setInterimTranscript(text);
         }
@@ -45,6 +56,13 @@ export const App: React.FC = () => {
       toggleSession();
     });
 
+    const handleVisibilityChange = () => {
+      if (document.hidden && sessionState === 'LISTENING') {
+        openFloatingPill(sessionState, transcript, () => session.stop());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     fetch('/api/pending-proposal')
       .then((r) => r.json())
       .then((p) => {
@@ -54,9 +72,10 @@ export const App: React.FC = () => {
 
     return () => {
       cleanupHotkeys();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       session.stop();
     };
-  }, []);
+  }, [transcript, sessionState]);
 
   const toggleSession = () => {
     if (!sessionRef.current) return;
@@ -195,14 +214,12 @@ export const App: React.FC = () => {
             {currentModule === 'home' && <Home onNavigate={(m) => setCurrentModule(m)} />}
             {currentModule === 'promise-ledger' && <PromiseLedger />}
             {currentModule === 'futuresight' && <FutureSight />}
-            {currentModule !== 'home' &&
-              currentModule !== 'promise-ledger' &&
-              currentModule !== 'futuresight' && (
-                <div className="p-8 text-center text-gray-400">
-                  <h3 className="text-base font-bold text-white capitalize">{currentModule}</h3>
-                  <p className="text-xs mt-2">Module is active and ready for voice commands.</p>
-                </div>
-              )}
+            {currentModule === 'chainmind' && <ChainMind />}
+            {currentModule === 'service-dna' && <ServiceDNA />}
+            {currentModule === 'dispute-twin' && <DisputeTwin />}
+            {currentModule === 'visual-promise' && <VisualPromise />}
+            {currentModule === 'daily-hisaab' && <DailyHisaab />}
+            {currentModule === 'settings' && <Settings />}
           </div>
         </main>
 
