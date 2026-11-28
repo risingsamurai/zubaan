@@ -8,6 +8,52 @@ import { route as sharedRoute } from '@zubaan/shared';
 
 export const apiRouter = Router();
 
+// Server-Sent Events subscribers
+const sseClients = new Set<(event: string, data: any) => void>();
+
+export function broadcastDataChange(reason: string) {
+  for (const client of sseClients) {
+    try {
+      client('data.changed', { reason, timestamp: new Date().toISOString() });
+    } catch (e) {}
+  }
+}
+
+// GET /api/stream (Server-Sent Events)
+apiRouter.get('/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  const sendEvent = (event: string, data: any) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  sseClients.add(sendEvent);
+  sendEvent('connected', { ok: true });
+
+  req.on('close', () => {
+    sseClients.delete(sendEvent);
+  });
+});
+
+// GET /api/stats (Live counts for DeepTrace home)
+apiRouter.get('/stats', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  const openPromises = (db.prepare("SELECT COUNT(*) as c FROM commitments WHERE owner_id = ? AND status != 'delivered'").get(ownerId) as any)?.c || 0;
+  const toCollect = (db.prepare("SELECT SUM(balance) as s FROM commitments WHERE owner_id = ?").get(ownerId) as any)?.s || 0;
+  const itemsAtRisk = (db.prepare("SELECT COUNT(*) as c FROM dependencies WHERE owner_id = ? AND status = 'delayed'").get(ownerId) as any)?.c || 0;
+  const dueThisWeek = (db.prepare("SELECT COUNT(*) as c FROM commitments WHERE owner_id = ? AND delivery_date IS NOT NULL").get(ownerId) as any)?.c || 0;
+
+  res.json({
+    openPromises,
+    toCollect: toCollect || 0,
+    itemsAtRisk,
+    dueThisWeek,
+  });
+});
+
 // GET /api/config
 apiRouter.get('/config', (req, res) => {
   res.json({
@@ -156,6 +202,7 @@ function executeProposal(proposalId: number, ownerId: number) {
       now
     );
 
+    broadcastDataChange('order.created');
     return { commitment_id: commitmentId, token, hash };
   } else if (proposalRow.kind === 'order.payment') {
     const custName = payload.customer_name;
@@ -187,6 +234,7 @@ function executeProposal(proposalId: number, ownerId: number) {
         VALUES (?, ?, 'payment', 'owner', ?, ?, ?, ?)
       `).run(comm.id, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
 
+      broadcastDataChange('payment.received');
       return { commitment_id: comm.id, new_balance: newBal, hash };
     }
   } else if (proposalRow.kind === 'dep.delay') {
@@ -385,6 +433,7 @@ apiRouter.post('/guest/:token/respond', (req, res) => {
       VALUES (?, ?, 'acknowledged', 'customer', ?, ?, ?, ?)
     `).run(commitmentId, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
 
+    broadcastDataChange('customer.acknowledged');
     return res.json({ status: 'acknowledged', hash });
   } else {
     db.prepare("UPDATE commitments SET status = 'disputed', current_version = ?, updated_at = ? WHERE id = ?").run(
