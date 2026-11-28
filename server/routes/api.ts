@@ -1,0 +1,346 @@
+import { Router } from 'express';
+import crypto from 'crypto';
+import { db } from '../db.js';
+import { computeHash, verifyChain, type StoredEvent } from '../hashchain.js';
+import { createProposal, getPendingProposal, generateReadbackText } from '../assistant.js';
+import { route as sharedRoute, numberToHindiWords } from '@zubaan/shared';
+
+export const apiRouter = Router();
+
+// GET /api/config
+apiRouter.get('/config', (req, res) => {
+  res.json({
+    speech_provider: process.env.SPEECH_PROVIDER || 'browser',
+    has_sarvam: Boolean(process.env.SARVAM_API_KEY),
+    has_wispr: Boolean(process.env.WISPR_API_KEY),
+    llm_provider: process.env.LLM_PROVIDER || 'rules',
+    demo_mode: process.env.DEMO_MODE !== 'false',
+    tz: process.env.TZ || 'Asia/Kolkata',
+  });
+});
+
+// POST /api/route (Voice / typed-command router endpoint)
+apiRouter.post('/route', (req, res) => {
+  const { text, owner_id = 1 } = req.body;
+  if (!text || typeof text !== 'string') {
+    return res.status(400).json({ error: 'Text required' });
+  }
+
+  const result = sharedRoute(text);
+  const pending = getPendingProposal(owner_id);
+
+  // Check if this is a confirmation for a pending proposal
+  if (pending) {
+    if (result.intent === 'confirm.yes') {
+      // Execute the pending proposal
+      const confirmed = executeProposal(pending.id, owner_id);
+      return res.json({
+        route: result,
+        executed_proposal: confirmed,
+        message: 'Action completed and recorded with tamper-evident hash.',
+      });
+    } else if (result.intent === 'confirm.no') {
+      // Cancel proposal
+      db.prepare("UPDATE proposals SET status = 'rejected', resolved_at = ? WHERE id = ?").run(
+        new Date().toISOString(),
+        pending.id
+      );
+      return res.json({
+        route: result,
+        cancelled_proposal: pending,
+        message: 'Action cancelled.',
+      });
+    } else if (result.intent === 'confirm.edit' && result.entities.corrected_value != null) {
+      // Edit the pending proposal
+      const payload = pending.payload;
+      if (payload.total_amount != null && payload.advance_paid != null) {
+        payload.total_amount = Number(result.entities.corrected_value);
+        payload.balance = payload.total_amount - payload.advance_paid;
+      }
+      const newReadback = generateReadbackText(pending.kind, payload);
+      db.prepare("UPDATE proposals SET payload_json = ?, readback_text = ? WHERE id = ?").run(
+        JSON.stringify(payload),
+        newReadback,
+        pending.id
+      );
+      return res.json({
+        route: result,
+        updated_proposal: { ...pending, payload, readback_text: newReadback },
+      });
+    }
+  }
+
+  // If intent requires confirmation, create a proposal
+  let proposal = null;
+  if (result.needsConfirmation) {
+    proposal = createProposal(owner_id, result.intent, result.entities);
+  }
+
+  res.json({
+    route: result,
+    pending_proposal: proposal || pending,
+  });
+});
+
+function executeProposal(proposalId: number, ownerId: number) {
+  const proposalRow = db.prepare('SELECT * FROM proposals WHERE id = ?').get(proposalId) as {
+    id: number;
+    kind: string;
+    payload_json: string;
+    status: string;
+  };
+  if (!proposalRow || proposalRow.status !== 'pending') return null;
+
+  const payload = JSON.parse(proposalRow.payload_json);
+  const now = new Date().toISOString();
+
+  // Guard against duplicate approvals / mark resolved
+  db.prepare("UPDATE proposals SET status = 'confirmed', resolved_at = ? WHERE id = ?").run(now, proposalId);
+
+  if (proposalRow.kind === 'order.new') {
+    // Find or create customer
+    const custName = payload.customer_name || 'Customer';
+    let cust = db.prepare('SELECT id FROM customers WHERE owner_id = ? AND name LIKE ?').get(ownerId, custName) as { id: number } | undefined;
+    let customerId: number;
+    if (!cust) {
+      const ci = db.prepare('INSERT INTO customers (owner_id, name, created_at) VALUES (?, ?, ?)').run(ownerId, custName, now);
+      customerId = Number(ci.lastInsertRowid);
+    } else {
+      customerId = cust.id;
+    }
+
+    const total = Number(payload.total_amount || 0);
+    const advance = Number(payload.advance_paid || 0);
+    const balance = total - advance;
+
+    const cStmt = db.prepare(`
+      INSERT INTO commitments (owner_id, customer_id, customer_name, total_amount, advance_paid, balance, delivery_date, payment_due_date, status, current_version, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private_note', 1, ?, ?)
+    `);
+    const cInfo = cStmt.run(ownerId, customerId, custName, total, advance, balance, payload.delivery_date || null, payload.payment_due_date || null, now, now);
+    const commitmentId = Number(cInfo.lastInsertRowid);
+
+    const eventPayload = {
+      action: 'order.created',
+      customer_name: custName,
+      total_amount: total,
+      advance_paid: advance,
+      balance,
+      delivery_date: payload.delivery_date || null,
+      payment_due_date: payload.payment_due_date || null,
+    };
+    const hash = computeHash('GENESIS', eventPayload, '', now);
+
+    db.prepare(`
+      INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
+      VALUES (?, 1, 'created', 'owner', ?, 'GENESIS', ?, ?)
+    `).run(commitmentId, JSON.stringify(eventPayload), hash, now);
+
+    // Create guest token for sharing
+    const token = crypto.randomBytes(16).toString('hex');
+    db.prepare('INSERT INTO guest_tokens (token, scope_type, scope_id, created_at) VALUES (?, ?, ?, ?)').run(
+      token,
+      'commitment',
+      commitmentId,
+      now
+    );
+
+    return { commitment_id: commitmentId, token, hash };
+  } else if (proposalRow.kind === 'order.payment') {
+    const custName = payload.customer_name;
+    const amount = Number(payload.amount || 0);
+    // Find active commitment for this customer
+    const comm = db.prepare(`
+      SELECT * FROM commitments
+      WHERE owner_id = ? AND customer_name LIKE ?
+      ORDER BY id DESC LIMIT 1
+    `).get(ownerId, custName) as { id: number; balance: number; current_version: number } | undefined;
+
+    if (comm) {
+      const newBal = Math.max(0, comm.balance - amount);
+      const newVer = comm.current_version + 1;
+      db.prepare('UPDATE commitments SET balance = ?, current_version = ?, updated_at = ? WHERE id = ?').run(
+        newBal,
+        newVer,
+        now,
+        comm.id
+      );
+
+      const lastEvent = db.prepare('SELECT hash FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(comm.id) as { hash: string };
+      const prevHash = lastEvent ? lastEvent.hash : 'GENESIS';
+
+      const eventPayload = { action: 'payment.received', amount, new_balance: newBal };
+      const hash = computeHash(prevHash, eventPayload, '', now);
+
+      db.prepare(`
+        INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
+        VALUES (?, ?, 'payment', 'owner', ?, ?, ?, ?)
+      `).run(comm.id, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
+
+      return { commitment_id: comm.id, new_balance: newBal, hash };
+    }
+  } else if (proposalRow.kind === 'dep.delay') {
+    const depName = payload.dependency_name || 'Part';
+    db.prepare("UPDATE dependencies SET status = 'delayed' WHERE owner_id = ? AND name LIKE ?").run(ownerId, `%${depName}%`);
+    return { dependency_delayed: depName };
+  }
+
+  return { status: 'confirmed' };
+}
+
+// GET /api/commitments
+apiRouter.get('/commitments', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  const rows = db.prepare('SELECT * FROM commitments WHERE owner_id = ? ORDER BY id DESC').all(ownerId);
+  res.json(rows);
+});
+
+// GET /api/commitments/:id
+apiRouter.get('/commitments/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM commitments WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'Commitment not found' });
+  res.json(row);
+});
+
+// GET /api/commitments/:id/events
+apiRouter.get('/commitments/:id/events', (req, res) => {
+  const events = db.prepare('SELECT * FROM events WHERE commitment_id = ? ORDER BY version ASC').all(req.params.id);
+  res.json(events);
+});
+
+// GET /api/commitments/:id/verify
+apiRouter.get('/commitments/:id/verify', (req, res) => {
+  const events = db.prepare('SELECT * FROM events WHERE commitment_id = ? ORDER BY version ASC').all(req.params.id) as StoredEvent[];
+  const result = verifyChain(events);
+  res.json(result);
+});
+
+// POST /api/proposals/:id/confirm
+apiRouter.post('/proposals/:id/confirm', (req, res) => {
+  const result = executeProposal(Number(req.params.id), Number(req.body.owner_id || 1));
+  res.json({ success: true, result });
+});
+
+// POST /api/proposals/:id/reject
+apiRouter.post('/proposals/:id/reject', (req, res) => {
+  db.prepare("UPDATE proposals SET status = 'rejected', resolved_at = ? WHERE id = ?").run(
+    new Date().toISOString(),
+    req.params.id
+  );
+  res.json({ success: true, message: 'Proposal cancelled' });
+});
+
+// GET /api/pending-proposal
+apiRouter.get('/pending-proposal', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  const p = getPendingProposal(ownerId);
+  res.json(p || null);
+});
+
+// GET /api/customers
+apiRouter.get('/customers', (req, res) => {
+  const rows = db.prepare('SELECT * FROM customers WHERE owner_id = ? ORDER BY name ASC').all(req.query.owner_id || 1);
+  res.json(rows);
+});
+
+// GET /api/dependencies
+apiRouter.get('/dependencies', (req, res) => {
+  const rows = db.prepare('SELECT * FROM dependencies WHERE owner_id = ?').all(req.query.owner_id || 1);
+  res.json(rows);
+});
+
+// GET /api/risk (FutureSight)
+apiRouter.get('/risk', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  const delayedDeps = db.prepare("SELECT * FROM dependencies WHERE owner_id = ? AND status = 'delayed'").all(ownerId) as Array<{ name: string }>;
+  const commitments = db.prepare("SELECT * FROM commitments WHERE owner_id = ? AND status != 'delivered'").all(ownerId) as Array<{ id: number; customer_name: string; delivery_date: string }>;
+
+  const risks = [];
+  if (delayedDeps.length > 0) {
+    for (const c of commitments) {
+      risks.push({
+        commitment_id: c.id,
+        customer_name: c.customer_name,
+        delivery_date: c.delivery_date,
+        reason: `Anumaan: ${c.customer_name} ka order risk mein ho sakta hai kyunki ${delayedDeps.map(d => d.name).join(', ')} delayed hai.`,
+        data_used: `Delayed part: ${delayedDeps.map(d => d.name).join(', ')}`,
+      });
+    }
+  }
+
+  res.json(risks);
+});
+
+// GET /api/guest/:token
+apiRouter.get('/guest/:token', (req, res) => {
+  const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(req.params.token) as {
+    token: string;
+    scope_type: string;
+    scope_id: number;
+    expires_at?: string;
+  } | undefined;
+
+  if (!tokenRow) return res.status(404).json({ error: 'Token not found or expired' });
+
+  if (tokenRow.scope_type === 'commitment') {
+    const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(tokenRow.scope_id) as Record<string, unknown>;
+    if (!comm) return res.status(404).json({ error: 'Record not found' });
+    const events = db.prepare('SELECT * FROM events WHERE commitment_id = ? ORDER BY version ASC').all(tokenRow.scope_id);
+    return res.json({ type: 'commitment', data: comm, events });
+  }
+
+  res.status(400).json({ error: 'Unsupported scope' });
+});
+
+// POST /api/guest/:token/respond
+apiRouter.post('/guest/:token/respond', (req, res) => {
+  const { decision, note, audio_sha256 } = req.body; // 'haan' or 'nahi'
+  const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(req.params.token) as {
+    scope_type: string;
+    scope_id: number;
+  } | undefined;
+
+  if (!tokenRow || tokenRow.scope_type !== 'commitment') {
+    return res.status(404).json({ error: 'Invalid token' });
+  }
+
+  const commitmentId = tokenRow.scope_id;
+  const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(commitmentId) as { current_version: number };
+  const now = new Date().toISOString();
+  const newVer = comm.current_version + 1;
+
+  const lastEvent = db.prepare('SELECT hash FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(commitmentId) as { hash: string };
+  const prevHash = lastEvent ? lastEvent.hash : 'GENESIS';
+
+  if (decision === 'haan' || decision === 'yes') {
+    db.prepare("UPDATE commitments SET status = 'acknowledged', current_version = ?, updated_at = ? WHERE id = ?").run(
+      newVer,
+      now,
+      commitmentId
+    );
+    const eventPayload = { action: 'customer.acknowledged', note: note || 'Haan' };
+    const hash = computeHash(prevHash, eventPayload, audio_sha256 || '', now);
+
+    db.prepare(`
+      INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
+      VALUES (?, ?, 'acknowledged', 'customer', ?, ?, ?, ?)
+    `).run(commitmentId, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
+
+    return res.json({ status: 'acknowledged', hash });
+  } else {
+    db.prepare("UPDATE commitments SET status = 'disputed', current_version = ?, updated_at = ? WHERE id = ?").run(
+      newVer,
+      now,
+      commitmentId
+    );
+    const eventPayload = { action: 'customer.disputed', note: note || 'Nahi' };
+    const hash = computeHash(prevHash, eventPayload, audio_sha256 || '', now);
+
+    db.prepare(`
+      INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
+      VALUES (?, ?, 'disputed', 'customer', ?, ?, ?, ?)
+    `).run(commitmentId, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
+
+    return res.json({ status: 'disputed', hash });
+  }
+});

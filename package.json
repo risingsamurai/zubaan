@@ -2,7 +2,11 @@
   "name": "zubaan",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["shared", "server", "client"],
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "cd server && npm run dev",
@@ -15,5 +19,8 @@
     "test:shared": "cd shared && npm run test",
     "test:server": "cd server && npm run test",
     "test:voice": "cd shared && npx vitest run --reporter=verbose"
+  },
+  "allowScripts": {
+    "better-sqlite3@11.10.0": true
   }
 }

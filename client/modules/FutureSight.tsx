@@ -1,0 +1,49 @@
+import React, { useEffect, useState } from 'react';
+
+export const FutureSight: React.FC = () => {
+  const [risks, setRisks] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetch('/api/risk')
+      .then((r) => r.json())
+      .then((d) => setRisks(d || []));
+  }, []);
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl">
+        <h2 className="text-lg font-bold text-white">FutureSight (Delays & Risk Forecast)</h2>
+        <p className="text-xs text-gray-400 mt-1">
+          Anumaan aur early warning system taaki aap grahak ko samay par suchit kar sakein.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        {risks.length === 0 ? (
+          <div className="bg-[#16213e] border border-[#0f3460] p-8 text-center rounded-xl text-gray-400 text-sm">
+            Filhal kisi order mein risk detect nahi hua. Sab parts aur deliveries schedule par hain.
+          </div>
+        ) : (
+          risks.map((r, i) => (
+            <div key={i} className="bg-[#16213e] border-l-4 border-[#e94560] border border-[#0f3460] p-4 rounded-xl">
+              <div className="flex justify-between items-start">
+                <span className="text-xs uppercase font-bold text-[#e94560] tracking-wider">
+                  Anumaan (Forecast)
+                </span>
+                <span className="text-xs text-gray-400">Target Date: {r.delivery_date || 'N/A'}</span>
+              </div>
+              <h3 className="text-base font-bold text-white mt-1">{r.customer_name}</h3>
+              <p className="text-sm text-gray-300 mt-2">{r.reason}</p>
+              <div className="mt-3 pt-2 border-t border-[#0f3460] flex justify-between items-center text-xs text-gray-500">
+                <span>Data used: {r.data_used}</span>
+                <button className="px-3 py-1 bg-[#0f3460] text-gray-200 hover:text-white rounded">
+                  Customer ko batayein?
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
