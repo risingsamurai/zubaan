@@ -67,6 +67,92 @@ export const CORE_TOOLS: ToolDefinition[] = [
     actionId: 'global.back',
   },
   {
+    name: 'nav_screen',
+    description: 'Navigate to any module screen or feature (promises, futuresight, kiski-jeb, dependencies, settings, checklist, home).',
+    kind: 'navigate',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        screen: {
+          type: 'string',
+          description: 'Screen or module name',
+        },
+      },
+      required: ['screen'],
+    },
+    actionId: 'global.home',
+  },
+  {
+    name: 'nav_row',
+    description: 'Open a row or detail view by ordinal ("first", "second", "last") or id.',
+    kind: 'navigate',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: 'Ordinal or row index' },
+      },
+      required: ['target'],
+    },
+    actionId: 'promise-ledger.open-row',
+  },
+  {
+    name: 'nav_home',
+    description: 'Navigate to the main home screen.',
+    kind: 'navigate',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+    actionId: 'global.home',
+  },
+  {
+    name: 'payment_record',
+    description: 'Record a payment received from a customer.',
+    kind: 'write',
+    consequential: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        customer_name: { type: 'string', description: 'Customer name' },
+        amount: { type: 'number', description: 'Payment amount received' },
+      },
+      required: ['customer_name', 'amount'],
+    },
+    actionId: 'promise-ledger.payment',
+  },
+  {
+    name: 'read_business_query',
+    description: 'Query business metrics (total_receivable, customer_balance, etc.).',
+    kind: 'read',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        query_type: { type: 'string', description: 'Metric or query type' },
+        customer_name: { type: 'string', description: 'Customer name if querying specific balance' },
+      },
+      required: ['query_type'],
+    },
+    actionId: 'daily-hisaab.view',
+  },
+  {
+    name: 'ui_search',
+    description: 'Search across screens, rows, and records.',
+    kind: 'ui',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search term or query' },
+      },
+      required: ['query'],
+    },
+    actionId: 'promise-ledger.filter',
+  },
+  {
     name: 'order_open',
     description: 'Open the plain-language detail screen of a specific customer commitment/order by customer name, order id, or ordinal (pehla / latest).',
     kind: 'navigate',

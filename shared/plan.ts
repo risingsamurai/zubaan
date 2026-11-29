@@ -3,23 +3,50 @@
 import { z } from 'zod';
 import { toolRegistry, type ToolRegistry } from './tools.js';
 
-export const PlanStepSchema = z.object({
-  tool: z.string(),
-  args: z.record(z.unknown()).default({}),
-  confidence: z.number().min(0).max(1).default(1),
-});
+export const PlanStepSchema = z.preprocess(
+  (val: any) => {
+    if (val && typeof val === 'object') {
+      const copy = { ...val };
+      if (!copy.args && copy.params) {
+        copy.args = copy.params;
+      }
+      return copy;
+    }
+    return val;
+  },
+  z.object({
+    tool: z.string(),
+    args: z.record(z.unknown()).default({}),
+    confidence: z.number().min(0).max(1).default(1),
+  })
+);
 
 export const ClarificationSchema = z.object({
   question: z.string(),
   options: z.array(z.string()).default([]),
 });
 
-export const PlanSchema = z.object({
-  language: z.string().default('hi'),
-  steps: z.array(PlanStepSchema).max(4, 'Plan exceeds maximum allowed steps of 4').default([]),
-  needs_clarification: ClarificationSchema.nullable().default(null),
-  reply_hint: z.string().max(160).default(''),
-});
+export const PlanSchema = z.preprocess(
+  (val: any) => {
+    if (val && typeof val === 'object') {
+      const copy = { ...val };
+      if (copy.clarification && !copy.needs_clarification) {
+        copy.needs_clarification =
+          typeof copy.clarification === 'string'
+            ? { question: copy.clarification, options: [] }
+            : copy.clarification;
+      }
+      return copy;
+    }
+    return val;
+  },
+  z.object({
+    language: z.string().default('hi'),
+    steps: z.array(PlanStepSchema).max(4, 'Plan exceeds maximum allowed steps of 4').default([]),
+    needs_clarification: ClarificationSchema.nullable().default(null),
+    reply_hint: z.string().max(160).default(''),
+  })
+);
 
 export type PlanStep = z.infer<typeof PlanStepSchema>;
 export type Plan = z.infer<typeof PlanSchema>;

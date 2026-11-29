@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -14,7 +14,15 @@ if (!fs.existsSync(audioDir)) {
 import { computeHash, verifyChain, type StoredEvent } from '../hashchain.js';
 import { createProposal, getPendingProposal, generateReadbackText } from '../assistant.js';
 import { seedData } from '../seed.js';
-import { route as sharedRoute } from '@zubaan/shared';
+import { route as sharedRoute, validatePlan, checkFastPath } from '@zubaan/shared';
+import {
+  getLlmAdapter,
+  getCachedPlan,
+  setCachedPlan,
+  checkRateLimits,
+  incrementRateCounters,
+  type ContextPack,
+} from '../providers/llm.js';
 
 export const apiRouter = Router();
 
@@ -499,12 +507,12 @@ apiRouter.post('/drafts/:id/confirm', (req, res) => {
   res.json({ success: true, commitment_id: Number(draftId), token, hash });
 });
 
-function getPublicUrl(req: express.Request, path: string): string {
+function getPublicUrl(req: Request, path: string): string {
   const base = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
   return `${base.replace(/\/$/, '')}${path}`;
 }
 
-function getOrCreateTokenForCommitment(commitmentId: number, req: express.Request) {
+function getOrCreateTokenForCommitment(commitmentId: number, req: Request) {
   let row = db.prepare("SELECT token FROM guest_tokens WHERE scope_type = 'commitment' AND scope_id = ? ORDER BY id DESC LIMIT 1").get(commitmentId) as { token: string } | undefined;
   if (!row) {
     const token = crypto.randomBytes(16).toString('hex');
@@ -928,5 +936,144 @@ apiRouter.post('/audio/upload', (req, res) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/brain/plan — LLM Controller endpoint
+apiRouter.post('/brain/plan', async (req, res) => {
+  const { text, context, mode: requestedMode } = req.body;
+  const ownerId = Number(req.body.owner_id || req.query.owner_id || 1);
+  const sessionId = req.headers['x-session-id']?.toString() || `owner-${ownerId}`;
+
+  if (!text || typeof text !== 'string') {
+    return res.status(400).json({ error: 'Missing or invalid text parameter' });
+  }
+
+  // 1. Local Control Fast Path check
+  const pending = getPendingProposal(ownerId);
+  const fast = checkFastPath(text, !!pending);
+  if (fast.handled) {
+    return res.json({
+      mode: 'fast_path',
+      fast_path: fast,
+      plan: {
+        language: 'hi',
+        steps: [],
+        needs_clarification: null,
+        reply_hint: fast.actionId?.includes('confirm') ? 'Pushti ho gayi' : 'Radd kar diya',
+      },
+      telemetry: {
+        provider: 'fast_path',
+        model: 'local-rule',
+        latency_ms: 1,
+        fallback: false,
+      },
+    });
+  }
+
+  // 2. Check brain mode
+  const effectiveMode = requestedMode || (hasLlmKey() ? 'ai' : 'classic');
+  if (effectiveMode === 'classic') {
+    return res.json({
+      mode: 'classic',
+      fallback: true,
+      reason: 'Brain mode is classic',
+    });
+  }
+
+  // 3. Check rate limits
+  const rateCheck = checkRateLimits(sessionId);
+  if (!rateCheck.ok) {
+    return res.json({
+      mode: 'classic',
+      fallback: true,
+      reason: rateCheck.reason,
+      daily_cap_reached: rateCheck.dailyCapReached,
+    });
+  }
+
+  // 4. Construct context pack
+  const now = new Date();
+  const contextPack: ContextPack = {
+    text,
+    owner: {
+      id: ownerId,
+      name: 'Aditya Textiles',
+      trade: 'textile',
+    },
+    now: {
+      iso: now.toISOString(),
+      weekday: now.toLocaleDateString('en-US', { weekday: 'long' }),
+      timezone: 'Asia/Kolkata',
+    },
+    language: context?.language || 'hi',
+    current_screen: context?.current_screen || 'promises',
+    visible_rows: context?.visible_rows || [],
+    candidate_entities: context?.candidate_entities || [],
+    history: context?.history || [],
+    pending_proposal: pending
+      ? {
+          id: pending.id,
+          summary: `${pending.kind} for ${pending.payload?.customer_name || 'customer'}`,
+          created_at: pending.expires_at || new Date().toISOString(),
+        }
+      : null,
+  };
+
+  // 5. Check LRU cache
+  const cached = getCachedPlan(contextPack);
+  if (cached) {
+    return res.json({
+      mode: 'ai',
+      plan: cached.plan,
+      telemetry: cached.telemetry,
+      cached: true,
+    });
+  }
+
+  // 6. Call LLM adapter
+  const adapter = getLlmAdapter();
+  try {
+    incrementRateCounters(sessionId);
+    const result = await adapter.plan(contextPack);
+
+    // 7. Validate plan
+    const validation = validatePlan(result.plan);
+    if (!validation.valid) {
+      return res.json({
+        mode: 'classic',
+        fallback: true,
+        reason: `LLM emitted invalid plan: ${validation.error}`,
+        raw_plan: result.plan,
+        telemetry: {
+          ...result.telemetry,
+          fallback: true,
+          fallback_reason: validation.error,
+        },
+      });
+    }
+
+    // Cache valid plan
+    setCachedPlan(contextPack, result);
+
+    return res.json({
+      mode: 'ai',
+      plan: validation.plan,
+      telemetry: result.telemetry,
+      cached: false,
+    });
+  } catch (err: any) {
+    return res.json({
+      mode: 'classic',
+      fallback: true,
+      reason: `LLM error: ${err.message}`,
+      telemetry: {
+        provider: adapter.name,
+        model: adapter.model,
+        latency_ms: 3000,
+        fallback: true,
+        fallback_reason: err.message,
+      },
+    });
   }
 });

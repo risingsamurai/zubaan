@@ -48,4 +48,40 @@ describe('Zubaan End-to-End Acceptance Tests', () => {
     const delayedDep = db.prepare("SELECT * FROM dependencies WHERE status = 'needed' OR status = 'delayed'").all();
     expect(delayedDep.length).toBeGreaterThan(0);
   });
+
+  it('5. POST /api/brain/plan generates structured plan via Fake adapter', async () => {
+    const res = await fetch('http://localhost:4000/api/brain/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Promise Ledger kholo', mode: 'ai' }),
+    });
+    expect(res.status).toBe(200);
+    const data = await res.json() as any;
+    expect(data.mode).toBe('ai');
+    expect(data.plan.steps[0].tool).toBe('nav_screen');
+  });
+
+  it('6. POST /api/brain/plan handles fast-path stop immediately', async () => {
+    const res = await fetch('http://localhost:4000/api/brain/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'ruko', mode: 'ai' }),
+    });
+    expect(res.status).toBe(200);
+    const data = await res.json() as any;
+    expect(data.mode).toBe('fast_path');
+    expect(data.fast_path.handled).toBe(true);
+  });
+
+  it('7. POST /api/brain/plan falls back cleanly in classic mode', async () => {
+    const res = await fetch('http://localhost:4000/api/brain/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Promise Ledger kholo', mode: 'classic' }),
+    });
+    expect(res.status).toBe(200);
+    const data = await res.json() as any;
+    expect(data.mode).toBe('classic');
+    expect(data.fallback).toBe(true);
+  });
 });
