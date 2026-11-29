@@ -7,6 +7,7 @@ interface TopNavProps {
   activeProvider: string;
   isSessionActive: boolean;
   onOpenVoiceTest: () => void;
+  onOpenChecklist: () => void;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -49,6 +50,14 @@ export const TopNav: React.FC<TopNavProps> = ({
         <span className="hidden md:inline-block px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-gray-400">
           Shift x2
         </span>
+
+        {/* Checklist link */}
+        <button
+          onClick={onOpenChecklist}
+          className="px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-white hover:bg-[#1a1a1a] transition"
+        >
+          /checklist
+        </button>
 
         {/* Diagnostics / Test link */}
         <button

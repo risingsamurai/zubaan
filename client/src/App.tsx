@@ -18,11 +18,14 @@ import { DisputeTwin } from '../modules/DisputeTwin.js';
 import { VisualPromise } from '../modules/VisualPromise.js';
 import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Settings } from '../modules/Settings.js';
+import { ChecklistPage } from '../modules/ChecklistPage.js';
 
 export const App: React.FC = () => {
   const [sessionState, setSessionState] = useState<SessionState>('IDLE');
   const [language, setLanguage] = useState<Language>('hi-IN');
-  const [currentScreen, setCurrentScreen] = useState<string>('home');
+  const [currentScreen, setCurrentScreen] = useState<string>(() => {
+    return window.location.pathname === '/checklist' ? 'checklist' : 'home';
+  });
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
   const [pillCaption, setPillCaption] = useState<string>('');
   const [pillError, setPillError] = useState<string | null>(null);
@@ -328,6 +331,7 @@ export const App: React.FC = () => {
         activeProvider={activeProvider}
         isSessionActive={sessionState !== 'IDLE'}
         onOpenVoiceTest={() => setCurrentScreen('voice-test')}
+        onOpenChecklist={() => setCurrentScreen('checklist')}
       />
 
       {/* Main Home Screen (DeepTrace Editorial Style) */}
@@ -410,6 +414,7 @@ export const App: React.FC = () => {
           {currentScreen === 'visual-promise' && <VisualPromise />}
           {currentScreen === 'daily-hisaab' && <DailyHisaab />}
           {currentScreen === 'settings' && <Settings />}
+          {currentScreen === 'checklist' && <ChecklistPage />}
         </div>
       )}
 
