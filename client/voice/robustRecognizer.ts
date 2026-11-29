@@ -24,6 +24,23 @@ export class RobustRecognizer {
   constructor(callbacks: RecognizerCallbacks) {
     this.callbacks = callbacks;
     this.initRecognition();
+    if (typeof window !== 'undefined') {
+      (window as any).__zubaanRecognizer = this;
+    }
+  }
+
+  /** Test helper to feed interim speech event in automated browser tests */
+  public feedInterim(text: string) {
+    if (this.callbacks.onInterim) {
+      this.callbacks.onInterim(text);
+    }
+  }
+
+  /** Test helper to feed final speech event in automated browser tests */
+  public feedFinal(text: string, confidence = 0.95) {
+    if (this.callbacks.onFinal) {
+      this.callbacks.onFinal(text, confidence);
+    }
   }
 
   private initRecognition() {

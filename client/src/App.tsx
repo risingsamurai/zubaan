@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import type { SessionState, Language, RouterResult } from '@zubaan/shared';
+import type { SessionState, Language, RouterResult, PartialDraftResult } from '@zubaan/shared';
 import {
-  MODULE_REGISTRY, route, splitCompoundClauses, normalize,
+  MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS,
 } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -11,6 +11,7 @@ import { voiceBus } from '../voice/bus.js';
 import { TopNav } from '../ui/TopNav.js';
 import { VoicePill } from '../ui/VoicePill.js';
 import { EditorialActionCard } from '../ui/EditorialActionCard.js';
+import { LiveDraftCard } from '../ui/LiveDraftCard.js';
 import { IntelligenceLayer, type ModuleRowData } from '../ui/IntelligenceLayer.js';
 import { ArchitectureGrid } from '../ui/ArchitectureGrid.js';
 import { VoiceTestPage } from '../voice/VoiceTestPage.js';
@@ -59,7 +60,7 @@ function flashVoiceControl(dataVoiceId?: string) {
   if (!el) return;
   try {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  } catch {}
+  } catch { }
   const prevFilter = el.style.filter;
   el.style.filter = 'invert(1)';
   el.style.transition = 'filter 150ms ease';
@@ -80,6 +81,7 @@ export const App: React.FC = () => {
   const [pillError, setPillError] = useState<string | null>(null);
   const [sessionEndReason, setSessionEndReason] = useState<string | null>(null);
   const [pendingProposal, setPendingProposal] = useState<any | null>(null);
+  const [liveDraft, setLiveDraft] = useState<PartialDraftResult | null>(null);
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
   const [activeProvider, setActiveProvider] = useState<string>('browser');
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
@@ -102,7 +104,7 @@ export const App: React.FC = () => {
 
   // ── Fetch stats & SSE ──
   const fetchStats = useCallback(() => {
-    fetch('/api/stats').then(r => r.json()).then(d => setStats(d)).catch(() => {});
+    fetch('/api/stats').then(r => r.json()).then(d => setStats(d)).catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -110,13 +112,13 @@ export const App: React.FC = () => {
     fetch('/api/config').then(r => r.json()).then(c => {
       setActiveProvider(c.speech_provider || 'browser');
       if (c.public_base_url) setPublicBaseUrl(c.public_base_url);
-    }).catch(() => {});
+    }).catch(() => { });
 
     let es: EventSource | null = null;
     try {
       es = new EventSource('/api/stream');
       es.addEventListener('data.changed', () => fetchStats());
-    } catch {}
+    } catch { }
     const poll = setInterval(fetchStats, 5000);
     return () => { es?.close(); clearInterval(poll); };
   }, [fetchStats]);
@@ -150,9 +152,14 @@ export const App: React.FC = () => {
       onInterim: (text) => {
         setPillCaption(text.slice(-60));
         voiceBus.emit('voice.interim', { text, timestamp: Date.now() });
+        const partial = parsePartial(text);
+        if (partial && partial.intentGuess === 'order.new') {
+          setLiveDraft(partial);
+        }
       },
       onFinal: (text) => {
         const startTs = Date.now();
+        setLiveDraft(null);
         setPillCaption(text);
         voiceBus.emit('voice.final', { text, timestamp: startTs });
         handleVoiceCommand(text, startTs);
@@ -199,13 +206,13 @@ export const App: React.FC = () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         setAudioStream(stream);
-        sessionActiveRef.current = true;
-        recognizerRef.current?.start(language);
-        setSessionState('LISTENING');
-        setPillCaption('Sun rahe hain...');
       } catch {
-        setPillError('Microphone permission denied.');
+        // Audio stream is optional (used for visualizer); recognition runs independently
       }
+      sessionActiveRef.current = true;
+      recognizerRef.current?.start(language);
+      setSessionState('LISTENING');
+      setPillCaption('Sun rahe hain...');
     } else {
       // STOP session
       sessionActiveRef.current = false;
@@ -350,7 +357,7 @@ export const App: React.FC = () => {
           `Namaste, aapka order confirm ho gaya hai. Vivaran: ${guestUrl}`
         )}`;
         setLastCreatedSendLink({ link: guestUrl, waLink: waUrl });
-        try { navigator.clipboard?.writeText(guestUrl); } catch {}
+        try { navigator.clipboard?.writeText(guestUrl); } catch { }
       }
       await speakAndResume('Ho gaya');
       return;
@@ -529,7 +536,7 @@ export const App: React.FC = () => {
       resumeListening();
     }
   }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions,
-      navigateTo, speakAndResume, resumeListening, executeRouteResult]);
+    navigateTo, speakAndResume, resumeListening, executeRouteResult]);
 
   // ── Confirm / Reject proposals ──
   const confirmProposal = async () => {
@@ -590,27 +597,41 @@ export const App: React.FC = () => {
   };
 
   const moduleRows: ModuleRowData[] = [
-    { id: 'promise-ledger', indexMarker: '/0.1', name: 'Promise Ledger',
+    {
+      id: 'promise-ledger', indexMarker: '/0.1', name: 'Promise Ledger',
       description: 'Order, advance, balance and the customer\'s own "haan", with every version kept.',
-      giantValue: stats.openPromises, unitLabel: 'promises' },
-    { id: 'chainmind', indexMarker: '/0.2', name: 'ChainMind',
+      giantValue: stats.openPromises, unitLabel: 'promises'
+    },
+    {
+      id: 'chainmind', indexMarker: '/0.2', name: 'ChainMind',
       description: 'Links each order to the parts and tasks it depends on.',
-      giantValue: stats.itemsAtRisk, unitLabel: 'blocked' },
-    { id: 'futuresight', indexMarker: '/0.3', name: 'FutureSight',
+      giantValue: stats.itemsAtRisk, unitLabel: 'blocked'
+    },
+    {
+      id: 'futuresight', indexMarker: '/0.3', name: 'FutureSight',
       description: 'Possible delays, with the reason, early enough to act.',
-      giantValue: stats.itemsAtRisk, unitLabel: 'anumaan' },
-    { id: 'visual-promise', indexMarker: '/0.4', name: 'VisualPromise',
+      giantValue: stats.itemsAtRisk, unitLabel: 'anumaan'
+    },
+    {
+      id: 'visual-promise', indexMarker: '/0.4', name: 'VisualPromise',
       description: 'Colour, cut and finish agreed before work begins.',
-      giantValue: 1, unitLabel: 'awaiting' },
-    { id: 'dispute-twin', indexMarker: '/0.5', name: 'DisputeTwin',
+      giantValue: 1, unitLabel: 'awaiting'
+    },
+    {
+      id: 'dispute-twin', indexMarker: '/0.5', name: 'DisputeTwin',
       description: 'Both versions side by side, with recordings.',
-      giantValue: 1, unitLabel: 'open' },
-    { id: 'service-dna', indexMarker: '/0.6', name: 'ServiceDNA',
+      giantValue: 1, unitLabel: 'open'
+    },
+    {
+      id: 'service-dna', indexMarker: '/0.6', name: 'ServiceDNA',
       description: 'Every past repair, by customer and asset.',
-      giantValue: 1, unitLabel: 'records' },
-    { id: 'daily-hisaab', indexMarker: '/0.7', name: 'Daily Hisaab',
+      giantValue: 1, unitLabel: 'records'
+    },
+    {
+      id: 'daily-hisaab', indexMarker: '/0.7', name: 'Daily Hisaab',
       description: 'Real-time accounting ledger totaling advances collected, receivables and bookings.',
-      giantValue: stats.toCollect, unitLabel: '₹ to collect' },
+      giantValue: stats.toCollect, unitLabel: '₹ to collect'
+    },
   ];
 
   return (
@@ -702,6 +723,9 @@ export const App: React.FC = () => {
           {currentScreen === 'checklist' && <ChecklistPage />}
         </div>
       )}
+
+      {/* Live streaming draft card during utterance */}
+      <LiveDraftCard draft={liveDraft} />
 
       {/* Proposed Action Card */}
       <EditorialActionCard
