@@ -22,7 +22,8 @@
     "test:voice-coverage": "tsx scripts/test-voice-coverage.ts",
     "test:nav": "tsx scripts/test-nav.ts",
     "test:acceptance": "tsx scripts/test-acceptance.ts",
-    "test:browser": "tsx scripts/test-browser-voice.ts"
+    "test:browser": "tsx scripts/test-browser-voice.ts",
+    "eval:ai": "tsx scripts/eval-ai.ts"
   },
   "allowScripts": {
     "better-sqlite3@11.10.0": true

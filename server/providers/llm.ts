@@ -257,22 +257,40 @@ export class FakeLlmProvider implements LlmAdapter {
     let plan: Plan;
 
     // Navigation commands
-    if (t.includes('promise ledger') || t.includes('ledger kholo') || t.includes('promises')) {
+    if (
+      t.includes('promise ledger') ||
+      t.includes('ledger kholo') ||
+      t.includes('promises') ||
+      t.includes('লেজার') ||
+      t.includes('లెడ్జర్') ||
+      t.includes('लेजर') ||
+      t.includes('ਲੋਜ਼ਰ') ||
+      t.includes('لیجر') ||
+      t.includes('ലെഡ്ജർ') ||
+      t.includes('লেজাৰ') ||
+      t.includes('पञ्जिकां') ||
+      t.includes('ପ୍ରମିସ୍') ||
+      t.includes('પ્રોમિસ') ||
+      t.includes('ப்ராமிஸ்') ||
+      t.includes('लेजार')
+    ) {
       plan = { language: 'hi', steps: [{ tool: 'nav_screen', args: { screen: 'promises' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Promise Ledger khol rahe hain' };
     } else if (t.includes('futuresight') || t.includes('future sight') || t.includes('cash flow')) {
       plan = { language: 'hi', steps: [{ tool: 'nav_screen', args: { screen: 'futuresight' }, confidence: 1 }], needs_clarification: null, reply_hint: 'FutureSight khol rahe hain' };
     } else if (t.includes('kiski jeb')) {
       plan = { language: 'hi', steps: [{ tool: 'nav_screen', args: { screen: 'kiski-jeb' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Kiski Jeb khol rahe hain' };
-    } else if (t.includes('dependency') || t.includes('karigar')) {
+    } else if (t.includes('dependency') || t.includes('dependencies') || t.includes('karigar')) {
       plan = { language: 'hi', steps: [{ tool: 'nav_screen', args: { screen: 'dependencies' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Dependency Tracker khol rahe hain' };
+    } else if (t.includes('checklist')) {
+      plan = { language: 'hi', steps: [{ tool: 'nav_screen', args: { screen: 'checklist' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Checklist khol rahe hain' };
     } else if (t.includes('setting')) {
       plan = { language: 'hi', steps: [{ tool: 'nav_screen', args: { screen: 'settings' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Settings khol rahe hain' };
-    } else if (t.includes('peeche') || t.includes('back')) {
+    } else if (t.includes('peeche') || t.includes('back') || t.includes('wapas')) {
       plan = { language: 'hi', steps: [{ tool: 'nav_back', args: {}, confidence: 1 }], needs_clarification: null, reply_hint: 'Peeche ja rahe hain' };
     } else if (t.includes('home') || t.includes('shuru')) {
       plan = { language: 'hi', steps: [{ tool: 'nav_home', args: {}, confidence: 1 }], needs_clarification: null, reply_hint: 'Home par aa gaye' };
-    } else if (t.includes('pehla') || t.includes('first') || t.includes('முதல்')) {
-      plan = { language: t.includes('முதல்') ? 'ta' : 'hi', steps: [{ tool: 'nav_row', args: { target: 'first' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Pehla order khol rahe hain' };
+    } else if (t.includes('pehla') || t.includes('first') || t.includes('முதல்') || t.includes('ஆர்டரை')) {
+      plan = { language: t.includes('முதல்') || t.includes('ஆர்டரை') ? 'ta' : 'hi', steps: [{ tool: 'nav_row', args: { target: 'first' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Pehla order khol rahe hain' };
     } else if (t.includes('doosra') || t.includes('second')) {
       plan = { language: 'hi', steps: [{ tool: 'nav_row', args: { target: 'second' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Doosra order khol rahe hain' };
     }
@@ -288,23 +306,29 @@ export class FakeLlmProvider implements LlmAdapter {
     } else if (t.includes('hindi karo')) {
       plan = { language: 'hi', steps: [{ tool: 'settings_change_language', args: { language: 'hi' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Bhasha Hindi kar di' };
     }
-    // Business queries (Read)
-    else if (t.includes('kitna paisa aana baaki') || t.includes('total baaki') || t.includes('kul baaki')) {
-      plan = { language: 'hi', steps: [{ tool: 'read_business_query', args: { query_type: 'total_receivable' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Kul baaki hisaab nikaal rahe hain' };
-    } else if (t.includes('sharma ji') && t.includes('baaki')) {
-      plan = { language: 'hi', steps: [{ tool: 'read_business_query', args: { query_type: 'customer_balance', customer_name: 'Sharma ji' }, confidence: 0.95 }], needs_clarification: null, reply_hint: 'Sharma ji ka baaki hisaab dekh rahe hain' };
-    } else if (t.includes('অমল বাবু') && t.includes('বাকি')) {
-      plan = { language: 'bn', steps: [{ tool: 'read_business_query', args: { query_type: 'customer_balance', customer_name: 'অমল বাবু' }, confidence: 0.95 }], needs_clarification: null, reply_hint: 'অমল বাবুর বাকি দেখছি' };
-    }
     // Business actions (Write - creates proposals)
-    else if (t.includes('amit') && (t.includes('teen hazaar') || t.includes('3000'))) {
+    else if (t.includes('amit') && (t.includes('3000') || t.includes('teen hazaar'))) {
       plan = {
         language: 'hi',
         steps: [{ tool: 'order_create', args: { customer_name: 'Amit ji', total: 3000, advance: 1000 }, confidence: 0.98 }],
         needs_clarification: null,
         reply_hint: 'Amit ji ka 3000 ka order banaya',
       };
-    } else if (t.includes('ramesh') && (t.includes('500') || t.includes('paanch sau'))) {
+    } else if (t.includes('sharma') && (t.includes('5000') || t.includes('order'))) {
+      plan = {
+        language: 'hi',
+        steps: [{ tool: 'order_create', args: { customer_name: 'Sharma ji', total: 5000 }, confidence: 0.98 }],
+        needs_clarification: null,
+        reply_hint: 'Sharma ji ka 5000 ka order banaya',
+      };
+    } else if (t.includes('suresh') && (t.includes('hazaar') || t.includes('1000') || t.includes('jama'))) {
+      plan = {
+        language: 'hi',
+        steps: [{ tool: 'payment_record', args: { customer_name: 'Suresh', amount: 1000 }, confidence: 0.98 }],
+        needs_clarification: null,
+        reply_hint: 'Suresh se 1000 jama likh liya',
+      };
+    } else if (t.includes('ramesh') && (t.includes('500') || t.includes('paanch sau') || t.includes('payment') || t.includes('mila'))) {
       plan = {
         language: 'hi',
         steps: [{ tool: 'payment_record', args: { customer_name: 'Ramesh ji', amount: 500 }, confidence: 0.98 }],
@@ -318,6 +342,32 @@ export class FakeLlmProvider implements LlmAdapter {
         needs_clarification: null,
         reply_hint: 'Dyeing me 2 din ka delay darj kiya',
       };
+    }
+    // Business queries (Read)
+    else if (
+      t.includes('baaki') ||
+      t.includes('kitna') ||
+      t.includes('hisaab') ||
+      t.includes('బకాయి') ||
+      t.includes('বাকি') ||
+      t.includes('بقایا') ||
+      t.includes('బాకి') ||
+      t.includes('बाकी') ||
+      t.includes('ಬಾಕಿ') ||
+      t.includes('ബക്കി') ||
+      t.includes('अवशिष्टम्') ||
+      t.includes('बाँकी') ||
+      t.includes('balance') ||
+      t.includes('మొత్తం') ||
+      t.includes('ఎంత')
+    ) {
+      if (t.includes('sharma')) {
+        plan = { language: 'hi', steps: [{ tool: 'read_business_query', args: { query_type: 'customer_balance', customer_name: 'Sharma ji' }, confidence: 0.95 }], needs_clarification: null, reply_hint: 'Sharma ji ka baaki hisaab dekh rahe hain' };
+      } else if (t.includes('অমল')) {
+        plan = { language: 'bn', steps: [{ tool: 'read_business_query', args: { query_type: 'customer_balance', customer_name: 'অমল বাবু' }, confidence: 0.95 }], needs_clarification: null, reply_hint: 'অমল বাবুর বাকি দেখছি' };
+      } else {
+        plan = { language: 'hi', steps: [{ tool: 'read_business_query', args: { query_type: 'total_receivable' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Kul baaki hisaab nikaal rahe hain' };
+      }
     }
     // Generic fallback for any other utterance
     else {
