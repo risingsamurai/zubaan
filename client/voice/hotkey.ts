@@ -1,7 +1,7 @@
-// Double Caps Lock (<400ms) and Ctrl+Space hotkey handlers
+// Double Shift (<400ms) and Ctrl+Space hotkey handlers
 
 export function setupHotkeys(onToggle: () => void): () => void {
-  let lastCapsLockPress = 0;
+  let lastShiftPress = 0;
 
   const handleKeyDown = (event: KeyboardEvent) => {
     // 1. Ctrl + Space
@@ -11,31 +11,25 @@ export function setupHotkeys(onToggle: () => void): () => void {
       return;
     }
 
-    // 2. Double CapsLock: two keydown within 400ms
-    if (event.key === 'CapsLock' || event.code === 'CapsLock') {
+    // 2. Double Shift: two keydown events within 400ms
+    if (event.key === 'Shift' || event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      // Don't trigger if it's a held down repeat
+      if (event.repeat) return;
+
       const now = Date.now();
-      if (now - lastCapsLockPress < 400) {
+      if (now - lastShiftPress < 400 && now - lastShiftPress > 50) {
         event.preventDefault();
         onToggle();
-        lastCapsLockPress = 0; // reset
+        lastShiftPress = 0; // reset
       } else {
-        lastCapsLockPress = now;
+        lastShiftPress = now;
       }
     }
   };
 
-  const handleKeyUp = (event: KeyboardEvent) => {
-    // Check modifier state changes
-    if (typeof event.getModifierState === 'function') {
-      // Keep track if needed
-    }
-  };
-
   window.addEventListener('keydown', handleKeyDown);
-  window.addEventListener('keyup', handleKeyUp);
 
   return () => {
     window.removeEventListener('keydown', handleKeyDown);
-    window.removeEventListener('keyup', handleKeyUp);
   };
 }

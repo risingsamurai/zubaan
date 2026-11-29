@@ -47,7 +47,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Hotkey hint */}
         <span className="hidden md:inline-block px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-gray-400">
-          Caps Lock x2
+          Shift x2
         </span>
 
         {/* Diagnostics / Test link */}
