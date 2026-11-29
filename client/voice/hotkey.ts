@@ -1,8 +1,8 @@
-// Double Caps Lock (<400ms) and Ctrl+Space hotkey handlers
-// Does NOT trigger when focus is in an input, textarea, or contenteditable element.
+// Double Shift (<400ms) and Ctrl+Space hotkey handlers
+// Does NOT trigger when focus is in an input, textarea, select, or contenteditable element.
 
 export function setupHotkeys(onToggle: () => void): () => void {
-  let lastCapsLockPress = 0;
+  let lastShiftPress = 0;
 
   const isInputFocused = (): boolean => {
     const active = document.activeElement;
@@ -17,8 +17,13 @@ export function setupHotkeys(onToggle: () => void): () => void {
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    // Never trigger while user is typing in an input, textarea, or contenteditable
+    // Never trigger while user is typing in an input, textarea, select, or contenteditable
     if (isInputFocused()) {
+      return;
+    }
+
+    // Ignore key repeat events (e.g. key held down)
+    if (event.repeat) {
       return;
     }
 
@@ -29,15 +34,15 @@ export function setupHotkeys(onToggle: () => void): () => void {
       return;
     }
 
-    // 2. Double CapsLock (<400ms)
-    if (event.key === 'CapsLock' || event.code === 'CapsLock') {
+    // 2. Double Shift (<400ms)
+    if (event.key === 'Shift' || event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
       const now = Date.now();
-      if (now - lastCapsLockPress < 400 && now - lastCapsLockPress > 40) {
+      if (now - lastShiftPress < 400 && now - lastShiftPress > 40) {
         event.preventDefault();
         onToggle();
-        lastCapsLockPress = 0; // reset
+        lastShiftPress = 0; // reset
       } else {
-        lastCapsLockPress = now;
+        lastShiftPress = now;
       }
     }
   };

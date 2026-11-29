@@ -62,12 +62,12 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: 'session-start',
     category: '2. Session Control',
-    title: 'Starting a Session (Double Caps Lock & Ctrl+Space)',
-    purpose: 'Wakes up continuous voice listening without requiring screen touches. Never triggers from double Shift.',
+    title: 'Starting a Session (Double Shift & Ctrl+Space)',
+    purpose: 'Wakes up continuous voice listening without requiring screen touches. Does not trigger inside input fields.',
     phrases: {
-      hindi: 'Double CapsLock dabayein',
+      hindi: 'Double Shift dabayein',
       hinglish: 'Ctrl+Space dabayein',
-      english: 'Double press CapsLock key',
+      english: 'Double press Shift key',
     },
     expected: {
       pillCaption: 'Sun rahe hain...',
@@ -76,7 +76,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'None.',
     },
     status: 'Working',
-    evidence: 'Verified hotkey event listeners in hotkey.ts (Double CapsLock <400ms & Ctrl+Space).',
+    evidence: 'Verified hotkey event listeners in hotkey.ts (Double Shift <400ms & Ctrl+Space).',
   },
   {
     id: 'voice-pill-controls',

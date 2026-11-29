@@ -742,6 +742,8 @@ export interface PartialParseResult {
   raw: string;
 }
 
+export type PartialDraftResult = PartialParseResult;
+
 export function parsePartial(
   text: string,
   context?: { previousFields?: PartialParseResult['fields'] }
@@ -827,13 +829,19 @@ export function parsePartial(
 
   // Determine intentGuess
   let intentGuess = 'unknown';
-  if (/\b(nahi|change|kar do|kar de|karo|advance|total)\b/i.test(normalized) && (numbers.length > 0 || customer)) {
+  const hasNavVerb = /\b(khol|kholo|kholiye|open|dikha|dikhao|show|jao|chalo)\b/i.test(normalized);
+  const navRes = resolveModule(text) || resolveModule(normalized);
+  if (hasNavVerb && navRes && navRes.matched) {
+    intentGuess = 'nav.open';
+  } else if (!customer && numbers.length === 0 && navRes && navRes.matched && navRes.confidence >= 0.9) {
+    intentGuess = 'nav.open';
+  } else if (/\b(nahi|galat|badlo|sudharo)\b/i.test(normalized) && (numbers.length > 0 || customer || dates.length > 0)) {
     intentGuess = 'confirm.edit';
-  } else if (fields.total || fields.customer || /\b(order|advance|ka|ki)\b/i.test(normalized)) {
+  } else if (fields.total || fields.customer || /\b(order|advance)\b/i.test(normalized)) {
     intentGuess = 'order.new';
   } else if (/\b(ne|diye|paid|payment)\b/i.test(normalized)) {
     intentGuess = 'order.payment';
-  } else if (/\b(khol|open|dikha|show|jao|chalo)\b/i.test(normalized)) {
+  } else if (hasNavVerb) {
     intentGuess = 'nav.open';
   }
 

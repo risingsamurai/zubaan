@@ -37,7 +37,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({ currentModule, onSelectModul
 
       <div className="p-3 bg-[#1a1a2e] rounded-lg border border-[#0f3460]">
         <p className="text-xs text-gray-400 font-medium">Shortcuts:</p>
-        <p className="text-[11px] text-gray-300 mt-1">Double CapsLock / Ctrl+Space</p>
+        <p className="text-[11px] text-gray-300 mt-1">Double Shift / Ctrl+Space</p>
       </div>
     </aside>
   );

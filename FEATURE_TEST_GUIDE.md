@@ -52,11 +52,11 @@ Single, comprehensive manual testing guide for every feature built in Zubaan. Us
 
 ---
 
-### 1.3 Starting a Voice Session (Double Caps Lock & Ctrl+Space)
+### 1.3 Starting a Voice Session (Double Shift & Ctrl+Space)
 1. **Name & Purpose**: Hands-Free Voice Session Start — Wakes up the assistant without touching the screen.
-2. **STATUS**: **Browser, typed command: run 2026-11-29** (Verified key listener in `client/voice/hotkey.ts`; hotkey restored to double Caps Lock and Ctrl+Space).
-   - *Why double Shift temporarily replaced double Caps Lock*: On certain operating systems and browsers, Caps Lock toggle state events (`keydown` vs lock state change) can behave inconsistently across platforms, which led developers to test double Shift as a fallback. However, double Shift frequently misfires during normal typing (e.g., capitalizing acronyms). Double Caps Lock (<400ms) has now been fully restored alongside Ctrl+Space, and triggering is strictly prohibited while keyboard focus is in an input, textarea, select, or contenteditable element. Double Shift is completely disabled.
-3. **How to reach it**: Press **Caps Lock twice quickly** (<400ms) or press **Ctrl+Space** anywhere on the app when not typing in an input field.
+2. **STATUS**: **Browser, typed command: run 2026-11-29** (Verified key listener in `client/voice/hotkey.ts`; hotkey set to double Shift and Ctrl+Space).
+   - Double Shift (<400ms) or Ctrl+Space wakes up the voice session. Triggering is strictly prohibited while keyboard focus is in an input, textarea, select, or contenteditable element to prevent accidental wake-ups while typing.
+3. **How to reach it**: Press **Shift twice quickly** (<400ms) or press **Ctrl+Space** anywhere on the app when not typing in an input field.
 4. **Exact phrases to say once active**:
    - Hindi: *"Bolo"*
    - Hinglish: *"Haan suniye"*
@@ -68,8 +68,8 @@ Single, comprehensive manual testing guide for every feature built in Zubaan. Us
    - Database change: None.
 6. **How to confirm**: Pill is visible; top nav live session dot glows saffron.
 7. **Common failure & fix**:
-   - Failure: Pressing Caps Lock too slowly (>400ms) or pressing while focused inside an input.
-   - Fix: Click outside any text field, tap Caps Lock twice quickly, or use `Ctrl+Space`.
+   - Failure: Pressing Shift too slowly (>400ms) or pressing while focused inside an input.
+   - Fix: Click outside any text field, tap Shift twice quickly, or use `Ctrl+Space`.
 8. **Known limitations**: Browser tab must have focus to capture keyboard events.
 
 ---
@@ -424,7 +424,7 @@ State of Tier 3 modules:
 Run these in sequence to test the entire system in under 10 minutes:
 
 1. **0:00 - 1:00 (/voice-test)**: Navigate to `http://localhost:4000/voice-test`. Click "Run Diagnostics". Verify all checks PASS/WARN cleanly.
-2. **1:00 - 2:30 (Wake-up & Order Creation)**: Tap **Caps Lock twice** (<400ms) or press **Ctrl+Space**. Say or type: *"Sharma ji, 2000 ka, 1000 advance, 4 din ke baad pay karna hai"*. Confirm giant numbers in white Action Card. Say *"haan"*.
+2. **1:00 - 2:30 (Wake-up & Order Creation)**: Tap **Shift twice** (<400ms) or press **Ctrl+Space**. Say or type: *"Sharma ji, 2000 ka, 1000 advance, 4 din ke baad pay karna hai"*. Confirm giant numbers in white Action Card. Say *"haan"*.
 3. **2:30 - 3:30 (Sending & WhatsApp)**: Observe top-right card with link. If running on localhost, observe note *"Ye link sirf is computer par chalega"*. Click "WhatsApp mein bhejne ke liye ek tap".
 4. **3:30 - 5:00 (Customer Guest Voice Confirmation)**: Copy the guest link generated in Step 2 (e.g. `http://localhost:4000/c/<token>`) and open it in an Incognito tab. Click "Awaaz se Sunein". Say *"haan"*. Switch back to owner tab; verify Sharma ji status updates via SSE.
 5. **5:00 - 6:00 (Replay & Help Command)**: Say or type: *"kya kar sakte ho"* to test help guidance. Then say or type: *"Sharma ji ne kya bola tha"*. Verify the pill displays the audio transcript and hash badge, and speaks it aloud.
