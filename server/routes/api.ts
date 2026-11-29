@@ -469,20 +469,88 @@ apiRouter.post('/drafts/:id/confirm', (req, res) => {
   res.json({ success: true, commitment_id: Number(draftId), token, hash });
 });
 
+function getPublicUrl(req: express.Request, path: string): string {
+  const base = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
+  return `${base.replace(/\/$/, '')}${path}`;
+}
+
+function getOrCreateTokenForCommitment(commitmentId: number, req: express.Request) {
+  let row = db.prepare("SELECT token FROM guest_tokens WHERE scope_type = 'commitment' AND scope_id = ? ORDER BY id DESC LIMIT 1").get(commitmentId) as { token: string } | undefined;
+  if (!row) {
+    const token = crypto.randomBytes(16).toString('hex');
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO guest_tokens (token, scope_type, scope_id, created_at) VALUES (?, 'commitment', ?, ?)").run(
+      token,
+      commitmentId,
+      now
+    );
+    row = { token };
+  }
+  const link = getPublicUrl(req, `/c/${row.token}`);
+  const wa_link = `https://wa.me/?text=${encodeURIComponent(
+    `Namaste, aapka order record ho gaya hai: ${link}`
+  )}`;
+  return { token: row.token, link, wa_link };
+}
+
 // Commitments (excludes drafts)
 apiRouter.get('/commitments', (req, res) => {
-  const rows = db.prepare("SELECT * FROM commitments WHERE owner_id = ? AND status != 'draft' ORDER BY id DESC").all(req.query.owner_id || 1);
+  const rows = db.prepare(`
+    SELECT c.*, gt.token as guest_token
+    FROM commitments c
+    LEFT JOIN (
+      SELECT scope_id, token
+      FROM guest_tokens
+      WHERE scope_type = 'commitment'
+      GROUP BY scope_id
+      HAVING MAX(id)
+    ) gt ON gt.scope_id = c.id
+    WHERE c.owner_id = ? AND c.status != 'draft'
+    ORDER BY c.id DESC
+  `).all(req.query.owner_id || 1);
   res.json(rows);
 });
 
 apiRouter.get('/commitments/:id', (req, res) => {
-  const row = db.prepare('SELECT * FROM commitments WHERE id = ?').get(req.params.id);
+  const row = db.prepare(`
+    SELECT c.*, gt.token as guest_token
+    FROM commitments c
+    LEFT JOIN (
+      SELECT scope_id, token
+      FROM guest_tokens
+      WHERE scope_type = 'commitment'
+      GROUP BY scope_id
+      HAVING MAX(id)
+    ) gt ON gt.scope_id = c.id
+    WHERE c.id = ?
+  `).get(req.params.id) as any;
   if (!row) return res.status(404).json({ error: 'Commitment not found' });
-  res.json(row);
+  const tokenInfo = getOrCreateTokenForCommitment(Number(req.params.id), req);
+  res.json({ ...row, ...tokenInfo });
+});
+
+apiRouter.get('/commitments/:id/token', (req, res) => {
+  const comm = db.prepare('SELECT id FROM commitments WHERE id = ?').get(req.params.id);
+  if (!comm) return res.status(404).json({ error: 'Commitment not found' });
+  const tokenInfo = getOrCreateTokenForCommitment(Number(req.params.id), req);
+  res.json(tokenInfo);
+});
+
+apiRouter.post('/commitments/:id/token', (req, res) => {
+  const comm = db.prepare('SELECT id FROM commitments WHERE id = ?').get(req.params.id);
+  if (!comm) return res.status(404).json({ error: 'Commitment not found' });
+  const tokenInfo = getOrCreateTokenForCommitment(Number(req.params.id), req);
+  res.json(tokenInfo);
 });
 
 apiRouter.get('/commitments/:id/events', (req, res) => {
-  const events = db.prepare('SELECT * FROM events WHERE commitment_id = ? ORDER BY version ASC').all(req.params.id);
+  const events = db.prepare(`
+    SELECT e.*, r.sha256 as audio_sha256, r.transcript as audio_transcript
+    FROM events e
+    LEFT JOIN recordings r ON r.id = e.audio_id
+    WHERE e.commitment_id = ?
+    ORDER BY e.version ASC
+  `).all(req.params.id);
   res.json(events);
 });
 

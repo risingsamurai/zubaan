@@ -18,7 +18,7 @@ const __dirname = path.dirname(__filename);
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const LOCAL_BASE_URL = 'http://localhost:4000';
-const PUBLIC_BASE_URL = 'https://cardiff-ellen-electric-township.trycloudflare.com';
+const PUBLIC_BASE_URL = 'https://valium-dim-remarks-reporting.trycloudflare.com';
 const WAV_PATH = path.resolve(__dirname, '../fixtures/customer-voice.wav');
 
 async function sleep(ms: number) {

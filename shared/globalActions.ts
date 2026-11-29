@@ -21,6 +21,22 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'global-back',
   },
   {
+    id: 'global.error-retry',
+    labels: { en: 'Retry Screen', hi: 'फिर कोशिश करें' },
+    aliases: ['phir koshish karein', 'phir koshish karo', 'retry', 'फिर कोशिश करें'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'error-retry',
+  },
+  {
+    id: 'global.typed-input',
+    labels: { en: 'Type Command', hi: 'कमांड टाइप करो' },
+    aliases: ['type karo', 'type command', 'typed command'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'typed-command-input',
+  },
+  {
     id: 'global.undo',
     labels: { en: 'Undo', hi: 'वापस करो' },
     aliases: ['undo', 'wapas karo', 'अंडू', 'वापस करो', 'undo karo'],

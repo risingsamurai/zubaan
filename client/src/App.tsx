@@ -24,6 +24,8 @@ import { VisualPromise } from '../modules/VisualPromise.js';
 import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Settings } from '../modules/Settings.js';
 import { ChecklistPage } from '../modules/ChecklistPage.js';
+import { CommitmentDetail } from '../modules/CommitmentDetail.js';
+import { ErrorBoundary } from '../ui/ErrorBoundary.js';
 
 // ── Initialize action registry with all actions ──
 function initRegistry() {
@@ -83,6 +85,10 @@ export const App: React.FC = () => {
   const [pendingProposal, setPendingProposal] = useState<any | null>(null);
   const [liveDraft, setLiveDraft] = useState<PartialDraftResult | null>(null);
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
+  const [linkStatusSent, setLinkStatusSent] = useState(false);
+  const [selectedCommitmentId, setSelectedCommitmentId] = useState<number | null>(null);
+  const [ledgerRefreshTrigger, setLedgerRefreshTrigger] = useState<number>(0);
+  const [typedCommand, setTypedCommand] = useState<string>('');
   const [replayAudio, setReplayAudio] = useState<{ customer_name: string; audio_url?: string; audio_sha256?: string; transcript?: string } | null>(null);
   const [activeProvider, setActiveProvider] = useState<string>('browser');
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
@@ -475,6 +481,100 @@ export const App: React.FC = () => {
       return;
     }
 
+    // Check for "peeche jao" / back
+    if (/\b(peeche jao|back|wapas|पीछे जाओ)\b/i.test(normText)) {
+      if (currentScreen === 'commitment-detail') {
+        setCurrentScreen('promise-ledger');
+        setSelectedCommitmentId(null);
+        setPillCaption('Promise Ledger');
+        await speakAndResume('Promise Ledger');
+        return;
+      }
+      if (currentScreen !== 'home') {
+        navigateTo('home');
+        setPillCaption('Wapas Home');
+        await speakAndResume('Home par wapas');
+        return;
+      }
+    }
+
+    // Check for opening an order detail:
+    // "Amit ji ka order kholo", "pehla order kholo", "yeh wala kholo", "Sharma ji wala kholo"
+    if (
+      /(?:([a-zA-Z\u0900-\u097F\s]+)\s+(?:ka|wala|ki)\s+order\s+kholo)|(?:pehla|pahla|first)\s+order(?:\s+kholo)?|(?:yeh|ye|is)\s+wala\s+kholo|(?:order\s+kholo)/i.test(normText) ||
+      normText.includes('order kholo') ||
+      normText === 'yeh wala kholo' ||
+      normText === 'isko kholo' ||
+      normText === 'pehla order kholo'
+    ) {
+      try {
+        const commsRes = await fetch('/api/commitments');
+        const comms = await commsRes.json();
+        if (Array.isArray(comms) && comms.length > 0) {
+          let chosen = comms[0];
+          if (normText.includes('pehla') || normText.includes('first') || normText.includes('yeh wala') || normText.includes('ye wala') || normText.includes('isko')) {
+            chosen = comms[0];
+          } else {
+            for (const c of comms) {
+              if (c.customer_name && normText.includes(c.customer_name.toLowerCase())) {
+                chosen = c;
+                break;
+              }
+            }
+          }
+          if (chosen) {
+            setSelectedCommitmentId(chosen.id);
+            setPreviousScreen(currentScreen);
+            setCurrentScreen('commitment-detail');
+            setPillCaption(`${chosen.customer_name} ka order khola`);
+            await speakAndResume(`${chosen.customer_name} ka order khola`);
+            return;
+          }
+        }
+      } catch (err) {
+        console.error('Failed to open order by voice:', err);
+      }
+    }
+
+    // Check for link voice commands:
+    if (normText.includes('link dikhao')) {
+      setPillCaption('Customer link yeh raha');
+      await speakAndResume('Customer link yeh raha');
+      return;
+    }
+
+    if (normText.includes('link copy karo') || normText.includes('copy link')) {
+      const targetLink = lastCreatedSendLink?.link;
+      if (targetLink) {
+        try {
+          await navigator.clipboard.writeText(targetLink);
+          setLinkStatusSent(true);
+          setPillCaption('Link copy ho gaya');
+          await speakAndResume('Link copy ho gaya');
+        } catch {
+          setPillCaption('Pulsing button par tap karein');
+          await speakAndResume('Pulsing button par tap karein');
+        }
+        return;
+      }
+    }
+
+    if (normText.includes('whatsapp kholo') || normText.includes('bhejo')) {
+      const targetWa = lastCreatedSendLink?.waLink;
+      if (targetWa) {
+        try {
+          window.open(targetWa, '_blank', 'noopener,noreferrer');
+          setLinkStatusSent(true);
+          setPillCaption('WhatsApp khola');
+          await speakAndResume('WhatsApp khol diya');
+        } catch {
+          setPillCaption('Pulsing button par tap karein');
+          await speakAndResume('Pulsing button par tap karein');
+        }
+        return;
+      }
+    }
+
     // Check for number-based suggestion selection (1, 2, 3)
     if (showSuggestions && /^[123]$/.test(normText.trim())) {
       const idx = parseInt(normText.trim()) - 1;
@@ -551,8 +651,12 @@ export const App: React.FC = () => {
       });
       const data = await res.json();
       setPendingProposal(null);
-      setPillCaption('Confirmed ✓');
+      setPillCaption('Naya order jud gaya');
       fetchStats();
+      setLedgerRefreshTrigger(prev => prev + 1);
+      window.dispatchEvent(new CustomEvent('data.changed', { detail: { action: 'order.created' } }));
+      setLinkStatusSent(false);
+
       if (data.result?.token) {
         const baseUrl = publicBaseUrl || window.location.origin;
         const guestUrl = `${baseUrl}/c/${data.result.token}`;
@@ -560,8 +664,13 @@ export const App: React.FC = () => {
           `Namaste, aapka order record ho gaya hai: ${guestUrl}`
         )}`;
         setLastCreatedSendLink({ link: guestUrl, waLink: waUrl });
+        try {
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(guestUrl).catch(() => {});
+          }
+        } catch {}
       }
-      await speakAndResume('Ho gaya');
+      await speakAndResume('Naya order jud gaya');
     } catch {
       resumeListening();
     }
@@ -647,6 +756,38 @@ export const App: React.FC = () => {
         onOpenChecklist={() => navigateTo('checklist')}
       />
 
+      {/* Typed Command Box for voice fallback and test automation */}
+      <div className="bg-[#0f0f0f] border-b border-[#1f1f1f] px-6 md:px-12 py-2 flex items-center gap-3">
+        <span className="text-[11px] text-gray-500 font-mono hidden sm:inline">Awaaz ya Command:</span>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (typedCommand.trim()) {
+              const cmd = typedCommand.trim();
+              setTypedCommand('');
+              handleVoiceCommand(cmd, Date.now());
+            }
+          }}
+          className="flex-1 flex gap-2"
+        >
+          <input
+            type="text"
+            value={typedCommand}
+            onChange={(e) => setTypedCommand(e.target.value)}
+            data-voice="typed-command-input"
+            placeholder='Boliye ya type karein (e.g. "Amit ji, teen hazaar ka, ek hazaar advance", "haan", "Amit ji ka order kholo")...'
+            className="flex-1 bg-[#141414] border border-[#262626] rounded px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-gray-400 font-mono transition"
+          />
+          <button
+            type="submit"
+            data-voice="debug-send"
+            className="px-3.5 py-1.5 bg-[#FAFAFA] text-[#0A0A0A] hover:bg-white text-xs font-medium rounded transition"
+          >
+            Bhejo
+          </button>
+        </form>
+      </div>
+
       {/* Session Termination Notice */}
       {sessionEndReason && sessionState === 'IDLE' && (
         <div className="bg-[#161616] border-b border-[#2A2A2A] text-xs font-mono text-amber-400 py-1.5 px-6 md:px-12 flex justify-between items-center animate-fadeIn">
@@ -655,76 +796,106 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Main Home Screen */}
-      {currentScreen === 'home' && (
-        <main className="max-w-7xl mx-auto">
-          <section className="px-6 md:px-12 pt-16 md:pt-24 pb-12">
-            <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-light tracking-[-0.04em] leading-[1.05] text-[#FAFAFA]">
-              Bolo. Zubaan sambhalega.
-            </h1>
-            <p className="text-base sm:text-xl text-[#8A8A8A] font-light mt-6 max-w-xl">
-              Order, risk, bhugtaan aur customer ka jawab, sab awaaz se.
-            </p>
-          </section>
+      {/* Error Boundary wrapping screens to prevent any white screen */}
+      <ErrorBoundary screen={currentScreen}>
+        {/* Main Home Screen */}
+        {currentScreen === 'home' && (
+          <main className="max-w-7xl mx-auto">
+            <section className="px-6 md:px-12 pt-16 md:pt-24 pb-12">
+              <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-light tracking-[-0.04em] leading-[1.05] text-[#FAFAFA]">
+                Bolo. Zubaan sambhalega.
+              </h1>
+              <p className="text-base sm:text-xl text-[#8A8A8A] font-light mt-6 max-w-xl">
+                Order, risk, bhugtaan aur customer ka jawab, sab awaaz se.
+              </p>
+            </section>
 
-          <section className="px-6 md:px-12 py-12 border-t border-[#1F1F1F]">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left">
-              <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.openPromises}</span>
-                <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Open promises</span>
+            <section className="px-6 md:px-12 py-12 border-t border-[#1F1F1F]">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left">
+                <div>
+                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.openPromises}</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Open promises</span>
+                </div>
+                <div>
+                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-[#F5A524]">{stats.itemsAtRisk}</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Items at risk (anumaan)</span>
+                </div>
+                <div>
+                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">₹{(stats.toCollect ?? 0).toLocaleString('en-IN')}</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">To collect</span>
+                </div>
+                <div>
+                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.dueThisWeek}</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Due this week</span>
+                </div>
               </div>
-              <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-[#F5A524]">{stats.itemsAtRisk}</span>
-                <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Items at risk (anumaan)</span>
-              </div>
-              <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">₹{stats.toCollect.toLocaleString('en-IN')}</span>
-                <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">To collect</span>
-              </div>
-              <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.dueThisWeek}</span>
-                <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Due this week</span>
-              </div>
-            </div>
-          </section>
+            </section>
 
-          <IntelligenceLayer
-            rows={moduleRows}
-            onSelect={(id) => navigateTo(id)}
-            highlightedRowId={highlightedRowId}
-          />
-          <ArchitectureGrid />
+            <IntelligenceLayer
+              rows={moduleRows}
+              onSelect={(id) => navigateTo(id)}
+              highlightedRowId={highlightedRowId}
+            />
+            <ArchitectureGrid />
 
-          <footer className="px-6 md:px-12 py-12 border-t border-[#1F1F1F] flex flex-col sm:flex-row justify-between items-center text-xs text-[#8A8A8A]">
-            <span className="font-light tracking-tight text-white text-sm">Zubaan</span>
-            <span className="mt-2 sm:mt-0 font-mono">Timestamped record that supports a claim</span>
-          </footer>
-        </main>
-      )}
+            <footer className="px-6 md:px-12 py-12 border-t border-[#1F1F1F] flex flex-col sm:flex-row justify-between items-center text-xs text-[#8A8A8A]">
+              <span className="font-light tracking-tight text-white text-sm">Zubaan</span>
+              <span className="mt-2 sm:mt-0 font-mono">Timestamped record that supports a claim</span>
+            </footer>
+          </main>
+        )}
 
-      {/* Detail Module Screens */}
-      {currentScreen !== 'home' && (
-        <div className="max-w-7xl mx-auto px-6 md:px-12 py-8">
-          <button
-            onClick={() => navigateTo('home')}
-            className="mb-6 text-xs font-mono text-[#8A8A8A] hover:text-white flex items-center gap-1.5 transition"
-            data-voice="global-back"
-          >
-            ← Wapas Home (Peeche Jao)
-          </button>
+        {/* Detail Module Screens */}
+        {currentScreen !== 'home' && (
+          <div className="max-w-7xl mx-auto px-6 md:px-12 py-8">
+            <button
+              onClick={() => {
+                if (currentScreen === 'commitment-detail') {
+                  setCurrentScreen('promise-ledger');
+                  setSelectedCommitmentId(null);
+                } else {
+                  navigateTo('home');
+                }
+              }}
+              className="mb-6 text-xs font-mono text-[#8A8A8A] hover:text-white flex items-center gap-1.5 transition"
+              data-voice="global-back"
+            >
+              ← Wapas (Peeche Jao)
+            </button>
 
-          {currentScreen === 'voice-test' && <VoiceTestPage />}
-          {currentScreen === 'promise-ledger' && <PromiseLedger />}
-          {currentScreen === 'futuresight' && <FutureSight />}
-          {currentScreen === 'chainmind' && <ChainMind />}
-          {currentScreen === 'service-dna' && <ServiceDNA />}
-          {currentScreen === 'dispute-twin' && <DisputeTwin />}
-          {currentScreen === 'visual-promise' && <VisualPromise />}
-          {currentScreen === 'daily-hisaab' && <DailyHisaab />}
-          {currentScreen === 'settings' && <Settings />}
-          {currentScreen === 'checklist' && <ChecklistPage />}
-        </div>
-      )}
+            {currentScreen === 'voice-test' && <VoiceTestPage />}
+            {currentScreen === 'promise-ledger' && (
+              <PromiseLedger
+                onSelectCommitment={(id) => {
+                  setSelectedCommitmentId(id);
+                  setPreviousScreen('promise-ledger');
+                  setCurrentScreen('commitment-detail');
+                }}
+                refreshTrigger={ledgerRefreshTrigger}
+              />
+            )}
+            {currentScreen === 'commitment-detail' && selectedCommitmentId && (
+              <CommitmentDetail
+                commitmentId={selectedCommitmentId}
+                onBack={() => {
+                  setCurrentScreen('promise-ledger');
+                  setSelectedCommitmentId(null);
+                }}
+                publicBaseUrl={publicBaseUrl}
+                onOpenSettings={() => navigateTo('settings')}
+              />
+            )}
+            {currentScreen === 'futuresight' && <FutureSight />}
+            {currentScreen === 'chainmind' && <ChainMind />}
+            {currentScreen === 'service-dna' && <ServiceDNA />}
+            {currentScreen === 'dispute-twin' && <DisputeTwin />}
+            {currentScreen === 'visual-promise' && <VisualPromise />}
+            {currentScreen === 'daily-hisaab' && <DailyHisaab />}
+            {currentScreen === 'settings' && <Settings />}
+            {currentScreen === 'checklist' && <ChecklistPage />}
+          </div>
+        )}
+      </ErrorBoundary>
 
       {/* Live streaming draft card during utterance */}
       <LiveDraftCard draft={liveDraft} />
@@ -764,25 +935,65 @@ export const App: React.FC = () => {
         onReject={handleCancel}
       />
 
-      {/* WhatsApp / Guest Link Result Card */}
+      {/* WhatsApp / Guest Link Result Card (Step 5) */}
       {lastCreatedSendLink && (
-        <div className="fixed top-20 right-6 z-50 bg-[#FFFFFF] text-[#0A0A0A] p-4 rounded-[2px] shadow-2xl max-w-sm border border-gray-300">
-          <span className="text-[10px] font-mono uppercase text-[#555] block mb-1">Customer Link Ready</span>
-          <p className="text-xs font-mono truncate text-[#0A0A0A] mb-1">{lastCreatedSendLink.link}</p>
+        <div className="fixed top-28 right-6 z-50 bg-[#161616] text-white p-4 rounded-xl shadow-2xl max-w-sm border border-[#333333] animate-fadeIn">
+          <div className="flex justify-between items-center mb-1.5">
+            <span className="text-[10px] font-mono uppercase text-gray-400 tracking-wider">
+              Customer Link Ready
+            </span>
+            <button
+              onClick={() => setLastCreatedSendLink(null)}
+              data-voice="global-dismiss"
+              className="text-gray-400 hover:text-white text-xs px-1"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="mb-2">
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${linkStatusSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
+              {linkStatusSent ? '✓ Customer ko bheja gaya' : 'Customer ko abhi bheja nahi'}
+            </span>
+          </div>
+
+          <p className="text-xs font-mono break-all text-gray-200 bg-[#0d0d0d] p-2 rounded border border-[#262626] mb-2 select-all">
+            {lastCreatedSendLink.link}
+          </p>
+
           {(lastCreatedSendLink.link.includes('localhost') || lastCreatedSendLink.link.includes('127.0.0.1')) && (
-            <p className="text-[11px] text-amber-600 font-medium mb-3">Ye link sirf is computer par chalega</p>
+            <p className="text-[11px] text-amber-400 font-medium mb-3">
+              Ye link sirf is computer par chalega
+            </p>
           )}
-          <div className="flex gap-2">
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(lastCreatedSendLink.link);
+                  setLinkStatusSent(true);
+                  setPillCaption('Link copy ho gaya');
+                } catch {
+                  setPillCaption('Pulsing button dabayein');
+                }
+              }}
+              data-voice="pl-copy-link"
+              className="px-3 py-1.5 bg-[#262626] hover:bg-[#333] text-white text-xs font-mono rounded"
+            >
+              📋 Link Copy Karo
+            </button>
+
             <a
               href={lastCreatedSendLink.waLink}
               target="_blank"
               rel="noreferrer"
-              className="px-3 py-1.5 bg-[#0A0A0A] text-white text-xs font-medium rounded-[2px]"
-              data-voice="pl-send"
+              onClick={() => setLinkStatusSent(true)}
+              className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded flex items-center gap-1"
+              data-voice="pl-whatsapp"
             >
-              WhatsApp mein bhejne ke liye ek tap
+              💬 WhatsApp Kholo
             </a>
-            <button onClick={() => setLastCreatedSendLink(null)} data-voice="global-dismiss" className="px-2 py-1.5 text-xs text-gray-500 hover:text-black">✕</button>
           </div>
         </div>
       )}

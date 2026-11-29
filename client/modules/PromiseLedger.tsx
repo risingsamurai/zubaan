@@ -1,170 +1,200 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 
-export const PromiseLedger: React.FC = () => {
+interface PromiseLedgerProps {
+  onSelectCommitment?: (id: number) => void;
+  refreshTrigger?: number;
+}
+
+export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
+  onSelectCommitment,
+  refreshTrigger,
+}) => {
   const [commitments, setCommitments] = useState<any[]>([]);
-  const [selectedCommitment, setSelectedCommitment] = useState<any | null>(null);
-  const [events, setEvents] = useState<any[]>([]);
-  const [verifyResult, setVerifyResult] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const fetchCommitments = () => {
+  const fetchCommitments = useCallback(() => {
     fetch('/api/commitments')
       .then((r) => r.json())
-      .then((data) => setCommitments(data || []))
-      .catch(() => {});
-  };
+      .then((data) => {
+        setCommitments(Array.isArray(data) ? data : []);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch commitments:', err);
+        setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
     fetchCommitments();
-  }, []);
 
-  const openHistory = (c: any) => {
-    setSelectedCommitment(c);
-    setVerifyResult(null);
-    fetch(`/api/commitments/${c.id}/events`)
-      .then((r) => r.json())
-      .then((evs) => setEvents(evs || []));
-  };
+    // Listen to Server-Sent Events stream for instant updates
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource('/api/stream');
+      es.addEventListener('data.changed', () => {
+        fetchCommitments();
+      });
+    } catch { }
 
-  const verifyLedger = (id: number) => {
-    fetch(`/api/commitments/${id}/verify`)
-      .then((r) => r.json())
-      .then((res) => setVerifyResult(res));
-  };
+    // Listen to local DOM events dispatched after immediate proposal execution
+    const handleLocalDataChange = () => fetchCommitments();
+    window.addEventListener('data.changed', handleLocalDataChange);
 
-  const statusLabel = (status: string) => {
+    return () => {
+      es?.close();
+      window.removeEventListener('data.changed', handleLocalDataChange);
+    };
+  }, [fetchCommitments]);
+
+  // Also refetch when refreshTrigger prop updates
+  useEffect(() => {
+    if (refreshTrigger) {
+      fetchCommitments();
+    }
+  }, [refreshTrigger, fetchCommitments]);
+
+  const statusChip = (status?: string | null) => {
     switch (status) {
-      case 'private_note':
-        return { label: 'Sirf aapka note', color: 'bg-gray-600' };
-      case 'shared':
-        return { label: 'Bheja gaya, jawab nahi', color: 'bg-blue-600' };
       case 'acknowledged':
-        return { label: 'Dono ne maana', color: 'bg-green-600' };
+        return {
+          label: 'Dono ne maana',
+          icon: '✓',
+          className: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+        };
+      case 'shared':
+        return {
+          label: 'Bheja gaya, jawab nahi',
+          icon: '⏳',
+          className: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
+        };
       case 'disputed':
-        return { label: 'Vivaad: do versions', color: 'bg-red-600' };
+        return {
+          label: 'Vivaad: do versions',
+          icon: '⚠️',
+          className: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+        };
+      case 'private_note':
       default:
-        return { label: status, color: 'bg-gray-600' };
+        return {
+          label: 'Sirf aapka note',
+          icon: '📝',
+          className: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+        };
+    }
+  };
+
+  const formatDate = (dateStr?: string | null) => {
+    if (!dateStr) return '-';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
+    } catch {
+      return dateStr;
     }
   };
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12" data-voice="promise-ledger-screen">
       {/* Voice command hints bar */}
-      <div className="bg-[#16213e] border border-[#0f3460] p-3 rounded-xl flex items-center justify-between text-xs text-gray-300">
-        <span className="font-semibold text-[#e94560]">Bolo (Voice commands):</span>
-        <span>"Sharma ji 2000 ka, 1000 advance"</span>
-        <span>"Sharma ji ne 500 aur diye"</span>
-        <span>"Sharma ji ka delivery Friday kar do"</span>
+      <div className="bg-[#141414] border border-[#262626] p-4 rounded-xl flex flex-wrap items-center justify-between text-xs text-gray-400 gap-2 shadow">
+        <span className="font-semibold text-white">Bolo (Voice commands):</span>
+        <span className="bg-[#1c1c1c] px-2 py-1 rounded text-gray-300">"Amit ji ka order kholo"</span>
+        <span className="bg-[#1c1c1c] px-2 py-1 rounded text-gray-300">"pehla order kholo"</span>
+        <span className="bg-[#1c1c1c] px-2 py-1 rounded text-gray-300">"Sharma ji 2000 ka, 1000 advance"</span>
       </div>
 
-      <div className="bg-[#16213e] border border-[#0f3460] rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-[#0f3460] flex justify-between items-center">
-          <h2 className="text-lg font-bold text-white">Promise Ledger</h2>
-          <span className="text-xs text-gray-400">Total: {commitments.length} records</span>
+      <div className="bg-[#141414] border border-[#262626] rounded-xl overflow-hidden shadow-xl">
+        <div className="p-5 border-b border-[#262626] flex justify-between items-center">
+          <div>
+            <h2 className="text-xl font-light text-white tracking-tight">Promise Ledger</h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Order, advance, balance aur grahak ki zubaan ka auditable hisaab.
+            </p>
+          </div>
+          <span className="text-xs font-mono text-gray-400 bg-[#1c1c1c] px-2.5 py-1 rounded border border-[#2c2c2c]">
+            {commitments.length} {commitments.length === 1 ? 'record' : 'records'}
+          </span>
         </div>
 
-        <table className="w-full text-left text-sm text-gray-300">
-          <thead className="bg-[#1a1a2e] text-xs text-gray-400 uppercase border-b border-[#0f3460]">
-            <tr>
-              <th className="p-3">Customer</th>
-              <th className="p-3">Item</th>
-              <th className="p-3">Total</th>
-              <th className="p-3">Advance</th>
-              <th className="p-3">Baaqi</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#0f3460]">
-            {commitments.map((c) => {
-              const s = statusLabel(c.status);
-              return (
-                <tr key={c.id} className="hover:bg-[#1a1a2e]/50 transition">
-                  <td className="p-3 font-semibold text-white">{c.customer_name}</td>
-                  <td className="p-3 text-gray-400">{c.item || 'Order'}</td>
-                  <td className="p-3 font-medium text-white">₹{c.total_amount}</td>
-                  <td className="p-3 text-green-400">₹{c.advance_paid}</td>
-                  <td className="p-3 text-amber-400 font-bold">₹{c.balance}</td>
-                  <td className="p-3">
-                    <span className={`px-2 py-0.5 rounded text-xs text-white ${s.color}`}>
-                      {s.label}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    <button
-                      onClick={() => openHistory(c)}
-                      data-voice="pl-open-row"
-                      className="text-xs px-2.5 py-1 rounded bg-[#0f3460] text-gray-200 hover:text-white"
-                    >
-                      History & Verify
-                    </button>
-                  </td>
+        {loading ? (
+          <div className="p-8 text-center text-xs font-mono text-gray-500">
+            Records load ho rahe hain...
+          </div>
+        ) : commitments.length === 0 ? (
+          <div className="p-12 text-center text-sm text-gray-400 font-mono">
+            Abhi tak koi order record nahi hai. Boliye: "Naya order banao".
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-gray-300 border-collapse">
+              <thead className="bg-[#0f0f0f] text-[11px] font-mono text-gray-400 uppercase tracking-wider border-b border-[#262626]">
+                <tr>
+                  <th className="p-3.5 pl-5">Customer</th>
+                  <th className="p-3.5">Item</th>
+                  <th className="p-3.5">Total</th>
+                  <th className="p-3.5">Advance</th>
+                  <th className="p-3.5">Baaqi</th>
+                  <th className="p-3.5">Due Date</th>
+                  <th className="p-3.5">Status</th>
+                  <th className="p-3.5 pr-5 text-right">Actions</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody className="divide-y divide-[#222222]">
+                {commitments.map((c, index) => {
+                  const chip = statusChip(c.status);
+                  return (
+                    <tr
+                      key={c.id || index}
+                      onClick={() => onSelectCommitment && onSelectCommitment(c.id)}
+                      className="hover:bg-[#1c1c1c] transition-colors cursor-pointer group"
+                      data-voice="pl-row"
+                    >
+                      <td className="p-3.5 pl-5 font-medium text-white group-hover:text-amber-300 transition">
+                        {c.customer_name || 'Grahak'}
+                      </td>
+                      <td className="p-3.5 text-gray-400 text-xs">
+                        {c.item || 'Order'}
+                      </td>
+                      <td className="p-3.5 font-light text-white">
+                        ₹{(c.total_amount ?? 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="p-3.5 text-emerald-400 font-mono text-xs">
+                        ₹{(c.advance_paid ?? 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="p-3.5 text-amber-400 font-medium font-mono text-xs">
+                        ₹{(c.balance ?? 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="p-3.5 text-gray-400 font-mono text-xs">
+                        {formatDate(c.payment_due_date || c.delivery_date)}
+                      </td>
+                      <td className="p-3.5">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${chip.className}`}>
+                          <span>{chip.icon}</span>
+                          <span>{chip.label}</span>
+                        </span>
+                      </td>
+                      <td className="p-3.5 pr-5 text-right">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onSelectCommitment) onSelectCommitment(c.id);
+                          }}
+                          data-voice="pl-open-row"
+                          className="text-xs px-3 py-1 rounded bg-[#242424] text-gray-200 hover:text-white hover:bg-[#333333] transition border border-[#333333]"
+                        >
+                          History & Verify
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
-
-      {/* History & Verification Panel */}
-      {selectedCommitment && (
-        <div className="bg-[#16213e] border border-[#0f3460] rounded-xl p-5 space-y-4">
-          <div className="flex justify-between items-center pb-3 border-b border-[#0f3460]">
-            <h3 className="font-bold text-white text-base">
-              History & Tamper-Evident Hash Chain: {selectedCommitment.customer_name}
-            </h3>
-            <div className="flex gap-2">
-              <button
-                onClick={() => verifyLedger(selectedCommitment.id)}
-                data-voice="pl-verify"
-                className="px-3 py-1 bg-[#2ecc71] hover:bg-[#27ae60] text-white text-xs font-bold rounded"
-              >
-                Verify Hash Chain
-              </button>
-              <button
-                onClick={() => setSelectedCommitment(null)}
-                data-voice="pl-close"
-                className="text-gray-400 hover:text-white text-sm"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          {verifyResult && (
-            <div
-              className={`p-3 rounded-lg text-xs font-mono ${
-                verifyResult.valid
-                  ? 'bg-green-900/40 border border-green-500/50 text-green-300'
-                  : 'bg-red-900/40 border border-red-500/50 text-red-300'
-              }`}
-            >
-              {verifyResult.valid
-                ? '✓ Valid: Tamper-evident record intact. All SHA-256 hashes match.'
-                : `✗ Tampering detected! Chain broken at version ${verifyResult.brokenAtVersion}.`}
-            </div>
-          )}
-
-          <div className="space-y-3">
-            {events.map((ev) => (
-              <div key={ev.id} className="p-3 bg-[#1a1a2e] border border-[#0f3460] rounded-lg text-xs space-y-1">
-                <div className="flex justify-between items-center text-gray-400">
-                  <span className="font-bold text-white uppercase tracking-wider">
-                    v{ev.version} • {ev.type} by {ev.actor}
-                  </span>
-                  <span>{new Date(ev.created_at).toLocaleString('en-IN')}</span>
-                </div>
-                <div className="font-mono text-gray-300 text-[11px] overflow-x-auto bg-[#16213e] p-2 rounded">
-                  {ev.payload_json}
-                </div>
-                <div className="flex justify-between text-[10px] text-gray-500 font-mono pt-1">
-                  <span>Prev: {ev.prev_hash.slice(0, 16)}...</span>
-                  <span className="text-[#e94560] font-bold">Hash: {ev.hash.slice(0, 16)}...</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

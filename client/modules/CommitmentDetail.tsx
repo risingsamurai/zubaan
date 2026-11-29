@@ -1,0 +1,464 @@
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+
+interface CommitmentDetailProps {
+  commitmentId: number;
+  onBack: () => void;
+  publicBaseUrl?: string;
+  onOpenSettings?: () => void;
+}
+
+export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
+  commitmentId,
+  onBack,
+  publicBaseUrl,
+  onOpenSettings,
+}) => {
+  const [commitment, setCommitment] = useState<any | null>(null);
+  const [events, setEvents] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [verifyStatus, setVerifyStatus] = useState<string | null>(null);
+  const [showHashDetails, setShowHashDetails] = useState(false);
+  const [verifyDetails, setVerifyDetails] = useState<any | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
+  const [copyBlocked, setCopyBlocked] = useState(false);
+  const [playingAudioId, setPlayingAudioId] = useState<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const fetchCommitmentData = useCallback(() => {
+    Promise.all([
+      fetch(`/api/commitments/${commitmentId}`).then((r) => (r.ok ? r.json() : null)),
+      fetch(`/api/commitments/${commitmentId}/events`).then((r) => (r.ok ? r.json() : [])),
+    ])
+      .then(([c, evs]) => {
+        if (c) setCommitment(c);
+        if (evs) setEvents(evs);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch commitment detail:', err);
+        setLoading(false);
+      });
+  }, [commitmentId]);
+
+  useEffect(() => {
+    fetchCommitmentData();
+
+    // Listen to Server-Sent Events for live customer response updates
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource('/api/stream');
+      es.addEventListener('data.changed', () => {
+        fetchCommitmentData();
+      });
+    } catch { }
+
+    const handleLocalDataChange = () => fetchCommitmentData();
+    window.addEventListener('data.changed', handleLocalDataChange);
+
+    return () => {
+      es?.close();
+      window.removeEventListener('data.changed', handleLocalDataChange);
+    };
+  }, [fetchCommitmentData]);
+
+  // Verification
+  const runVerify = async () => {
+    try {
+      const res = await fetch(`/api/commitments/${commitmentId}/verify`);
+      const data = await res.json();
+      setVerifyDetails(data);
+      if (data.valid) {
+        setVerifyStatus('✓ Valid: Tamper-evident record intact. Record sahi hai');
+      } else {
+        setVerifyStatus('Record mein badlav mila');
+      }
+    } catch {
+      setVerifyStatus('Record mein badlav mila');
+    }
+  };
+
+  // Copy link handler
+  const handleCopyLink = async () => {
+    if (!commitment?.link) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(commitment.link);
+        setLinkCopied(true);
+        setLinkSent(true);
+        setCopyBlocked(false);
+        setTimeout(() => setLinkCopied(false), 3000);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+    } catch {
+      setCopyBlocked(true);
+    }
+  };
+
+  // WhatsApp open handler
+  const handleOpenWhatsApp = () => {
+    if (!commitment?.wa_link) return;
+    setLinkSent(true);
+    window.open(commitment.wa_link, '_blank', 'noopener,noreferrer');
+  };
+
+  // Format date helper
+  const formatDate = (dateStr?: string | null) => {
+    if (!dateStr) return 'Abhi tak koi jawab nahi';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString('hi-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  // Format time helper
+  const formatTime = (dateStr?: string | null) => {
+    if (!dateStr) return '';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-8 text-center text-gray-400 font-mono text-xs animate-pulse">
+        Order details load ho rahe hain...
+      </div>
+    );
+  }
+
+  if (!commitment) {
+    return (
+      <div className="p-6 bg-[#16213e] rounded-xl border border-red-500/40 text-red-300 text-sm">
+        <p className="mb-4">Order record nahi mila.</p>
+        <button
+          onClick={onBack}
+          data-voice="pl-detail-back"
+          className="px-3 py-1.5 bg-gray-800 text-white rounded text-xs"
+        >
+          ← Wapas jao (Peeche Jao)
+        </button>
+      </div>
+    );
+  }
+
+  // Status mapping
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'acknowledged':
+        return { label: 'Dono ne maana', icon: '✓', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+      case 'shared':
+        return { label: 'Bheja gaya, jawab nahi', icon: '⏳', color: 'bg-blue-500/20 text-blue-300 border-blue-500/40' };
+      case 'disputed':
+        return { label: 'Vivaad: do versions', icon: '⚠️', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
+      case 'private_note':
+      default:
+        return { label: 'Sirf aapka note', icon: '📝', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+    }
+  };
+
+  const statusBadge = getStatusBadge(commitment.status);
+  const isLocalhostLink = commitment.link?.includes('localhost') || commitment.link?.includes('127.0.0.1');
+
+  // Timeline events sorted newest first
+  const sortedEvents = [...events].reverse();
+
+  return (
+    <div className="space-y-6 max-w-4xl mx-auto pb-12 animate-fadeIn" data-voice="commitment-detail-screen">
+      {/* Back button */}
+      <div className="flex items-center justify-between">
+        <button
+          onClick={onBack}
+          data-voice="pl-detail-back"
+          className="text-xs font-mono text-gray-400 hover:text-white flex items-center gap-1.5 transition py-1 px-2.5 rounded bg-[#161616] border border-[#2A2A2A]"
+        >
+          ← Wapas Ledger (Peeche Jao)
+        </button>
+        <span className="text-[11px] font-mono text-gray-500">Order #{commitment.id}</span>
+      </div>
+
+      {/* Main Order Card */}
+      <div className="bg-[#141414] border border-[#262626] rounded-xl p-6 shadow-xl">
+        {/* Header: Customer Name and Status */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-6 border-b border-[#262626]">
+          <div>
+            <span className="text-xs font-mono text-gray-400 uppercase tracking-wider block">Customer Record</span>
+            <h1 className="text-3xl font-light text-white tracking-tight mt-0.5">
+              {commitment.customer_name || 'Grahak'}
+            </h1>
+            <p className="text-xs text-gray-400 mt-1">
+              Item: <span className="text-gray-200 font-medium">{commitment.item || 'Order'}</span>
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${statusBadge.color}`}>
+              <span>{statusBadge.icon}</span>
+              <span>{statusBadge.label}</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Financials & Dates Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-6 border-b border-[#262626]">
+          <div>
+            <span className="text-xs text-gray-500 font-mono block">Kul Rakam (Total)</span>
+            <span className="text-2xl font-light text-white mt-0.5 block">
+              ₹{(commitment.total_amount ?? 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div>
+            <span className="text-xs text-gray-500 font-mono block">Advance Mili</span>
+            <span className="text-2xl font-light text-emerald-400 mt-0.5 block">
+              ₹{(commitment.advance_paid ?? 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div>
+            <span className="text-xs text-gray-500 font-mono block">Baaqi Rakam (Balance)</span>
+            <span className="text-2xl font-medium text-amber-400 mt-0.5 block">
+              ₹{(commitment.balance ?? 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div>
+            <span className="text-xs text-gray-500 font-mono block">Delivery / Payment Due</span>
+            <span className="text-xs text-gray-300 font-mono mt-1 block">
+              Due: {formatDate(commitment.payment_due_date || commitment.delivery_date)}
+            </span>
+            <span className="text-[10px] text-gray-500 block">
+              Banaya: {formatDate(commitment.created_at)} {formatTime(commitment.created_at)}
+            </span>
+          </div>
+        </div>
+
+        {/* Customer Link Card (Step 5) */}
+        <div className="pt-6">
+          <div className="bg-[#1c1c1c] border border-[#333333] rounded-lg p-4">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-2">
+              <span className="text-xs font-mono uppercase text-gray-400 tracking-wider">
+                Customer Link (Grahak ki zubaan sunne ke liye)
+              </span>
+              <span className={`text-[11px] font-mono px-2 py-0.5 rounded ${linkSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
+                {linkSent ? '✓ Customer ko bheja gaya' : 'Customer ko abhi bheja nahi'}
+              </span>
+            </div>
+
+            <p className="text-xs font-mono text-gray-200 bg-[#111111] p-2.5 rounded border border-[#2a2a2a] break-all select-all">
+              {commitment.link || 'Link create ho raha hai...'}
+            </p>
+
+            {isLocalhostLink && (
+              <div className="mt-2 text-[11px] text-amber-400 flex items-center justify-between">
+                <span>Ye link sirf is computer par chalega (Localhost)</span>
+                {onOpenSettings && (
+                  <button
+                    onClick={onOpenSettings}
+                    data-voice="nav-settings"
+                    className="underline text-amber-300 hover:text-white"
+                  >
+                    Public URL set karein
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 mt-4">
+              <button
+                onClick={handleCopyLink}
+                data-voice="pl-copy-link"
+                className="px-3.5 py-1.5 bg-[#2a2a2a] hover:bg-[#333333] text-white text-xs font-mono rounded flex items-center gap-1.5 transition"
+              >
+                📋 {linkCopied ? 'Link Copy Ho Gaya!' : 'Link Copy Karo'}
+              </button>
+
+              <button
+                onClick={handleOpenWhatsApp}
+                data-voice="pl-whatsapp"
+                className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded flex items-center gap-1.5 transition"
+              >
+                💬 WhatsApp Kholo (Send to {commitment.customer_name})
+              </button>
+
+              {copyBlocked && (
+                <button
+                  onClick={handleCopyLink}
+                  data-voice="pl-copy-link"
+                  className="px-3 py-1 bg-amber-500 text-black text-xs font-bold rounded animate-pulse"
+                >
+                  Pulsing: Yahan tap karke link copy karein
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Verification Card (Step 4) */}
+      <div className="bg-[#141414] border border-[#262626] rounded-xl p-5 shadow-lg">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Record Verification</h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Tamper-evident chain: har badlav aur awaaz cryptographic hash se judta hai.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={runVerify}
+              data-voice="pl-verify"
+              className="px-4 py-2 bg-white text-black hover:bg-gray-200 text-xs font-medium rounded shadow transition"
+            >
+              Verify Hash Chain
+            </button>
+          </div>
+        </div>
+
+        {/* Verification Result (One simple line) */}
+        {verifyStatus && (
+          <div className="mt-4 pt-3 border-t border-[#262626] flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className={`text-sm ${verifyStatus.includes('Valid') || verifyStatus.includes('sahi') ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {verifyStatus === 'Record sahi hai' ? '✓' : '✗'}
+              </span>
+              <span className="text-sm font-medium text-white">{verifyStatus}</span>
+            </div>
+            <button
+              onClick={() => setShowHashDetails(!showHashDetails)}
+              data-voice="pl-toggle-hash"
+              className="text-xs font-mono text-gray-400 hover:text-white underline"
+            >
+              {showHashDetails ? 'Details Chupao' : 'Hash Details Dikhao'}
+            </button>
+          </div>
+        )}
+
+        {/* Cryptographic hash details (Only shown if toggled) */}
+        {showHashDetails && verifyDetails && (
+          <div className="mt-4 p-4 rounded bg-[#0d0d0d] border border-[#2a2a2a] text-xs font-mono space-y-2 text-gray-300">
+            <div className="flex justify-between text-gray-500 border-b border-[#222] pb-2">
+              <span>Chain Status: {verifyDetails.valid ? 'VALID' : 'BROKEN'}</span>
+              <span>Events in chain: {events.length}</span>
+            </div>
+            {events.map((ev) => (
+              <div key={ev.id} className="py-1 border-b border-[#1c1c1c] last:border-0">
+                <span className="text-gray-400">v{ev.version} [{ev.type}]: </span>
+                <span className="text-emerald-400">{ev.hash?.slice(0, 20)}...</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Short Plain-Language Timeline (Newest First) */}
+      <div className="bg-[#141414] border border-[#262626] rounded-xl p-6 shadow-lg">
+        <h2 className="text-sm font-semibold text-white mb-4">
+          Kya Kya Hua (Timeline - Naya Sabse Upar)
+        </h2>
+
+        {sortedEvents.length === 0 ? (
+          <p className="text-xs text-gray-400 font-mono py-3">Abhi tak koi jawab nahi</p>
+        ) : (
+          <div className="space-y-4">
+            {sortedEvents.map((ev) => {
+              let title = 'Order bana';
+              let subtitle = '';
+              const timeStr = `${formatDate(ev.created_at)} ${formatTime(ev.created_at)}`;
+
+              if (ev.type === 'created') {
+                title = 'Order bana';
+                subtitle = `₹${commitment.total_amount} ka order, ₹${commitment.advance_paid} advance`;
+              } else if (ev.type === 'shared') {
+                title = 'Customer ko link bheja gaya';
+                subtitle = 'Grahak ke jawab ka intezaar';
+              } else if (ev.type === 'acknowledged') {
+                title = 'Customer ne maana';
+                try {
+                  const p = JSON.parse(ev.payload_json || '{}');
+                  subtitle = p.note || 'Grahak ne order sweekar kiya';
+                } catch {
+                  subtitle = 'Grahak ne maana';
+                }
+              } else if (ev.type === 'payment') {
+                title = 'Payment mili';
+                try {
+                  const p = JSON.parse(ev.payload_json || '{}');
+                  subtitle = `₹${p.amount || ''} mili`;
+                } catch {
+                  subtitle = 'Payment jama hui';
+                }
+              } else if (ev.type === 'disputed') {
+                title = 'Vivaad darj hua';
+                subtitle = 'Do alag versions darj huye';
+              } else {
+                title = `${ev.type} badlav`;
+                subtitle = ev.payload_json?.slice(0, 60);
+              }
+
+              return (
+                <div
+                  key={ev.id}
+                  className="flex items-start justify-between p-3.5 rounded-lg bg-[#1a1a1a] border border-[#282828] text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-white text-sm">{title}</span>
+                      <span className="text-[10px] font-mono text-gray-500 uppercase px-1.5 py-0.5 rounded bg-[#242424]">
+                        by {ev.actor}
+                      </span>
+                    </div>
+                    <p className="text-gray-300 text-xs">{subtitle}</p>
+
+                    {/* Customer Audio Replay Button if available */}
+                    {ev.audio_sha256 && (
+                      <div className="pt-2 flex items-center gap-3">
+                        <button
+                          onClick={() => {
+                            if (audioRef.current) {
+                              audioRef.current.src = `/api/audio/${ev.audio_sha256}`;
+                              audioRef.current.play();
+                              setPlayingAudioId(ev.id);
+                            }
+                          }}
+                          data-voice="pl-play-voice"
+                          className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium flex items-center gap-1.5 shadow"
+                        >
+                          ▶ Grahak ki awaaz sunein
+                        </button>
+                        {playingAudioId === ev.id && (
+                          <span className="text-blue-400 font-mono text-[11px] animate-pulse">
+                            Awaaz baj rahi hai...
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-mono text-gray-500 whitespace-nowrap ml-4">
+                    {timeStr}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Hidden audio element for timeline playback */}
+        <audio
+          ref={audioRef}
+          onEnded={() => setPlayingAudioId(null)}
+          onError={() => setPlayingAudioId(null)}
+          className="hidden"
+        />
+      </div>
+    </div>
+  );
+};
