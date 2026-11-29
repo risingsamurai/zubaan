@@ -328,7 +328,39 @@ function executeProposal(proposalId: number, ownerId: number) {
   } else if (proposalRow.kind === 'dep.delay') {
     const depName = payload.dependency_name || 'Part';
     db.prepare("UPDATE dependencies SET status = 'delayed' WHERE owner_id = ? AND name LIKE ?").run(ownerId, `%${depName}%`);
+    broadcastDataChange('dep.delayed');
     return { dependency_delayed: depName };
+  } else if (proposalRow.kind === 'order.date') {
+    const custName = payload.customer_name;
+    const newDate = payload.delivery_date;
+    db.prepare("UPDATE commitments SET delivery_date = ?, updated_at = ? WHERE owner_id = ? AND customer_name LIKE ?").run(newDate, now, ownerId, `%${custName}%`);
+    broadcastDataChange('order.date_updated');
+    return { customer_name: custName, delivery_date: newDate };
+  } else if (proposalRow.kind === 'dep.link') {
+    const depName = payload.dependency_name || 'Part';
+    db.prepare("INSERT INTO dependencies (owner_id, name, kind, status, created_at) VALUES (?, ?, 'part', 'needed', ?)").run(ownerId, depName, now);
+    broadcastDataChange('dep.linked');
+    return { dependency_linked: depName };
+  } else if (proposalRow.kind === 'spec.create' || proposalRow.kind === 'spec.revise') {
+    const title = payload.specification || 'Spec';
+    db.prepare("INSERT INTO specs (owner_id, title, status, created_at) VALUES (?, ?, 'draft', ?)").run(ownerId, title, now);
+    broadcastDataChange('spec.updated');
+    return { spec_updated: title };
+  } else if (proposalRow.kind === 'dispute.propose' || proposalRow.kind === 'dispute.close') {
+    db.prepare("UPDATE disputes SET status = 'resolved' WHERE commitment_id IN (SELECT id FROM commitments WHERE owner_id = ?)").run(ownerId);
+    broadcastDataChange('dispute.resolved');
+    return { dispute_resolved: true };
+  } else if (proposalRow.kind === 'service.add') {
+    const custName = payload.customer_name || 'Vehicle';
+    db.prepare("INSERT INTO service_entries (owner_id, asset_name, details, amount, created_at) VALUES (?, ?, ?, ?, ?)").run(
+      ownerId,
+      custName,
+      payload.details || 'Service entry',
+      Number(payload.amount || 0),
+      now
+    );
+    broadcastDataChange('service.added');
+    return { service_added: true };
   }
 
   return { status: 'confirmed' };
