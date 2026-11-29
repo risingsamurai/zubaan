@@ -28,7 +28,7 @@ export function setupHotkeys(onToggle: () => void): () => void {
     }
 
     // 1. Ctrl + Space
-    if (event.ctrlKey && event.code === 'Space') {
+    if (event.ctrlKey && (event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar')) {
       event.preventDefault();
       onToggle();
       return;

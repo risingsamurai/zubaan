@@ -52,12 +52,16 @@ export class RecognizerAdapter {
 
     this.recognition.onerror = (event: any) => {
       console.warn('Speech recognition error:', event.error);
-      if (event.error === 'not-allowed') {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         this.isListening = false;
         if (this.callbacks.onError) this.callbacks.onError('mic_denied');
         return;
       }
-      this.scheduleRestart(300);
+      if (event.error === 'aborted' || event.error === 'audio-capture') {
+        this.isListening = false;
+        return;
+      }
+      this.scheduleRestart(1000);
     };
 
     this.recognition.onend = () => {

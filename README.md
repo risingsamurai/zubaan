@@ -55,6 +55,10 @@ npm test             # Run all tests
 - Speech providers (Sarvam, Wispr) and business tools need a network connection (queue-and-sync, not fully offline).
 - Browser speech recognition quality varies by device and browser.
 
+## Unbuilt Modules
+- **Kiski Jeb?**: Not built. Errand data types and arithmetic exist in shared modules, but no UI or end-to-end errand flows are implemented.
+- **Bol Ke Batao**: Not built. Audio readback of orders and commitments is supported, but a standalone Bol Ke Batao interface is not built.
+
 ## Phase B: Electron or Tauri Shell (Plan Only)
 
 A desktop shell using Electron or Tauri would enable:

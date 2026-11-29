@@ -48,12 +48,18 @@ export class Speaker {
       const matched = voices.find((v) => v.lang.startsWith(this.lang.slice(0, 2)));
       if (matched) utterance.voice = matched;
 
+      const timer = setTimeout(() => {
+        this.isSpeaking = false;
+        resolve();
+      }, 3000);
+
       utterance.onstart = () => {
         this.isSpeaking = true;
         if (this.onStartCallback) this.onStartCallback();
       };
 
       utterance.onend = () => {
+        clearTimeout(timer);
         this.isSpeaking = false;
         if (this.onEndCallback) {
           // Pause recognition and resume 250ms after speech ends per spec
@@ -65,6 +71,7 @@ export class Speaker {
       };
 
       utterance.onerror = () => {
+        clearTimeout(timer);
         this.isSpeaking = false;
         if (this.onEndCallback) this.onEndCallback();
         resolve();

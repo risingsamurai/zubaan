@@ -3,6 +3,9 @@ dist/
 data/*.db
 data/*.db-*
 server/data/*.db*
+server/data/audio/*
+!server/data/audio/.gitkeep
+cloudflared.exe
 data/audio/*
 !data/audio/.gitkeep
 !data/.gitkeep

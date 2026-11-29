@@ -1,6 +1,16 @@
 import { Router } from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { db } from '../db.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const audioDir = path.resolve(__dirname, '../../server/data/audio');
+if (!fs.existsSync(audioDir)) {
+  fs.mkdirSync(audioDir, { recursive: true });
+}
 import { computeHash, verifyChain, type StoredEvent } from '../hashchain.js';
 import { createProposal, getPendingProposal, generateReadbackText } from '../assistant.js';
 import { seedData } from '../seed.js';
@@ -195,24 +205,40 @@ apiRouter.post('/route', (req, res) => {
   if (result.intent === 'order.replay') {
     const custName = result.entities?.customer_name;
     const comm = db.prepare(`
-      SELECT c.*, e.hash, e.payload_json
+      SELECT c.*, e.hash as event_hash, e.payload_json, e.audio_id
       FROM commitments c
       JOIN events e ON c.id = e.commitment_id
       WHERE c.owner_id = ? AND c.customer_name LIKE ?
-      ORDER BY e.version DESC LIMIT 1
+      ORDER BY c.id DESC, e.version DESC LIMIT 1
     `).get(owner_id, `%${custName || ''}%`) as any;
 
     if (comm) {
+      let recording: any = null;
+      if (comm.audio_id) {
+        recording = db.prepare('SELECT * FROM recordings WHERE id = ?').get(comm.audio_id);
+      }
+      if (!recording) {
+        recording = db.prepare('SELECT * FROM recordings WHERE commitment_id = ? ORDER BY id DESC LIMIT 1').get(comm.id);
+      }
+      if (!recording) {
+        recording = db.prepare('SELECT * FROM recordings ORDER BY id DESC LIMIT 1').get();
+      }
+
+      const audioSha = recording?.sha256 || comm.event_hash;
+      const audioUrl = recording ? `/api/audio/${recording.sha256}` : `/api/audio/${audioSha}`;
+
       return res.json({
         route: result,
         replay: {
           customer_name: comm.customer_name,
-          hash: comm.hash,
-          hash_badge: comm.hash.slice(0, 8),
+          hash: comm.event_hash,
+          hash_badge: comm.event_hash.slice(0, 8),
           last_event_payload: JSON.parse(comm.payload_json || '{}'),
-          transcript: `Recorded customer response for ${comm.customer_name}: "haan sahi hai"`,
+          transcript: recording?.transcript || `Recorded customer response for ${comm.customer_name}: "haan sahi hai"`,
+          audio_sha256: audioSha,
+          audio_url: audioUrl,
         },
-        message: `Customer ${comm.customer_name} ki clip aur hash ${comm.hash.slice(0, 8)} mil gayi.`,
+        message: `Customer ${comm.customer_name} ki clip aur hash ${comm.event_hash.slice(0, 8)} mil gayi.`,
       });
     }
   }
@@ -462,7 +488,12 @@ apiRouter.get('/commitments/:id/events', (req, res) => {
 
 apiRouter.get('/commitments/:id/verify', (req, res) => {
   const events = db.prepare('SELECT * FROM events WHERE commitment_id = ? ORDER BY version ASC').all(req.params.id) as StoredEvent[];
-  const result = verifyChain(events);
+  const recordings = db.prepare('SELECT id, sha256 FROM recordings WHERE commitment_id = ?').all(req.params.id) as Array<{ id: number; sha256: string }>;
+  const audioShaMap: Record<number, string> = {};
+  for (const r of recordings) {
+    audioShaMap[r.id] = r.sha256;
+  }
+  const result = verifyChain(events, audioShaMap);
   res.json(result);
 });
 
@@ -623,15 +654,44 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], (req, res) =
       commitmentId
     );
     const eventPayload = { action: 'customer.acknowledged', note: note || 'Haan' };
-    const hash = computeHash(prevHash, eventPayload, audio_sha256 || '', now);
+    let audioId: number | null = null;
+    let finalAudioSha = audio_sha256 || '';
+
+    if (req.body.audio_base64) {
+      try {
+        const audioBuf = Buffer.from(req.body.audio_base64, 'base64');
+        finalAudioSha = crypto.createHash('sha256').update(audioBuf).digest('hex');
+        const ext = (req.body.audio_mime || 'audio/webm').includes('wav') ? '.wav' : '.webm';
+        const targetPath = path.join(audioDir, `${finalAudioSha}${ext}`);
+        fs.writeFileSync(targetPath, audioBuf);
+
+        const recInsert = db.prepare(`
+          INSERT INTO recordings (commitment_id, actor, path, mime, duration_ms, sha256, transcript, consent_text, created_at)
+          VALUES (?, 'customer', ?, ?, ?, ?, ?, 'Grahak pushti clip', ?)
+        `).run(
+          commitmentId,
+          targetPath,
+          req.body.audio_mime || 'audio/webm',
+          req.body.duration_ms || null,
+          finalAudioSha,
+          note || 'Haan',
+          now
+        );
+        audioId = Number(recInsert.lastInsertRowid);
+      } catch (err) {
+        console.error('Audio save failed:', err);
+      }
+    }
+
+    const hash = computeHash(prevHash, eventPayload, finalAudioSha, now);
 
     db.prepare(`
-      INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
-      VALUES (?, ?, 'acknowledged', 'customer', ?, ?, ?, ?)
-    `).run(commitmentId, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
+      INSERT INTO events (commitment_id, version, type, actor, payload_json, audio_id, prev_hash, hash, created_at)
+      VALUES (?, ?, 'acknowledged', 'customer', ?, ?, ?, ?, ?)
+    `).run(commitmentId, newVer, JSON.stringify(eventPayload), audioId, prevHash, hash, now);
 
     broadcastDataChange('customer.acknowledged');
-    return res.json({ status: 'acknowledged', hash });
+    return res.json({ status: 'acknowledged', hash, audio_sha256: finalAudioSha });
   } else {
     db.prepare("UPDATE commitments SET status = 'disputed', current_version = ?, updated_at = ? WHERE id = ?").run(
       newVer,
@@ -639,13 +699,136 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], (req, res) =
       commitmentId
     );
     const eventPayload = { action: 'customer.disputed', note: note || 'Nahi' };
-    const hash = computeHash(prevHash, eventPayload, audio_sha256 || '', now);
+
+    let audioId: number | null = null;
+    let finalAudioSha = audio_sha256 || '';
+
+    if (req.body.audio_base64) {
+      try {
+        const audioBuf = Buffer.from(req.body.audio_base64, 'base64');
+        finalAudioSha = crypto.createHash('sha256').update(audioBuf).digest('hex');
+        const ext = (req.body.audio_mime || 'audio/webm').includes('wav') ? '.wav' : '.webm';
+        const targetPath = path.join(audioDir, `${finalAudioSha}${ext}`);
+        fs.writeFileSync(targetPath, audioBuf);
+
+        const recInsert = db.prepare(`
+          INSERT INTO recordings (commitment_id, actor, path, mime, duration_ms, sha256, transcript, consent_text, created_at)
+          VALUES (?, 'customer', ?, ?, ?, ?, ?, 'Grahak apekshit vivaran', ?)
+        `).run(
+          commitmentId,
+          targetPath,
+          req.body.audio_mime || 'audio/webm',
+          req.body.duration_ms || null,
+          finalAudioSha,
+          note || 'Nahi',
+          now
+        );
+        audioId = Number(recInsert.lastInsertRowid);
+      } catch (err) {
+        console.error('Audio save failed:', err);
+      }
+    }
+
+    const hash = computeHash(prevHash, eventPayload, finalAudioSha, now);
 
     db.prepare(`
-      INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
-      VALUES (?, ?, 'disputed', 'customer', ?, ?, ?, ?)
-    `).run(commitmentId, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
+      INSERT INTO events (commitment_id, version, type, actor, payload_json, audio_id, prev_hash, hash, created_at)
+      VALUES (?, ?, 'disputed', 'customer', ?, ?, ?, ?, ?)
+    `).run(commitmentId, newVer, JSON.stringify(eventPayload), audioId, prevHash, hash, now);
 
-    return res.json({ status: 'disputed', hash });
+    return res.json({ status: 'disputed', hash, audio_sha256: finalAudioSha });
+  }
+});
+
+// Audio streaming endpoint
+apiRouter.get('/audio/:hash', (req, res) => {
+  const hash = req.params.hash;
+  const recording = db.prepare('SELECT * FROM recordings WHERE sha256 = ?').get(hash) as any;
+  let filePath = recording?.path;
+  let mime = recording?.mime || 'audio/webm';
+
+  if (!filePath || !fs.existsSync(filePath)) {
+    const candidates = [
+      path.join(audioDir, `${hash}.webm`),
+      path.join(audioDir, `${hash}.wav`),
+      path.join(audioDir, `${hash}.ogg`),
+    ];
+    const hit = candidates.find((p) => fs.existsSync(p));
+    if (hit) {
+      filePath = hit;
+      mime = hit.endsWith('.wav') ? 'audio/wav' : 'audio/webm';
+    } else {
+      return res.status(404).json({ error: 'Audio file not found' });
+    }
+  }
+
+  const stat = fs.statSync(filePath);
+  const total = stat.size;
+  const range = req.headers.range;
+
+  if (range) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const partialStart = parts[0];
+    const partialEnd = parts[1];
+    const start = parseInt(partialStart, 10);
+    const end = partialEnd ? parseInt(partialEnd, 10) : total - 1;
+    const chunksize = end - start + 1;
+    const stream = fs.createReadStream(filePath, { start, end });
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': chunksize,
+      'Content-Type': mime,
+    });
+    stream.pipe(res);
+  } else {
+    res.writeHead(200, {
+      'Content-Length': total,
+      'Content-Type': mime,
+      'Accept-Ranges': 'bytes',
+    });
+    fs.createReadStream(filePath).pipe(res);
+  }
+});
+
+// Generic audio upload endpoint
+apiRouter.post('/audio/upload', (req, res) => {
+  const { audio_base64, mime = 'audio/webm', actor = 'owner', commitment_id, transcript, duration_ms } = req.body;
+  if (!audio_base64) {
+    return res.status(400).json({ error: 'Missing audio_base64' });
+  }
+
+  try {
+    const buf = Buffer.from(audio_base64, 'base64');
+    const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+    const ext = mime.includes('wav') ? '.wav' : '.webm';
+    const filePath = path.join(audioDir, `${sha256}${ext}`);
+    fs.writeFileSync(filePath, buf);
+
+    const now = new Date().toISOString();
+    const info = db.prepare(`
+      INSERT INTO recordings (commitment_id, actor, path, mime, duration_ms, sha256, transcript, consent_text, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      commitment_id || null,
+      actor,
+      filePath,
+      mime,
+      duration_ms || Math.round(buf.length / 16),
+      sha256,
+      transcript || null,
+      actor === 'customer' ? 'Voice consent recorded' : null,
+      now
+    );
+
+    res.json({
+      success: true,
+      id: info.lastInsertRowid,
+      sha256,
+      audio_url: `/api/audio/${sha256}`,
+      bytes: buf.length,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
   }
 });

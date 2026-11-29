@@ -83,6 +83,7 @@ export const App: React.FC = () => {
   const [pendingProposal, setPendingProposal] = useState<any | null>(null);
   const [liveDraft, setLiveDraft] = useState<PartialDraftResult | null>(null);
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
+  const [replayAudio, setReplayAudio] = useState<{ customer_name: string; audio_url?: string; audio_sha256?: string; transcript?: string } | null>(null);
   const [activeProvider, setActiveProvider] = useState<string>('browser');
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
   const [publicBaseUrl, setPublicBaseUrl] = useState<string>('');
@@ -328,6 +329,7 @@ export const App: React.FC = () => {
       const { hash_badge, customer_name, transcript } = data.replay;
       setPillCaption(`[${hash_badge}] ${customer_name}: "${transcript}"`);
       if (customer_name) setSelectedCustomer(customer_name);
+      setReplayAudio(data.replay);
       await speakAndResume(`${customer_name} ki clip. ${transcript}`);
       return;
     }
@@ -726,6 +728,34 @@ export const App: React.FC = () => {
 
       {/* Live streaming draft card during utterance */}
       <LiveDraftCard draft={liveDraft} />
+
+      {/* Audio Replay Card */}
+      {replayAudio && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#16213e] text-white p-4 rounded-xl shadow-2xl max-w-md w-full border border-blue-500/40">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-mono uppercase bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded">
+              Awaaz Record • SHA-256: {replayAudio.audio_sha256?.slice(0, 16)}...
+            </span>
+            <button
+              onClick={() => setReplayAudio(null)}
+              data-voice="global-dismiss"
+              className="text-gray-400 hover:text-white text-xs px-2 py-1"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="text-sm text-gray-200 mb-2 font-medium">
+            {replayAudio.customer_name}: "{replayAudio.transcript}"
+          </p>
+          <audio
+            controls
+            autoPlay
+            src={replayAudio.audio_url || (replayAudio.audio_sha256 ? `/api/audio/${replayAudio.audio_sha256}` : undefined)}
+            data-voice="replay-audio"
+            className="w-full h-10 mt-1"
+          />
+        </div>
+      )}
 
       {/* Proposed Action Card */}
       <EditorialActionCard

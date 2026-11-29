@@ -12,9 +12,15 @@ export const GuestPage: React.FC = () => {
   const [status, setStatus] = useState<string>('idle');
   const [customerDecision, setCustomerDecision] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string>('');
+  const [savedAudioSha, setSavedAudioSha] = useState<string | null>(null);
+
+  console.log('[GuestPage Render] status:', status, 'customerDecision:', customerDecision);
 
   const recognizerRef = useRef<RecognizerAdapter | null>(null);
   const speakerRef = useRef<Speaker | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -38,9 +44,15 @@ export const GuestPage: React.FC = () => {
       });
 
     speakerRef.current = new Speaker('hi-IN');
+
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
   }, [token]);
 
-  const startVoiceInteraction = () => {
+  const startVoiceInteraction = async () => {
     setStatus('speaking_summary');
     const cust = data?.customer_name || 'Grahak';
     const total = data?.total_amount || 0;
@@ -50,8 +62,24 @@ export const GuestPage: React.FC = () => {
 
     const summaryText = `Namaste ${cust} ji. Aapka total bill ${total} rupaye hai. Advance ${advance} rupaye jama hai. Baaqi ${balance} rupaye hain. ${delivery} Aapki awaaz is record mein save hogi. Kya yeh sahi hai? Boliye Haan ya Nahi.`;
 
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        streamRef.current = stream;
+        const mr = new MediaRecorder(stream);
+        audioChunksRef.current = [];
+        mr.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
+        };
+        mr.start(100);
+        mediaRecorderRef.current = mr;
+      }
+    } catch (e) {
+      console.warn('Microphone stream setup error:', e);
+    }
+
     speakerRef.current?.speak(summaryText).then(() => {
-      setStatus('listening');
+      setStatus((prev) => (prev === 'speaking_summary' ? 'listening' : prev));
       recognizerRef.current = new RecognizerAdapter({
         onInterim: (text) => setTranscript(text),
         onFinal: (text) => {
@@ -66,6 +94,11 @@ export const GuestPage: React.FC = () => {
   const handleCustomerReply = (text: string) => {
     const lower = text.toLowerCase();
     recognizerRef.current?.stop();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch (e) {}
+    }
 
     if (lower.includes('haan') || lower.includes('yes') || lower.includes('sahi') || lower.includes('theek')) {
       sendDecision('haan');
@@ -77,16 +110,51 @@ export const GuestPage: React.FC = () => {
     }
   };
 
-  const sendDecision = (decision: 'haan' | 'nahi') => {
+  const sendDecision = async (decision: 'haan' | 'nahi') => {
     setStatus('submitting');
+    speakerRef.current?.stop();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch (e) {}
+    }
+
+    // Small delay to ensure audio dataavailable event has fired
+    await new Promise((r) => setTimeout(r, 150));
+
+    let audio_base64 = '';
+    let audio_mime = 'audio/webm';
+    if (audioChunksRef.current.length > 0) {
+      try {
+        const blob = new Blob(audioChunksRef.current, { type: audioChunksRef.current[0].type || 'audio/webm' });
+        audio_mime = blob.type;
+        const reader = new FileReader();
+        await new Promise((resolve) => {
+          reader.onloadend = resolve;
+          reader.readAsDataURL(blob);
+        });
+        const resStr = (reader.result as string) || '';
+        audio_base64 = resStr.includes(',') ? resStr.split(',')[1] : resStr;
+      } catch (e) {
+        console.warn('Audio serialization failed:', e);
+      }
+    }
+
     fetch(`/api/guest/${token}/respond`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision, note: `Spoken reply: ${transcript}` }),
+      body: JSON.stringify({
+        decision,
+        note: `Customer reply: ${transcript || (decision === 'haan' ? 'Haan sahi hai' : 'Nahi galat hai')}`,
+        audio_base64: audio_base64 || undefined,
+        audio_mime,
+      }),
     })
       .then((r) => r.json())
       .then((res) => {
+        console.log('[GuestPage] Decision saved successfully:', res);
         setCustomerDecision(decision);
+        if (res.audio_sha256) setSavedAudioSha(res.audio_sha256);
         setStatus('done');
         const reply =
           decision === 'haan'
@@ -94,7 +162,8 @@ export const GuestPage: React.FC = () => {
             : 'Dhanyawaad! Aapka apekshit vivaran note kar liya gaya hai.';
         speakerRef.current?.speak(reply);
       })
-      .catch(() => {
+      .catch((err) => {
+        console.error('[GuestPage] Error saving decision:', err);
         setError('Response save karne mein error aayi.');
       });
   };
@@ -213,15 +282,14 @@ export const GuestPage: React.FC = () => {
                 ? 'Status: Dono ne maana (Acknowledged)'
                 : 'Status: Vivaad (Dispute flagged for review)'}
             </p>
+            {savedAudioSha && (
+              <p className="text-[11px] font-mono text-blue-300 mt-2 bg-blue-900/40 py-1 px-2 rounded">
+                SHA-256: {savedAudioSha.slice(0, 16)}...
+              </p>
+            )}
           </div>
         )}
       </div>
     </div>
   );
 };
-
-// Render when running standalone
-const rootEl = document.getElementById('root');
-if (rootEl && window.location.pathname.startsWith('/c/')) {
-  ReactDOM.createRoot(rootEl).render(<GuestPage />);
-}
