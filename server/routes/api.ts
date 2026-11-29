@@ -64,32 +64,62 @@ apiRouter.get('/stats', (req, res) => {
   });
 });
 
+function hasLlmKey(): boolean {
+  return Boolean(
+    process.env.LLM_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    process.env.GROQ_API_KEY ||
+    process.env.ANTHROPIC_API_KEY
+  );
+}
+
+function getEffectiveBrainMode(): 'ai' | 'classic' | 'auto' {
+  if (process.env.BRAIN_MODE === 'ai' || process.env.BRAIN_MODE === 'classic' || process.env.BRAIN_MODE === 'auto') {
+    return process.env.BRAIN_MODE;
+  }
+  return hasLlmKey() ? 'ai' : 'classic';
+}
+
 // GET /api/config
 apiRouter.get('/config', (req, res) => {
+  const hasKey = hasLlmKey();
+  const brainMode = getEffectiveBrainMode();
   res.json({
     speech_provider: process.env.SPEECH_PROVIDER || 'browser',
     has_sarvam: Boolean(process.env.SARVAM_API_KEY),
     has_wispr: Boolean(process.env.WISPR_API_KEY),
-    llm_provider: process.env.LLM_PROVIDER || 'rules',
+    brain_mode: brainMode,
+    has_llm_key: hasKey,
+    llm_provider: process.env.LLM_PROVIDER || (hasKey ? 'openai' : 'rules'),
+    llm_model: process.env.LLM_MODEL || (hasKey ? 'gpt-4o-mini' : 'none'),
     demo_mode: process.env.DEMO_MODE !== 'false',
     tz: process.env.TZ || 'Asia/Kolkata',
     public_base_url: process.env.PUBLIC_BASE_URL || '',
   });
 });
 
-// POST /api/config (Update public_base_url and settings)
+// POST /api/config (Update public_base_url, speech_provider, and brain_mode)
 apiRouter.post('/config', (req, res) => {
-  const { public_base_url, speech_provider } = req.body;
+  const { public_base_url, speech_provider, brain_mode } = req.body;
   if (typeof public_base_url === 'string') {
     process.env.PUBLIC_BASE_URL = public_base_url.trim();
   }
   if (typeof speech_provider === 'string') {
     process.env.SPEECH_PROVIDER = speech_provider.trim();
   }
+  if (brain_mode === 'ai' || brain_mode === 'classic' || brain_mode === 'auto') {
+    process.env.BRAIN_MODE = brain_mode;
+  }
+  const hasKey = hasLlmKey();
   res.json({
     success: true,
     public_base_url: process.env.PUBLIC_BASE_URL || '',
     speech_provider: process.env.SPEECH_PROVIDER || 'browser',
+    brain_mode: getEffectiveBrainMode(),
+    has_llm_key: hasKey,
+    llm_provider: process.env.LLM_PROVIDER || (hasKey ? 'openai' : 'rules'),
+    llm_model: process.env.LLM_MODEL || (hasKey ? 'gpt-4o-mini' : 'none'),
   });
 });
 

@@ -93,6 +93,7 @@ export const App: React.FC = () => {
   const [activeProvider, setActiveProvider] = useState<string>('browser');
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
   const [publicBaseUrl, setPublicBaseUrl] = useState<string>('');
+  const [brainMode, setBrainMode] = useState<string>('classic');
   const [stats, setStats] = useState({ openPromises: 0, itemsAtRisk: 0, toCollect: 0, dueThisWeek: 0 });
 
   // Voice context tracking
@@ -119,6 +120,7 @@ export const App: React.FC = () => {
     fetch('/api/config').then(r => r.json()).then(c => {
       setActiveProvider(c.speech_provider || 'browser');
       if (c.public_base_url) setPublicBaseUrl(c.public_base_url);
+      if (c.brain_mode) setBrainMode(c.brain_mode);
     }).catch(() => { });
 
     let es: EventSource | null = null;
@@ -478,6 +480,41 @@ export const App: React.FC = () => {
       }
       setPillCaption('Kuch undo karne ko nahi');
       resumeListening();
+      return;
+    }
+
+    // Check for switching brain mode
+    if (/\b(classic mode karo|classic mode on karo|classic mode)\b/i.test(normText)) {
+      setBrainMode('classic');
+      fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brain_mode: 'classic' }),
+      }).catch(() => {});
+      setPillCaption('Classic mode सक्रिय');
+      await speakAndResume('Classic mode on kiya');
+      return;
+    }
+    if (/\b(ai mode karo|ai mode on karo|ai mode)\b/i.test(normText)) {
+      setBrainMode('ai');
+      fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brain_mode: 'ai' }),
+      }).catch(() => {});
+      setPillCaption('AI mode सक्रिय');
+      await speakAndResume('AI mode on kiya');
+      return;
+    }
+    if (/\b(auto mode karo|auto mode on karo|auto mode)\b/i.test(normText)) {
+      setBrainMode('auto');
+      fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brain_mode: 'auto' }),
+      }).catch(() => {});
+      setPillCaption('Auto mode सक्रिय');
+      await speakAndResume('Auto mode on kiya');
       return;
     }
 

@@ -308,6 +308,20 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
 
   // ═══ Settings ═══
   {
+    id: 'settings.brain-mode',
+    labels: { en: 'Brain Mode', hi: 'ब्रेन मोड' },
+    aliases: ['brain mode', 'ai mode karo', 'classic mode karo', 'auto mode karo', 'switch brain mode', 'classic mode', 'ai mode', 'auto mode'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-brain-mode',
+  },
+  {
+    id: 'settings.toggle-matrix',
+    labels: { en: 'Toggle Language Matrix', hi: 'भाषा मैट्रिक्स' },
+    aliases: ['language matrix', 'support matrix', 'languages dikhao', 'bhasha matrix'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-toggle-matrix',
+  },
+  {
     id: 'settings.demo-reset',
     labels: { en: 'Reset Demo', hi: 'डेमो रीसेट करो' },
     aliases: ['demo reset karo', 'demo reset', 'reset', 'डेमो रीसेट'],

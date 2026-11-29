@@ -15,3 +15,4 @@ export { ActionRegistryStore, actionRegistry } from './actionRegistry.js';
 export type { VoiceAction, ActionCategory, MatchContext, MatchResult } from './actionRegistry.js';
 export { GLOBAL_ACTIONS, generateNavActions, getAllGlobalActions } from './globalActions.js';
 export { SCREEN_ACTIONS } from './screenActions.js';
+export * from './languages.js';
