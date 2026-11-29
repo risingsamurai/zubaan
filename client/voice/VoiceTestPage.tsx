@@ -264,6 +264,7 @@ export const VoiceTestPage: React.FC = () => {
           <button
             onClick={runAllTests}
             disabled={running}
+            data-voice="vt-run"
             className="px-4 py-2 bg-[#F5A524] text-black font-bold rounded hover:opacity-90 disabled:opacity-50"
           >
             {running ? 'Testing...' : 'Run Diagnostics'}
@@ -271,6 +272,7 @@ export const VoiceTestPage: React.FC = () => {
           {results.length > 0 && (
             <button
               onClick={copyResults}
+              data-voice="trace-export"
               className="px-4 py-2 bg-[#1F1F1F] text-white border border-[#333] rounded hover:bg-[#2A2A2A]"
             >
               Copy results as JSON

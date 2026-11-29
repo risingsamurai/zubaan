@@ -169,6 +169,7 @@ export const VoicePill: React.FC<VoicePillProps> = ({
         <button
           onClick={handleCancelClick}
           aria-label="Cancel"
+          data-voice="confirm-no"
           className="w-8 h-8 rounded-full bg-[#3A3A3A] hover:bg-[#4A4A4A] flex items-center justify-center text-white transition focus:outline-none focus:ring-1 focus:ring-white"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -188,6 +189,7 @@ export const VoicePill: React.FC<VoicePillProps> = ({
         <button
           onClick={onConfirm}
           aria-label="Confirm"
+          data-voice="confirm-yes"
           className="w-8 h-8 rounded-full bg-[#FFFFFF] hover:bg-[#E5E5E5] flex items-center justify-center text-[#0A0A0A] transition focus:outline-none focus:ring-1 focus:ring-white"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

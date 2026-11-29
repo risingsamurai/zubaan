@@ -1,0 +1,214 @@
+// shared/globalActions.ts — Global voice actions available on every screen
+import { MODULE_REGISTRY } from './modules.js';
+import type { VoiceAction } from './actionRegistry.js';
+
+export const GLOBAL_ACTIONS: VoiceAction[] = [
+  // Navigation — home/back
+  {
+    id: 'global.home',
+    labels: { en: 'Go Home', hi: 'होम पर जाओ' },
+    aliases: ['home', 'ghar', 'wapas home', 'home pe jao', 'main page', 'होम', 'घर', 'मुख्यपृष्ठ', 'ಮುಖಪುಟ'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'global-home',
+  },
+  {
+    id: 'global.back',
+    labels: { en: 'Go Back', hi: 'पीछे जाओ' },
+    aliases: ['peeche jao', 'back', 'wapas', 'go back', 'पीछे जाओ', 'वापस', 'पीछे', 'ಹಿಂದೆ'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'global-back',
+  },
+  {
+    id: 'global.undo',
+    labels: { en: 'Undo', hi: 'वापस करो' },
+    aliases: ['undo', 'wapas karo', 'अंडू', 'वापस करो', 'undo karo'],
+    category: 'global',
+    consequential: false,
+  },
+
+  // Scroll
+  {
+    id: 'global.scroll-down',
+    labels: { en: 'Scroll Down', hi: 'नीचे स्क्रॉल करो' },
+    aliases: ['neeche', 'neeche scroll karo', 'scroll down', 'down', 'नीचे', 'नीचे जाओ', 'ಕೆಳಗೆ'],
+    category: 'scroll',
+    consequential: false,
+  },
+  {
+    id: 'global.scroll-up',
+    labels: { en: 'Scroll Up', hi: 'ऊपर स्क्रॉल करो' },
+    aliases: ['upar', 'upar scroll karo', 'scroll up', 'up', 'ऊपर', 'ऊपर जाओ', 'ಮೇಲೆ'],
+    category: 'scroll',
+    consequential: false,
+  },
+  {
+    id: 'global.scroll-top',
+    labels: { en: 'Scroll to Top', hi: 'टॉप पर जाओ' },
+    aliases: ['top par jao', 'sabse upar', 'scroll to top', 'top', 'टॉप पर जाओ', 'सबसे ऊपर'],
+    category: 'scroll',
+    consequential: false,
+  },
+
+  // Session
+  {
+    id: 'global.stop',
+    labels: { en: 'Stop Session', hi: 'सेशन बंद करो' },
+    aliases: ['band karo', 'stop', 'ruko', 'बंद करो', 'रुको', 'बंद', 'ನಿಲ್ಲಿ', 'थांबा'],
+    category: 'global',
+    consequential: false,
+  },
+  {
+    id: 'global.help',
+    labels: { en: 'Help', hi: 'मदद' },
+    aliases: ['help', 'madad', 'kya kar sakte ho', 'मदद', 'क्या कर सकते हो', 'ಸಹಾಯ', 'मदत'],
+    category: 'global',
+    consequential: false,
+  },
+
+  // Language
+  {
+    id: 'global.lang-hindi',
+    labels: { en: 'Switch to Hindi', hi: 'हिंदी में बदलो' },
+    aliases: ['sab kuch hindi mein karo', 'hindi mein', 'hindi', 'switch hindi', 'हिंदी', 'हिंदी में', 'हिन्दी'],
+    category: 'global',
+    consequential: false,
+  },
+  {
+    id: 'global.lang-english',
+    labels: { en: 'Switch to English', hi: 'अंग्रेजी में बदलो' },
+    aliases: ['english mein', 'english', 'switch english', 'अंग्रेजी', 'अंग्रेजी में'],
+    category: 'global',
+    consequential: false,
+  },
+  {
+    id: 'global.lang-kannada',
+    labels: { en: 'Switch to Kannada', hi: 'कन्नड में बदलो' },
+    aliases: ['kannada mein', 'switch kannada', 'ಕನ್ನಡ', 'ಕನ್ನಡದಲ್ಲಿ'],
+    category: 'global',
+    consequential: false,
+  },
+  {
+    id: 'global.lang-marathi',
+    labels: { en: 'Switch to Marathi', hi: 'मराठी में बदलो' },
+    aliases: ['marathi mein', 'switch marathi', 'मराठी', 'मराठी में', 'मराठी मध्ये'],
+    category: 'global',
+    consequential: false,
+  },
+
+  // Debug
+  {
+    id: 'global.debug',
+    labels: { en: 'Voice Diagnostics', hi: 'डीबग दिखाओ' },
+    aliases: ['debug dikhao', 'voice test', 'debug', 'diagnostics', 'डीबग दिखाओ', 'वॉयस टेस्ट'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'global-debug',
+  },
+
+  // Guest Voice Interaction
+  {
+    id: 'guest.voice-start',
+    labels: { en: 'Start Guest Voice', hi: 'आवाज़ से सुनें' },
+    aliases: ['awaaz se sunein', 'listen voice', 'guest listen'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'guest-voice-start',
+  },
+
+  // Hisaab (accessible from anywhere)
+  {
+    id: 'global.hisaab',
+    labels: { en: 'Daily Hisaab', hi: 'आज का हिसाब' },
+    aliases: ['aaj ka hisaab', 'hisaab', 'daily hisaab', 'हिसाब', 'आज का हिसाब'],
+    category: 'global',
+    consequential: false,
+  },
+
+  // Confirm / Reject
+  {
+    id: 'confirm.yes',
+    labels: { en: 'Confirm', hi: 'हाँ' },
+    aliases: ['haan', 'yes', 'theek hai', 'confirm', 'हां', 'हाँ', 'हೌದು', 'होय'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'confirm-yes',
+  },
+  {
+    id: 'confirm.no',
+    labels: { en: 'Cancel / Reject', hi: 'नहीं' },
+    aliases: ['nahi', 'cancel', 'reject', 'mat karo', 'नहीं', 'ಬೇಡ', 'नाही'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'confirm-no',
+  },
+
+  // Voice & Trace controls
+  {
+    id: 'global.mic',
+    labels: { en: 'Toggle Microphone', hi: 'माइक चालू/बंद करो' },
+    aliases: ['mic', 'mic toggle', 'bolo', 'suniyen', 'माइक'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'global-mic',
+  },
+  {
+    id: 'global.trace',
+    labels: { en: 'Voice Trace Panel', hi: 'ट्रेस पैनल खोलो' },
+    aliases: ['trace dikhao', 'voice trace', 'show trace', 'trace'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'global-trace',
+  },
+  {
+    id: 'global.lang',
+    labels: { en: 'Select Language', hi: 'भाषा बदलो' },
+    aliases: ['bhasha badlo', 'change language', 'language'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'global-lang',
+  },
+  {
+    id: 'global.dismiss',
+    labels: { en: 'Dismiss Popup', hi: 'हटाओ' },
+    aliases: ['dismiss', 'hatao', 'band karo popup', 'close popup'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'global-dismiss',
+  },
+  {
+    id: 'app.pick-suggestion',
+    labels: { en: 'Pick Suggestion', hi: 'सुझाव चुनो' },
+    aliases: ['pehla', 'doosra', 'teesra', 'first', 'second', 'third', '1', '2', '3'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'app-pick-suggestion',
+  },
+];
+
+// Generate navigation actions from MODULE_REGISTRY
+export function generateNavActions(): VoiceAction[] {
+  return MODULE_REGISTRY
+    .filter(m => m.id !== 'home') // home is handled by global.home
+    .map(m => ({
+      id: `nav.${m.id}`,
+      labels: { en: `Open ${m.labels.en}`, hi: `${m.labels.hi} खोलो` },
+      aliases: [
+        ...m.aliases,
+        `${m.labels.en} kholiye`,
+        `${m.labels.en} kholo`,
+        `${m.labels.en} pe jao`,
+        `open ${m.labels.en}`,
+        `${m.labels.hi} खोलो`,
+        `${m.labels.hi} खोलिए`,
+      ],
+      category: 'global' as const,
+      consequential: false,
+      dataVoiceId: `nav-${m.id}`,
+    }));
+}
+
+export function getAllGlobalActions(): VoiceAction[] {
+  return [...GLOBAL_ACTIONS, ...generateNavActions()];
+}

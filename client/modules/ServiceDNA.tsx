@@ -46,12 +46,14 @@ export const ServiceDNA: React.FC = () => {
           type="text"
           value={customerQuery}
           onChange={(e) => setCustomerQuery(e.target.value)}
+          data-voice="sd-search"
           placeholder="Filter by customer name or vehicle (e.g., Rahul, Splendor)..."
           className="flex-1 bg-[#16213e] border border-[#0f3460] px-3 py-2 rounded-lg text-xs text-white outline-none focus:border-[#e94560]"
         />
         {customerQuery && (
           <button
             onClick={() => setCustomerQuery('')}
+            data-voice="sd-clear"
             className="px-3 py-2 bg-[#0f3460] text-gray-200 text-xs rounded-lg"
           >
             Clear

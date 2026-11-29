@@ -1,6 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { SessionState, Language, RouterResult } from '@zubaan/shared';
-import { MODULE_REGISTRY } from '@zubaan/shared';
+import {
+  MODULE_REGISTRY, route, splitCompoundClauses, normalize,
+  actionRegistry, getAllGlobalActions, SCREEN_ACTIONS,
+} from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
 import { Speaker } from '../voice/speaker.js';
 import { setupHotkeys } from '../voice/hotkey.js';
@@ -21,12 +24,57 @@ import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Settings } from '../modules/Settings.js';
 import { ChecklistPage } from '../modules/ChecklistPage.js';
 
+// ── Initialize action registry with all actions ──
+function initRegistry() {
+  if (actionRegistry.getAll().length > 0) return;
+  actionRegistry.registerMany(getAllGlobalActions());
+  actionRegistry.registerMany(SCREEN_ACTIONS);
+}
+initRegistry();
+
+// ── Scroll commands (checked before router) ──
+const SCROLL_PATTERNS: Array<{ pattern: RegExp; action: () => void; caption: string }> = [
+  { pattern: /\b(neeche|scroll down|नीचे|niche)\b/i, action: () => window.scrollBy({ top: 400, behavior: 'smooth' }), caption: '↓ Neeche' },
+  { pattern: /\b(upar|scroll up|ऊपर)\b/i, action: () => window.scrollBy({ top: -400, behavior: 'smooth' }), caption: '↑ Upar' },
+  { pattern: /\b(top par jao|sabse upar|scroll to top|top pe jao)\b/i, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), caption: '⤒ Top' },
+];
+
+// ── Suggestion defaults per screen ──
+const SCREEN_SUGGESTIONS: Record<string, string[]> = {
+  'home': ['Promise Ledger kholo', 'ChainMind kholo', 'Aaj ka hisaab'],
+  'promise-ledger': ['Naya order banao', 'History dikhao', 'Peeche jao'],
+  'chainmind': ['Delay report karo', 'Filter blocked', 'Peeche jao'],
+  'futuresight': ['At-risk dikhao', 'Briefing sunao', 'Peeche jao'],
+  'visual-promise': ['Naya spec', 'Spec bhejo', 'Peeche jao'],
+  'dispute-twin': ['Dispute dikhao', 'Resolution propose karo', 'Peeche jao'],
+  'service-dna': ['Service history', 'Record jodo', 'Peeche jao'],
+  'daily-hisaab': ['Hisaab dikhao', 'Promise Ledger kholo', 'Peeche jao'],
+  'settings': ['Demo reset karo', 'Peeche jao', 'Home'],
+};
+
+// ── Visual feedback: flash/invert matched voice control ──
+function flashVoiceControl(dataVoiceId?: string) {
+  if (!dataVoiceId) return;
+  const el = document.querySelector(`[data-voice="${dataVoiceId}"]`) as HTMLElement | null;
+  if (!el) return;
+  try {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch {}
+  const prevFilter = el.style.filter;
+  el.style.filter = 'invert(1)';
+  el.style.transition = 'filter 150ms ease';
+  setTimeout(() => {
+    el.style.filter = prevFilter;
+  }, 600);
+}
+
 export const App: React.FC = () => {
   const [sessionState, setSessionState] = useState<SessionState>('IDLE');
   const [language, setLanguage] = useState<Language>('hi-IN');
   const [currentScreen, setCurrentScreen] = useState<string>(() => {
     return window.location.pathname === '/checklist' ? 'checklist' : 'home';
   });
+  const [previousScreen, setPreviousScreen] = useState<string | null>(null);
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
   const [pillCaption, setPillCaption] = useState<string>('');
   const [pillError, setPillError] = useState<string | null>(null);
@@ -38,78 +86,101 @@ export const App: React.FC = () => {
   const [publicBaseUrl, setPublicBaseUrl] = useState<string>('');
   const [stats, setStats] = useState({ openPromises: 0, itemsAtRisk: 0, toCollect: 0, dueThisWeek: 0 });
 
+  // Voice context tracking
+  const [selectedCustomer, setSelectedCustomer] = useState<string | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<string | null>(null);
+  const [lastFilter, setLastFilter] = useState<string | null>(null);
+
+  // Suggestions overlay
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+
   const recognizerRef = useRef<RobustRecognizer | null>(null);
   const speakerRef = useRef<Speaker | null>(null);
+  const sessionActiveRef = useRef(false);  // tracks if session should persist
 
-  // Fetch live stats & connect SSE stream
-  const fetchStats = () => {
-    fetch('/api/stats')
-      .then((r) => r.json())
-      .then((d) => setStats(d))
-      .catch(() => {});
-  };
+  // ── Fetch stats & SSE ──
+  const fetchStats = useCallback(() => {
+    fetch('/api/stats').then(r => r.json()).then(d => setStats(d)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetchStats();
-    fetch('/api/config')
-      .then((r) => r.json())
-      .then((c) => {
-        setActiveProvider(c.speech_provider || 'browser');
-        if (c.public_base_url) setPublicBaseUrl(c.public_base_url);
-      })
-      .catch(() => {});
+    fetch('/api/config').then(r => r.json()).then(c => {
+      setActiveProvider(c.speech_provider || 'browser');
+      if (c.public_base_url) setPublicBaseUrl(c.public_base_url);
+    }).catch(() => {});
 
-    // SSE connection for live updates
     let es: EventSource | null = null;
     try {
       es = new EventSource('/api/stream');
-      es.addEventListener('data.changed', () => {
-        fetchStats();
-      });
-    } catch (e) {}
+      es.addEventListener('data.changed', () => fetchStats());
+    } catch {}
+    const poll = setInterval(fetchStats, 5000);
+    return () => { es?.close(); clearInterval(poll); };
+  }, [fetchStats]);
 
-    // Polling fallback every 5s per spec
-    const pollInterval = setInterval(fetchStats, 5000);
+  // ── Resume listening after every action ──
+  const resumeListening = useCallback(() => {
+    if (!sessionActiveRef.current) return;
+    setSessionState('LISTENING');
+    setPillCaption('Sun rahe hain...');
+    setShowSuggestions(false);
+    // Small delay to let TTS finish and avoid echo
+    setTimeout(() => {
+      if (sessionActiveRef.current) {
+        recognizerRef.current?.start(language);
+      }
+    }, 300);
+  }, [language]);
 
-    return () => {
-      if (es) es.close();
-      clearInterval(pollInterval);
-    };
-  }, []);
+  // ── Navigate to screen ──
+  const navigateTo = useCallback((screen: string) => {
+    setPreviousScreen(currentScreen);
+    setCurrentScreen(screen);
+    setLastAction(`nav:${screen}`);
+  }, [currentScreen]);
 
-  // Initialize Robust Voice Engine
+  // ── Initialize voice engine ──
   useEffect(() => {
     speakerRef.current = new Speaker(language);
 
     const rec = new RobustRecognizer({
       onInterim: (text) => {
-        setPillCaption(text.slice(-50));
+        setPillCaption(text.slice(-60));
+        voiceBus.emit('voice.interim', { text, timestamp: Date.now() });
       },
       onFinal: (text) => {
+        const startTs = Date.now();
         setPillCaption(text);
-        handleVoiceCommand(text);
+        voiceBus.emit('voice.final', { text, timestamp: startTs });
+        handleVoiceCommand(text, startTs);
       },
       onError: (code, message, nextStep) => {
         setPillError(`${message} ${nextStep}`);
-        setSessionState('IDLE');
+        // Don't close session on recoverable errors
+        if (code === 'MIC_DENIED') {
+          sessionActiveRef.current = false;
+          setSessionState('IDLE');
+        }
       },
       onStateChange: (state) => {
         if (state === 'listening') {
           setSessionState('LISTENING');
           setSessionEndReason(null);
         }
-        if (state === 'idle') setSessionState('IDLE');
       },
       onSessionEnded: (reason) => {
+        sessionActiveRef.current = false;
         setSessionEndReason(reason);
         setSessionState('IDLE');
+        setPillCaption('');
       },
     });
     recognizerRef.current = rec;
 
-    const cleanupHotkeys = setupHotkeys(() => {
-      toggleSession();
-    });
+    const cleanupHotkeys = setupHotkeys(() => toggleSession());
 
     return () => {
       cleanupHotkeys();
@@ -118,33 +189,308 @@ export const App: React.FC = () => {
     };
   }, [language]);
 
+  // ── Toggle session ──
   const toggleSession = async () => {
     setPillError(null);
-    if (sessionState === 'IDLE') {
+    setShowSuggestions(false);
+
+    if (!sessionActiveRef.current) {
+      // START session — stays open until band karo / pill x2 / 10min
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         setAudioStream(stream);
+        sessionActiveRef.current = true;
         recognizerRef.current?.start(language);
         setSessionState('LISTENING');
         setPillCaption('Sun rahe hain...');
-      } catch (err: any) {
+      } catch {
         setPillError('Microphone permission denied.');
       }
     } else {
-      recognizerRef.current?.stop();
+      // STOP session
+      sessionActiveRef.current = false;
+      recognizerRef.current?.stop('Session manually stopped');
       speakerRef.current?.stop();
       setSessionState('IDLE');
       setPillCaption('');
       if (audioStream) {
-        audioStream.getTracks().forEach((t) => t.stop());
+        audioStream.getTracks().forEach(t => t.stop());
         setAudioStream(null);
       }
     }
   };
 
-  const handleVoiceCommand = async (text: string) => {
+  // ── Speak and resume ──
+  const speakAndResume = useCallback(async (text: string) => {
+    setSessionState('SPEAKING');
+    // Temporarily pause recognizer while speaking to prevent echo
+    recognizerRef.current?.abort(true);
+    await speakerRef.current?.speak(text);
+    resumeListening();
+  }, [resumeListening]);
+
+  // ── Execute a single route result ──
+  const executeRouteResult = useCallback(async (routeResult: RouterResult, data: any, startTs: number) => {
+    const captionTs = Date.now();
+    voiceBus.emit('voice.dispatch', { intent: routeResult.intent, latencyMs: captionTs - startTs });
+
+    // ── Session stop ──
+    if (routeResult.intent === 'session.stop') {
+      setPillCaption('Band kar diya');
+      sessionActiveRef.current = false;
+      recognizerRef.current?.stop('Voice: "band karo"');
+      setSessionState('IDLE');
+      speakerRef.current?.speak('Band kar diya');
+      return;
+    }
+
+    // ── Ambiguous nav ──
+    if (routeResult.intent === 'nav.ambiguous') {
+      const prompt = (routeResult.entities?.prompt as string) || 'Kaunsa module kholna hai?';
+      setPillCaption(prompt);
+      await speakAndResume(prompt);
+      return;
+    }
+
+    // ── Navigation ──
+    if (routeResult.intent === 'nav.open' && routeResult.module) {
+      const targetMod = routeResult.module;
+      setHighlightedRowId(targetMod);
+      flashVoiceControl(`nav-${targetMod}`);
+      const modDef = MODULE_REGISTRY.find(m => m.id === targetMod);
+      const modName = modDef?.labels.en || targetMod;
+      const caption = `${modName} khol rahe hain...`;
+      setPillCaption(caption);
+
+      setTimeout(() => {
+        setHighlightedRowId(null);
+        navigateTo(targetMod);
+        const done = language === 'en-IN' ? `${modName} opened` : `${modName} khul gaya`;
+        setPillCaption(done);
+        speakAndResume(done);
+        voiceBus.emit('voice.action_done', { intent: 'nav.open', module: targetMod, latencyMs: Date.now() - startTs });
+      }, 600);
+      return;
+    }
+
+    // ── Back / Home ──
+    if (routeResult.intent === 'nav.back') {
+      flashVoiceControl('global-back');
+      const target = previousScreen || 'home';
+      navigateTo(target);
+      setPillCaption('Wapas');
+      await speakAndResume('Wapas');
+      return;
+    }
+
+    // ── Language switch ──
+    if (routeResult.intent === 'lang.switch' && routeResult.entities?.language) {
+      const newLang = routeResult.entities.language as Language;
+      setLanguage(newLang);
+      speakerRef.current?.setLang(newLang);
+      setPillCaption(`Bhasha: ${newLang}`);
+      await speakAndResume('Bhasha badal di');
+      return;
+    }
+
+    // ── Debug ──
+    if (routeResult.intent === 'debug.show') {
+      navigateTo('voice-test');
+      setPillCaption('Voice diagnostics');
+      resumeListening();
+      return;
+    }
+
+    // ── Help ──
+    if (routeResult.intent === 'help') {
+      setPillCaption('Order, payment, history, navigate, scroll...');
+      await speakAndResume('Aap bol sakte hain naya order, payment, history, ya koi bhi module kholo');
+      return;
+    }
+
+    // ── Hisaab ──
+    if (routeResult.intent === 'hisaab') {
+      navigateTo('daily-hisaab');
+      setPillCaption('Daily Hisaab');
+      await speakAndResume('Hisaab khul gaya');
+      return;
+    }
+
+    // ── Replay ──
+    if (data.replay) {
+      const { hash_badge, customer_name, transcript } = data.replay;
+      setPillCaption(`[${hash_badge}] ${customer_name}: "${transcript}"`);
+      if (customer_name) setSelectedCustomer(customer_name);
+      await speakAndResume(`${customer_name} ki clip. ${transcript}`);
+      return;
+    }
+
+    // ── Pending proposal (consequential action) ──
+    if (data.pending_proposal) {
+      setPendingProposal(data.pending_proposal);
+      const readback = data.pending_proposal.readback_text || 'Sahi hai?';
+      setPillCaption(readback.slice(0, 60));
+      setSessionState('SPEAKING');
+      recognizerRef.current?.abort(true);
+      await speakerRef.current?.speak(readback);
+      // Resume listening to wait for "haan" / "nahi"
+      resumeListening();
+      return;
+    }
+
+    // ── Executed proposal (confirmed) ──
+    if (data.executed_proposal) {
+      setPendingProposal(null);
+      setPillCaption('Ho gaya ✓');
+      fetchStats();
+      if (data.executed_proposal.token) {
+        const baseUrl = publicBaseUrl || window.location.origin;
+        const guestUrl = `${baseUrl}/c/${data.executed_proposal.token}`;
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(
+          `Namaste, aapka order confirm ho gaya hai. Vivaran: ${guestUrl}`
+        )}`;
+        setLastCreatedSendLink({ link: guestUrl, waLink: waUrl });
+        try { navigator.clipboard?.writeText(guestUrl); } catch {}
+      }
+      await speakAndResume('Ho gaya');
+      return;
+    }
+
+    // ── Cancelled proposal ──
+    if (data.cancelled_proposal) {
+      setPendingProposal(null);
+      setPillCaption('Radd kiya');
+      await speakAndResume('Radd kiya gaya');
+      return;
+    }
+
+    // ── Risk query → navigate to FutureSight ──
+    if (routeResult.intent === 'risk.query') {
+      navigateTo('futuresight');
+      setPillCaption('Risk items');
+      await speakAndResume('Risk wale dikhaye');
+      return;
+    }
+
+    // ── Order verify ──
+    if (routeResult.intent === 'order.verify') {
+      setPillCaption('Verify ho gaya');
+      if (routeResult.entities?.customer_name) setSelectedCustomer(routeResult.entities.customer_name as string);
+      await speakAndResume('Verify ho gaya');
+      return;
+    }
+
+    // ── Order history ──
+    if (routeResult.intent === 'order.history') {
+      setPillCaption('History dikhaye');
+      if (routeResult.entities?.customer_name) setSelectedCustomer(routeResult.entities.customer_name as string);
+      await speakAndResume('History dikhaye');
+      return;
+    }
+
+    // ── Confirm yes & send ──
+    if (routeResult.intent === 'confirm.yes_and_send') {
+      if (pendingProposal) {
+        await confirmProposal();
+        setPillCaption('Confirm aur bhej diya');
+        await speakAndResume('Bhej diya');
+      } else {
+        resumeListening();
+      }
+      return;
+    }
+
+    // ── Confirm yes ──
+    if (routeResult.intent === 'confirm.yes') {
+      flashVoiceControl('confirm-yes');
+      if (pendingProposal) {
+        await confirmProposal();
+      } else {
+        resumeListening();
+      }
+      return;
+    }
+
+    // ── Confirm no ──
+    if (routeResult.intent === 'confirm.no') {
+      flashVoiceControl('confirm-no');
+      if (pendingProposal) {
+        await rejectProposal();
+      } else {
+        resumeListening();
+      }
+      return;
+    }
+
+    // ── Default: resume listening ──
+    resumeListening();
+  }, [language, previousScreen, navigateTo, speakAndResume, resumeListening, fetchStats, publicBaseUrl, pendingProposal]);
+
+  // ── Handle voice command ──
+  const handleVoiceCommand = useCallback(async (text: string, startTs?: number) => {
+    const ts = startTs || Date.now();
+    setShowSuggestions(false);
+
+    // Check action registry for control highlight
+    const regMatch = actionRegistry.match(text, currentScreen);
+    if (regMatch.action?.dataVoiceId) {
+      flashVoiceControl(regMatch.action.dataVoiceId);
+    }
+
+    // Check for scroll commands first (pure UI, no API call)
+    const normText = text.toLowerCase().trim();
+    for (const sc of SCROLL_PATTERNS) {
+      if (sc.pattern.test(normText)) {
+        sc.action();
+        setPillCaption(sc.caption);
+        voiceBus.emit('voice.scroll', { direction: sc.caption, latencyMs: Date.now() - ts });
+        resumeListening();
+        return;
+      }
+    }
+
+    // Check for undo
+    if (/\b(undo|wapas karo|अंडू|वापस करो)\b/i.test(normText)) {
+      if (pendingProposal) {
+        await rejectProposal();
+        return;
+      }
+      if (previousScreen) {
+        navigateTo(previousScreen);
+        setPillCaption('Undo: wapas');
+        await speakAndResume('Wapas kiya');
+        return;
+      }
+      setPillCaption('Kuch undo karne ko nahi');
+      resumeListening();
+      return;
+    }
+
+    // Check for number-based suggestion selection (1, 2, 3)
+    if (showSuggestions && /^[123]$/.test(normText.trim())) {
+      const idx = parseInt(normText.trim()) - 1;
+      if (suggestions[idx]) {
+        setShowSuggestions(false);
+        await handleVoiceCommand(suggestions[idx], ts);
+        return;
+      }
+    }
+    if (showSuggestions && /\b(pehla|first|pahla|पहला)\b/i.test(normText)) {
+      setShowSuggestions(false);
+      if (suggestions[0]) { await handleVoiceCommand(suggestions[0], ts); return; }
+    }
+    if (showSuggestions && /\b(doosra|second|दूसरा)\b/i.test(normText)) {
+      setShowSuggestions(false);
+      if (suggestions[1]) { await handleVoiceCommand(suggestions[1], ts); return; }
+    }
+    if (showSuggestions && /\b(teesra|third|तीसरा)\b/i.test(normText)) {
+      setShowSuggestions(false);
+      if (suggestions[2]) { await handleVoiceCommand(suggestions[2], ts); return; }
+    }
+
+    // Send to router (handles compound commands)
     setSessionState('THINKING');
-    setPillCaption('Checking command...');
+    setPillCaption('Samajh rahe hain...');
 
     try {
       const res = await fetch('/api/route', {
@@ -153,241 +499,118 @@ export const App: React.FC = () => {
         body: JSON.stringify({ text }),
       });
       const data = await res.json();
-      const route: RouterResult = data.route;
+      const routeResult: RouterResult = data.route;
 
-      if (route.intent === 'session.stop') {
-        setPillCaption('Session band kar diya');
-        setSessionState('IDLE');
-        setSessionEndReason('Voice command: "band karo"');
-        recognizerRef.current?.stop('Voice command: "band karo"');
-        speakerRef.current?.speak('Session band kar diya');
-        return;
-      }
-
-      if (route.intent === 'nav.ambiguous') {
-        const prompt = (route.entities?.prompt as string) || 'Kaunsa module kholna hai?';
-        setPillCaption(prompt);
-        setSessionState('SPEAKING');
-        await speakerRef.current?.speak(prompt);
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
-        return;
-      }
-
-      // Check navigation command
-      if (route.intent === 'nav.open' && route.module) {
-        const targetMod = route.module;
-        setHighlightedRowId(targetMod);
-        const modDef = MODULE_REGISTRY.find((m) => m.id === targetMod);
-        const modName = modDef?.labels.en || targetMod;
-        const khulGaya = language === 'en-IN' ? `${modName} opened` : `${modName} khul gaya`;
-
-        setPillCaption(`${modName} khol rahe hain...`);
-
-        // Play inversion animation for 600ms before navigating per Spec 3.3
-        setTimeout(() => {
-          setHighlightedRowId(null);
-          setCurrentScreen(targetMod);
-          setPillCaption(khulGaya);
-          speakerRef.current?.speak(khulGaya);
-          setSessionState('LISTENING');
-          recognizerRef.current?.start(language);
-        }, 600);
-        return;
-      }
-
-      if (route.intent === 'nav.back' || route.intent === 'home') {
-        setCurrentScreen('home');
-        setPillCaption('Home');
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
-        return;
-      }
-
-      if (route.intent === 'lang.switch' && route.entities?.language) {
-        const newLang = route.entities.language as Language;
-        setLanguage(newLang);
-        speakerRef.current?.setLang(newLang);
-        setPillCaption(`Language: ${newLang}`);
-        speakerRef.current?.speak('Bhasha badal di gayi hai');
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(newLang);
-        return;
-      }
-
-      if (route.intent === 'debug.show') {
-        setCurrentScreen('voice-test');
-        setPillCaption('Voice diagnostics');
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
-        return;
-      }
-
-      if (route.intent === 'help') {
-        setPillCaption('Naya order, hisaab, tareekh badlo, replay...');
-        setSessionState('SPEAKING');
-        await speakerRef.current?.speak('Aap bol sakte hain naya order, payment, tareekh badlo, ya Sharma ji ne kya bola tha.');
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
-        return;
-      }
-
-      if (data.replay) {
-        const replay = data.replay;
-        setPillCaption(`[${replay.hash_badge}] ${replay.customer_name}: "${replay.transcript}"`);
-        setSessionState('SPEAKING');
-        await speakerRef.current?.speak(`${replay.customer_name} ki audio clip replay ho rahi hai. Hash badge: ${replay.hash_badge}. Transcript: ${replay.transcript}`);
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
-        return;
-      }
-
-      if (data.pending_proposal) {
-        setPendingProposal(data.pending_proposal);
-        setPillCaption(data.pending_proposal.readback_text?.slice(0, 60) || 'Confirm?');
-        setSessionState('SPEAKING');
-        await speakerRef.current?.speak(data.pending_proposal.readback_text || 'Sahi hai?');
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
-        return;
-      }
-
-      if (data.executed_proposal) {
-        setPendingProposal(null);
-        setPillCaption('Done. Saved with hash.');
-        fetchStats();
-
-        // Build Guest & WhatsApp link using PUBLIC_BASE_URL if set
-        if (data.executed_proposal.token) {
-          const baseUrl = publicBaseUrl || window.location.origin;
-          const guestUrl = `${baseUrl}/c/${data.executed_proposal.token}`;
-          const waUrl = `https://wa.me/?text=${encodeURIComponent(
-            `Namaste, aapka order confirm ho gaya hai. Vivaran dekhne ke liye click karein: ${guestUrl}`
-          )}`;
-          setLastCreatedSendLink({ link: guestUrl, waLink: waUrl });
-          if (navigator.clipboard) navigator.clipboard.writeText(guestUrl).catch(() => {});
+      // Handle compound clauses
+      if (routeResult.clauses && routeResult.clauses.length > 1) {
+        for (const clause of routeResult.clauses) {
+          await executeRouteResult(clause, data, ts);
+          // Small pause between clauses
+          await new Promise(resolve => setTimeout(resolve, 400));
         }
-
-        speakerRef.current?.speak('Ho gaya');
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
         return;
       }
 
-      if (data.cancelled_proposal) {
-        setPendingProposal(null);
-        setPillCaption('Cancelled.');
-        speakerRef.current?.speak('Radd kiya gaya');
-        setSessionState('LISTENING');
-        recognizerRef.current?.start(language);
+      // ── Unknown intent → "Samjha nahi" with suggestions ──
+      if (routeResult.intent === 'unknown') {
+        setPillCaption('Samjha nahi');
+        const screenSugs = SCREEN_SUGGESTIONS[currentScreen] || SCREEN_SUGGESTIONS['home'];
+        setSuggestions(screenSugs);
+        setShowSuggestions(true);
+        await speakAndResume('Samjha nahi');
+        voiceBus.emit('voice.unknown', { text, currentScreen });
         return;
       }
 
-      setSessionState('LISTENING');
-      recognizerRef.current?.start(language);
+      await executeRouteResult(routeResult, data, ts);
     } catch (e) {
-      setSessionState('LISTENING');
-      recognizerRef.current?.start(language);
+      setPillCaption('Error aayi');
+      voiceBus.emit('voice.error', { error: String(e) });
+      resumeListening();
+    }
+  }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions,
+      navigateTo, speakAndResume, resumeListening, executeRouteResult]);
+
+  // ── Confirm / Reject proposals ──
+  const confirmProposal = async () => {
+    if (!pendingProposal) return;
+    try {
+      const res = await fetch(`/api/proposals/${pendingProposal.id}/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ owner_id: 1 }),
+      });
+      const data = await res.json();
+      setPendingProposal(null);
+      setPillCaption('Confirmed ✓');
+      fetchStats();
+      if (data.result?.token) {
+        const baseUrl = publicBaseUrl || window.location.origin;
+        const guestUrl = `${baseUrl}/c/${data.result.token}`;
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(
+          `Namaste, aapka order record ho gaya hai: ${guestUrl}`
+        )}`;
+        setLastCreatedSendLink({ link: guestUrl, waLink: waUrl });
+      }
+      await speakAndResume('Ho gaya');
+    } catch {
+      resumeListening();
+    }
+  };
+
+  const rejectProposal = async () => {
+    if (!pendingProposal) return;
+    try {
+      await fetch(`/api/proposals/${pendingProposal.id}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      setPendingProposal(null);
+      setPillCaption('Radd kiya');
+      await speakAndResume('Radd kiya gaya');
+    } catch {
+      resumeListening();
     }
   };
 
   const handleConfirm = () => {
-    if (!pendingProposal) {
-      recognizerRef.current?.stop();
-      return;
+    if (pendingProposal) {
+      confirmProposal();
+    } else {
+      // Green checkmark with no proposal: ignore or toggle session
     }
-    fetch(`/api/proposals/${pendingProposal.id}/confirm`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ owner_id: 1 }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        setPendingProposal(null);
-        setPillCaption('Confirmed.');
-        fetchStats();
-        if (data.result?.token) {
-          const baseUrl = publicBaseUrl || window.location.origin;
-          const guestUrl = `${baseUrl}/c/${data.result.token}`;
-          const waUrl = `https://wa.me/?text=${encodeURIComponent(
-            `Namaste, aapka order record ho gaya hai: ${guestUrl}`
-          )}`;
-          setLastCreatedSendLink({ link: guestUrl, waLink: waUrl });
-        }
-      });
   };
 
   const handleCancel = () => {
-    if (!pendingProposal) {
-      toggleSession();
-      return;
+    if (pendingProposal) {
+      rejectProposal();
+    } else {
+      // X button: handled by VoicePill's double-click logic via onCloseSession
     }
-    fetch(`/api/proposals/${pendingProposal.id}/reject`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    }).then(() => {
-      setPendingProposal(null);
-      setPillCaption('Cancelled.');
-    });
   };
 
   const moduleRows: ModuleRowData[] = [
-    {
-      id: 'promise-ledger',
-      indexMarker: '/0.1',
-      name: 'Promise Ledger',
+    { id: 'promise-ledger', indexMarker: '/0.1', name: 'Promise Ledger',
       description: 'Order, advance, balance and the customer\'s own "haan", with every version kept.',
-      giantValue: stats.openPromises,
-      unitLabel: 'promises',
-    },
-    {
-      id: 'chainmind',
-      indexMarker: '/0.2',
-      name: 'ChainMind',
+      giantValue: stats.openPromises, unitLabel: 'promises' },
+    { id: 'chainmind', indexMarker: '/0.2', name: 'ChainMind',
       description: 'Links each order to the parts and tasks it depends on.',
-      giantValue: stats.itemsAtRisk,
-      unitLabel: 'blocked',
-    },
-    {
-      id: 'futuresight',
-      indexMarker: '/0.3',
-      name: 'FutureSight',
+      giantValue: stats.itemsAtRisk, unitLabel: 'blocked' },
+    { id: 'futuresight', indexMarker: '/0.3', name: 'FutureSight',
       description: 'Possible delays, with the reason, early enough to act.',
-      giantValue: stats.itemsAtRisk,
-      unitLabel: 'anumaan',
-    },
-    {
-      id: 'visual-promise',
-      indexMarker: '/0.4',
-      name: 'VisualPromise',
+      giantValue: stats.itemsAtRisk, unitLabel: 'anumaan' },
+    { id: 'visual-promise', indexMarker: '/0.4', name: 'VisualPromise',
       description: 'Colour, cut and finish agreed before work begins.',
-      giantValue: 1,
-      unitLabel: 'awaiting',
-    },
-    {
-      id: 'dispute-twin',
-      indexMarker: '/0.5',
-      name: 'DisputeTwin',
+      giantValue: 1, unitLabel: 'awaiting' },
+    { id: 'dispute-twin', indexMarker: '/0.5', name: 'DisputeTwin',
       description: 'Both versions side by side, with recordings.',
-      giantValue: 1,
-      unitLabel: 'open',
-    },
-    {
-      id: 'service-dna',
-      indexMarker: '/0.6',
-      name: 'ServiceDNA',
+      giantValue: 1, unitLabel: 'open' },
+    { id: 'service-dna', indexMarker: '/0.6', name: 'ServiceDNA',
       description: 'Every past repair, by customer and asset.',
-      giantValue: 1,
-      unitLabel: 'records',
-    },
-    {
-      id: 'daily-hisaab',
-      indexMarker: '/0.7',
-      name: 'Daily Hisaab',
+      giantValue: 1, unitLabel: 'records' },
+    { id: 'daily-hisaab', indexMarker: '/0.7', name: 'Daily Hisaab',
       description: 'Real-time accounting ledger totaling advances collected, receivables and bookings.',
-      giantValue: stats.toCollect,
-      unitLabel: '₹ to collect',
-    },
+      giantValue: stats.toCollect, unitLabel: '₹ to collect' },
   ];
 
   return (
@@ -397,27 +620,21 @@ export const App: React.FC = () => {
         onLanguageChange={(l) => setLanguage(l)}
         activeProvider={activeProvider}
         isSessionActive={sessionState !== 'IDLE'}
-        onOpenVoiceTest={() => setCurrentScreen('voice-test')}
-        onOpenChecklist={() => setCurrentScreen('checklist')}
+        onOpenVoiceTest={() => navigateTo('voice-test')}
+        onOpenChecklist={() => navigateTo('checklist')}
       />
 
       {/* Session Termination Notice */}
       {sessionEndReason && sessionState === 'IDLE' && (
         <div className="bg-[#161616] border-b border-[#2A2A2A] text-xs font-mono text-amber-400 py-1.5 px-6 md:px-12 flex justify-between items-center animate-fadeIn">
           <span>{sessionEndReason}</span>
-          <button
-            onClick={() => setSessionEndReason(null)}
-            className="text-gray-400 hover:text-white text-xs px-2"
-          >
-            ✕
-          </button>
+          <button onClick={() => setSessionEndReason(null)} data-voice="global-dismiss" className="text-gray-400 hover:text-white text-xs px-2">✕</button>
         </div>
       )}
 
-      {/* Main Home Screen (DeepTrace Editorial Style) */}
+      {/* Main Home Screen */}
       {currentScreen === 'home' && (
         <main className="max-w-7xl mx-auto">
-          {/* 3.2 Hero Section */}
           <section className="px-6 md:px-12 pt-16 md:pt-24 pb-12">
             <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-light tracking-[-0.04em] leading-[1.05] text-[#FAFAFA]">
               Bolo. Zubaan sambhalega.
@@ -427,47 +644,34 @@ export const App: React.FC = () => {
             </p>
           </section>
 
-          {/* 3.2 Live Database Stats Row */}
           <section className="px-6 md:px-12 py-12 border-t border-[#1F1F1F]">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left">
               <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">
-                  {stats.openPromises}
-                </span>
+                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.openPromises}</span>
                 <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Open promises</span>
               </div>
               <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-[#F5A524]">
-                  {stats.itemsAtRisk}
-                </span>
+                <span className="text-4xl md:text-5xl font-light tracking-tight block text-[#F5A524]">{stats.itemsAtRisk}</span>
                 <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Items at risk (anumaan)</span>
               </div>
               <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">
-                  ₹{stats.toCollect.toLocaleString('en-IN')}
-                </span>
+                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">₹{stats.toCollect.toLocaleString('en-IN')}</span>
                 <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">To collect</span>
               </div>
               <div>
-                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">
-                  {stats.dueThisWeek}
-                </span>
+                <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.dueThisWeek}</span>
                 <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Due this week</span>
               </div>
             </div>
           </section>
 
-          {/* 3.3 Intelligence Layer Rows */}
           <IntelligenceLayer
             rows={moduleRows}
-            onSelect={(id) => setCurrentScreen(id)}
+            onSelect={(id) => navigateTo(id)}
             highlightedRowId={highlightedRowId}
           />
-
-          {/* 3.4 Architecture Cards */}
           <ArchitectureGrid />
 
-          {/* 3.2 Footer */}
           <footer className="px-6 md:px-12 py-12 border-t border-[#1F1F1F] flex flex-col sm:flex-row justify-between items-center text-xs text-[#8A8A8A]">
             <span className="font-light tracking-tight text-white text-sm">Zubaan</span>
             <span className="mt-2 sm:mt-0 font-mono">Timestamped record that supports a claim</span>
@@ -475,12 +679,13 @@ export const App: React.FC = () => {
         </main>
       )}
 
-      {/* Detail Module Screens (Full-page Editorial Routes) */}
+      {/* Detail Module Screens */}
       {currentScreen !== 'home' && (
         <div className="max-w-7xl mx-auto px-6 md:px-12 py-8">
           <button
-            onClick={() => setCurrentScreen('home')}
+            onClick={() => navigateTo('home')}
             className="mb-6 text-xs font-mono text-[#8A8A8A] hover:text-white flex items-center gap-1.5 transition"
+            data-voice="global-back"
           >
             ← Wapas Home (Peeche Jao)
           </button>
@@ -498,14 +703,14 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Part 3.6 Proposed Action Card */}
+      {/* Proposed Action Card */}
       <EditorialActionCard
         proposal={pendingProposal}
         onConfirm={handleConfirm}
         onReject={handleCancel}
       />
 
-      {/* Part 4.6 WhatsApp / Guest Link Result Card */}
+      {/* WhatsApp / Guest Link Result Card */}
       {lastCreatedSendLink && (
         <div className="fixed top-20 right-6 z-50 bg-[#FFFFFF] text-[#0A0A0A] p-4 rounded-[2px] shadow-2xl max-w-sm border border-gray-300">
           <span className="text-[10px] font-mono uppercase text-[#555] block mb-1">Customer Link Ready</span>
@@ -519,30 +724,51 @@ export const App: React.FC = () => {
               target="_blank"
               rel="noreferrer"
               className="px-3 py-1.5 bg-[#0A0A0A] text-white text-xs font-medium rounded-[2px]"
+              data-voice="pl-send"
             >
               WhatsApp mein bhejne ke liye ek tap
             </a>
-            <button
-              onClick={() => setLastCreatedSendLink(null)}
-              className="px-2 py-1.5 text-xs text-gray-500 hover:text-black"
-            >
-              ✕
-            </button>
+            <button onClick={() => setLastCreatedSendLink(null)} data-voice="global-dismiss" className="px-2 py-1.5 text-xs text-gray-500 hover:text-black">✕</button>
           </div>
         </div>
       )}
 
-      {/* Part 2 Floating Voice Pill (44px, Wispr Flow style) */}
+      {/* "Samjha nahi" Suggestions Overlay */}
+      {showSuggestions && (
+        <div className="fixed z-50 bottom-20 left-1/2 -translate-x-1/2 bg-[#1A1A1A] border border-[#333] rounded-lg p-3 shadow-2xl max-w-xs w-72 animate-fadeIn">
+          <p className="text-xs text-gray-400 mb-2 text-center">Samjha nahi. Kya bolna chahte hain?</p>
+          {suggestions.map((s, i) => (
+            <button
+              key={i}
+              onClick={() => {
+                setShowSuggestions(false);
+                handleVoiceCommand(s, Date.now());
+              }}
+              className="block w-full text-left px-3 py-2 text-sm text-white hover:bg-[#333] rounded transition"
+              data-voice="app-pick-suggestion"
+            >
+              {i + 1}. {s}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Floating Voice Pill */}
       <VoicePill
         sessionState={sessionState}
         captionText={pillCaption}
         onCancel={handleCancel}
         onConfirm={handleConfirm}
         onCloseSession={(reason) => {
+          sessionActiveRef.current = false;
           recognizerRef.current?.stop(reason);
           setSessionState('IDLE');
           setSessionEndReason(reason);
           setPillCaption(reason);
+          if (audioStream) {
+            audioStream.getTracks().forEach(t => t.stop());
+            setAudioStream(null);
+          }
         }}
         audioStream={audioStream}
         errorMessage={pillError}

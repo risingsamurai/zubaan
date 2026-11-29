@@ -61,7 +61,10 @@ export const VisualPromise: React.FC = () => {
 
               <div className="pt-2 border-t border-[#0f3460] flex justify-between items-center">
                 <span className="text-[11px] text-gray-500">Timestamped spec</span>
-                <button className="px-3 py-1 bg-[#e94560] text-white font-bold rounded">
+                <button
+                  data-voice="vp-share"
+                  className="px-3 py-1 bg-[#e94560] text-white font-bold rounded"
+                >
                   Spec Bhejo (Share Link)
                 </button>
               </div>

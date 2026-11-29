@@ -22,11 +22,11 @@ export const LeftRail: React.FC<LeftRailProps> = ({ currentModule, onSelectModul
             <button
               key={m.id}
               onClick={() => onSelectModule(m.id)}
-              className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors flex flex-col ${
-                isActive
-                  ? 'bg-[#0f3460] text-white font-medium border-l-4 border-[#e94560]'
-                  : 'text-gray-300 hover:bg-[#1f4068]/50'
-              }`}
+              data-voice={`nav-${m.id}`}
+              className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors flex flex-col ${isActive
+                ? 'bg-[#0f3460] text-white font-medium border-l-4 border-[#e94560]'
+                : 'text-gray-300 hover:bg-[#1f4068]/50'
+                }`}
             >
               <span className="text-sm">{m.labels.en}</span>
               <span className="text-[11px] text-gray-400 mt-0.5">{m.voiceHints.hinglish}</span>
@@ -37,7 +37,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({ currentModule, onSelectModul
 
       <div className="p-3 bg-[#1a1a2e] rounded-lg border border-[#0f3460]">
         <p className="text-xs text-gray-400 font-medium">Shortcuts:</p>
-        <p className="text-[11px] text-gray-300 mt-1">Double Shift / Ctrl+Space</p>
+        <p className="text-[11px] text-gray-300 mt-1">Double CapsLock / Ctrl+Space</p>
       </div>
     </aside>
   );

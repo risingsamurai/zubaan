@@ -62,12 +62,12 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: 'session-start',
     category: '2. Session Control',
-    title: 'Starting a Session (Double Shift & Ctrl+Space)',
+    title: 'Starting a Session (Double CapsLock & Ctrl+Space)',
     purpose: 'Wakes up continuous voice listening without requiring screen touches. Does not trigger inside input fields.',
     phrases: {
-      hindi: 'Double Shift dabayein',
+      hindi: 'Double CapsLock dabayein',
       hinglish: 'Ctrl+Space dabayein',
-      english: 'Double press Shift key',
+      english: 'Double press CapsLock key',
     },
     expected: {
       pillCaption: 'Sun rahe hain...',
@@ -76,7 +76,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'None.',
     },
     status: 'Working',
-    evidence: 'Verified hotkey event listeners in hotkey.ts (Double Shift <400ms & Ctrl+Space).',
+    evidence: 'Verified hotkey event listeners in hotkey.ts (Double CapsLock <400ms & Ctrl+Space).',
   },
   {
     id: 'voice-pill-controls',
@@ -626,11 +626,11 @@ export const ChecklistPage: React.FC = () => {
           <button
             key={cat}
             onClick={() => setFilterCategory(cat)}
-            className={`px-3 py-1.5 rounded-[2px] transition ${
-              filterCategory === cat
-                ? 'bg-white text-black font-bold'
-                : 'bg-[#111111] text-[#8A8A8A] border border-[#1F1F1F] hover:text-white'
-            }`}
+            data-voice="ck-filter-category"
+            className={`px-3 py-1.5 rounded-[2px] transition ${filterCategory === cat
+              ? 'bg-white text-black font-bold'
+              : 'bg-[#111111] text-[#8A8A8A] border border-[#1F1F1F] hover:text-white'
+              }`}
           >
             {cat.toUpperCase()}
           </button>
@@ -642,7 +642,7 @@ export const ChecklistPage: React.FC = () => {
         <div className="p-4 bg-[#111111] border border-[#F5A524]/40 rounded-[2px] text-xs font-mono space-y-2">
           <div className="flex justify-between items-center">
             <span className="text-[#F5A524] font-bold">Executed Phrase: "{lastRunResult.phrase}"</span>
-            <button onClick={() => setLastRunResult(null)} className="text-gray-400 hover:text-white">✕</button>
+            <button onClick={() => setLastRunResult(null)} data-voice="ck-close-result" className="text-gray-400 hover:text-white">✕</button>
           </div>
           {lastRunResult.data && (
             <pre className="text-[11px] text-gray-300 bg-[#0A0A0A] p-3 rounded overflow-x-auto">
@@ -663,11 +663,10 @@ export const ChecklistPage: React.FC = () => {
           return (
             <div
               key={item.id}
-              className={`p-6 rounded-[2px] border transition-colors ${
-                isChecked
-                  ? 'bg-[#111111] border-green-900/60'
-                  : 'bg-[#0A0A0A] border-[#1F1F1F] hover:border-gray-700'
-              }`}
+              className={`p-6 rounded-[2px] border transition-colors ${isChecked
+                ? 'bg-[#111111] border-green-900/60'
+                : 'bg-[#0A0A0A] border-[#1F1F1F] hover:border-gray-700'
+                }`}
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
@@ -675,6 +674,7 @@ export const ChecklistPage: React.FC = () => {
                     type="checkbox"
                     checked={isChecked}
                     onChange={() => toggleCheck(item.id)}
+                    data-voice="ck-toggle"
                     className="mt-1.5 w-4 h-4 rounded bg-[#111] border-gray-600 text-[#F5A524] focus:ring-0 cursor-pointer"
                   />
                   <div>
@@ -705,6 +705,7 @@ export const ChecklistPage: React.FC = () => {
                   <button
                     onClick={() => handleRunPhrase(item.phrases.hindi, item.id)}
                     disabled={isRunning}
+                    data-voice="ck-run"
                     className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-[10px] font-mono transition text-left"
                   >
                     ▶ Run this phrase
@@ -719,6 +720,7 @@ export const ChecklistPage: React.FC = () => {
                   <button
                     onClick={() => handleRunPhrase(item.phrases.hinglish, item.id)}
                     disabled={isRunning}
+                    data-voice="ck-run"
                     className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-[10px] font-mono transition text-left"
                   >
                     ▶ Run this phrase
@@ -733,6 +735,7 @@ export const ChecklistPage: React.FC = () => {
                   <button
                     onClick={() => handleRunPhrase(item.phrases.english, item.id)}
                     disabled={isRunning}
+                    data-voice="ck-run"
                     className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-[10px] font-mono transition text-left"
                   >
                     ▶ Run this phrase

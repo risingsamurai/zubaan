@@ -92,6 +92,7 @@ export const PromiseLedger: React.FC = () => {
                   <td className="p-3">
                     <button
                       onClick={() => openHistory(c)}
+                      data-voice="pl-open-row"
                       className="text-xs px-2.5 py-1 rounded bg-[#0f3460] text-gray-200 hover:text-white"
                     >
                       History & Verify
@@ -114,12 +115,14 @@ export const PromiseLedger: React.FC = () => {
             <div className="flex gap-2">
               <button
                 onClick={() => verifyLedger(selectedCommitment.id)}
+                data-voice="pl-verify"
                 className="px-3 py-1 bg-[#2ecc71] hover:bg-[#27ae60] text-white text-xs font-bold rounded"
               >
                 Verify Hash Chain
               </button>
               <button
                 onClick={() => setSelectedCommitment(null)}
+                data-voice="pl-close"
                 className="text-gray-400 hover:text-white text-sm"
               >
                 ✕

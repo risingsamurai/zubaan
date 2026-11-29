@@ -12,6 +12,7 @@ export const MicOrb: React.FC<MicOrbProps> = ({ state, onClick }) => {
       <button
         onClick={onClick}
         aria-label="Microphone Control"
+        data-voice="global-mic"
         className={`relative w-24 h-24 rounded-full flex items-center justify-center transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-[#e94560]/40 ${
           state === 'LISTENING'
             ? 'bg-[#2ecc71] shadow-[0_0_30px_rgba(46,204,113,0.6)] scale-105'

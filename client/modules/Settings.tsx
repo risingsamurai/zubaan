@@ -76,11 +76,13 @@ export const Settings: React.FC = () => {
               type="text"
               value={publicBaseUrl}
               onChange={(e) => setPublicBaseUrl(e.target.value)}
+              data-voice="st-input-url"
               placeholder="e.g. http://192.168.1.15:4000"
               className="bg-[#1a1a2e] border border-[#0f3460] px-3 py-1.5 rounded text-white flex-1 font-mono text-xs"
             />
             <button
               onClick={handleSavePublicUrl}
+              data-voice="st-url"
               className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded"
             >
               Save URL
@@ -93,6 +95,7 @@ export const Settings: React.FC = () => {
           <select
             value={silenceTimeout}
             onChange={(e) => setSilenceTimeout(e.target.value)}
+            data-voice="st-silence"
             className="bg-[#1a1a2e] border border-[#0f3460] px-2 py-1 rounded text-white"
           >
             <option value="800">800 ms (Fast)</option>
@@ -108,6 +111,7 @@ export const Settings: React.FC = () => {
           </div>
           <button
             onClick={handleDemoReset}
+            data-voice="st-reset"
             className="px-4 py-2 bg-red-900/40 hover:bg-red-800/60 text-red-300 font-bold rounded"
           >
             Reset Demo Data

@@ -90,6 +90,7 @@ export const ChainMind: React.FC = () => {
                     )}`}
                     target="_blank"
                     rel="noreferrer"
+                    data-voice="cm-send-whatsapp"
                     className="px-2.5 py-1 bg-[#0f3460] hover:bg-[#1a3a60] text-gray-200 rounded text-[11px]"
                   >
                     WhatsApp Message Link
@@ -112,6 +113,7 @@ export const ChainMind: React.FC = () => {
             type="text"
             value={newDepName}
             onChange={(e) => setNewDepName(e.target.value)}
+            data-voice="cm-input-name"
             placeholder="Part / Material Name (e.g., Brake pad)"
             className="flex-1 bg-[#1a1a2e] border border-[#0f3460] px-3 py-2 rounded text-white outline-none focus:border-[#e94560]"
           />
@@ -119,10 +121,11 @@ export const ChainMind: React.FC = () => {
             type="text"
             value={newDepDate}
             onChange={(e) => setNewDepDate(e.target.value)}
+            data-voice="cm-input-date"
             placeholder="Expected Date (YYYY-MM-DD)"
             className="w-48 bg-[#1a1a2e] border border-[#0f3460] px-3 py-2 rounded text-white outline-none focus:border-[#e94560]"
           />
-          <button type="submit" className="px-4 py-2 bg-[#e94560] text-white font-bold rounded">
+          <button type="submit" data-voice="cm-link" className="px-4 py-2 bg-[#e94560] text-white font-bold rounded">
             Add
           </button>
         </form>
@@ -151,6 +154,7 @@ export const ChainMind: React.FC = () => {
                 {d.status !== 'delayed' && (
                   <button
                     onClick={() => markDelayed(d)}
+                    data-voice="cm-delay"
                     className="px-2 py-1 bg-red-900/40 hover:bg-red-800/60 text-red-300 rounded"
                   >
                     Mark Delayed
@@ -159,6 +163,7 @@ export const ChainMind: React.FC = () => {
                 {d.status !== 'arrived' && (
                   <button
                     onClick={() => markArrived(d)}
+                    data-voice="cm-update"
                     className="px-2 py-1 bg-green-900/40 hover:bg-green-800/60 text-green-300 rounded"
                   >
                     Mark Arrived

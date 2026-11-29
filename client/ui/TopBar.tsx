@@ -49,6 +49,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <select
           value={language}
           onChange={(e) => onLanguageChange(e.target.value as Language)}
+          data-voice="global-lang"
           className="bg-[#1a1a2e] border border-[#0f3460] text-gray-200 text-xs rounded px-2 py-1 outline-none focus:border-[#e94560]"
         >
           <option value="hi-IN">हिन्दी (Hindi)</option>
@@ -60,6 +61,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Debug button */}
         <button
           onClick={onToggleDebug}
+          data-voice="global-debug"
           className={`text-xs px-2 py-1 rounded border transition ${
             debugMode
               ? 'bg-[#e94560] border-[#e94560] text-white'

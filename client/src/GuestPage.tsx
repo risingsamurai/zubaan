@@ -160,6 +160,7 @@ export const GuestPage: React.FC = () => {
         {status === 'idle' && (
           <button
             onClick={startVoiceInteraction}
+            data-voice="guest-voice-start"
             className="w-full py-4 rounded-xl bg-[#e94560] hover:bg-[#d63447] text-white font-bold text-base shadow-lg transition flex items-center justify-center gap-2"
           >
             <span>🎙️</span>
@@ -187,12 +188,14 @@ export const GuestPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-3 pt-2">
             <button
               onClick={() => sendDecision('haan')}
+              data-voice="confirm-yes"
               className="py-3 bg-[#2ecc71] hover:bg-[#27ae60] text-white font-bold text-sm rounded-xl shadow"
             >
               Haan (Sahi Hai)
             </button>
             <button
               onClick={() => sendDecision('nahi')}
+              data-voice="confirm-no"
               className="py-3 bg-[#e74c3c] hover:bg-[#c0392b] text-white font-bold text-sm rounded-xl shadow"
             >
               Nahi (Galat Hai)

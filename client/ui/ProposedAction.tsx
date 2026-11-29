@@ -95,12 +95,14 @@ export const ProposedAction: React.FC<ProposedActionProps> = ({
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={onConfirm}
+            data-voice="confirm-yes"
             className="py-2.5 px-4 rounded-lg bg-[#2ecc71] hover:bg-[#27ae60] text-white font-bold text-sm shadow transition"
           >
             Haan (Confirm)
           </button>
           <button
             onClick={onReject}
+            data-voice="confirm-no"
             className="py-2.5 px-4 rounded-lg bg-[#e74c3c] hover:bg-[#c0392b] text-white font-bold text-sm shadow transition"
           >
             Nahi (Cancel)

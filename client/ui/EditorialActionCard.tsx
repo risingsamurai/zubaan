@@ -109,12 +109,14 @@ export const EditorialActionCard: React.FC<EditorialActionCardProps> = ({
       <div className="flex justify-end gap-3 pt-3 border-t border-gray-200">
         <button
           onClick={onReject}
+          data-voice="confirm-no"
           className="px-5 py-2 rounded-[2px] bg-gray-100 hover:bg-gray-200 text-xs font-medium text-[#0A0A0A] transition"
         >
           Nahi (Cancel)
         </button>
         <button
           onClick={onConfirm}
+          data-voice="confirm-yes"
           className="px-6 py-2 rounded-[2px] bg-[#0A0A0A] hover:bg-[#222] text-xs font-medium text-white transition"
         >
           Haan (Confirm)

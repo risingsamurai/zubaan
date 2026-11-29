@@ -36,6 +36,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         <select
           value={language}
           onChange={(e) => onLanguageChange(e.target.value as Language)}
+          data-voice="global-lang"
           className="bg-[#111111] border border-[#1F1F1F] text-gray-300 rounded px-2.5 py-1.5 outline-none hover:border-gray-500 transition cursor-pointer"
         >
           <option value="hi-IN">हिं (Hindi)</option>
@@ -51,12 +52,13 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Hotkey hint */}
         <span className="hidden md:inline-block px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-gray-400">
-          Shift x2
+          CapsLock x2
         </span>
 
         {/* Checklist link */}
         <button
           onClick={onOpenChecklist}
+          data-voice="nav-checklist"
           className="px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-white hover:bg-[#1a1a1a] transition"
         >
           /checklist
@@ -65,6 +67,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         {/* Diagnostics / Test link */}
         <button
           onClick={onOpenVoiceTest}
+          data-voice="nav-voice-test"
           className="px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-[#F5A524] hover:bg-[#1a1a1a] transition"
         >
           /voice-test
@@ -74,6 +77,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         {onToggleVoiceTrace && (
           <button
             onClick={onToggleVoiceTrace}
+            data-voice="global-trace"
             className="px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-emerald-400 hover:bg-[#1a1a1a] transition"
           >
             Trace

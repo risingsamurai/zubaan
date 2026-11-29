@@ -39,6 +39,7 @@ export const IntelligenceLayer: React.FC<IntelligenceLayerProps> = ({
               key={row.id}
               role="link"
               tabIndex={0}
+              data-voice={`nav-${row.id}`}
               onClick={() => onSelect(row.id)}
               onKeyDown={(e) => e.key === 'Enter' && onSelect(row.id)}
               onMouseEnter={() => setHoveredId(row.id)}

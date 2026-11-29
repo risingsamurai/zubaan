@@ -36,7 +36,10 @@ export const FutureSight: React.FC = () => {
               <p className="text-sm text-gray-300 mt-2">{r.reason}</p>
               <div className="mt-3 pt-2 border-t border-[#0f3460] flex justify-between items-center text-xs text-gray-500">
                 <span>Data used: {r.data_used}</span>
-                <button className="px-3 py-1 bg-[#0f3460] text-gray-200 hover:text-white rounded">
+                <button
+                  data-voice="fs-notify"
+                  className="px-3 py-1 bg-[#0f3460] text-gray-200 hover:text-white rounded"
+                >
                   Customer ko batayein?
                 </button>
               </div>

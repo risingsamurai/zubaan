@@ -55,6 +55,7 @@ export const DisputeTwin: React.FC = () => {
               <button
                 key={d.id}
                 onClick={() => setSelectedDispute(d)}
+                data-voice="dt-select-case"
                 className={`w-full text-left p-3 rounded-lg border text-xs transition ${
                   selectedDispute?.id === d.id
                     ? 'bg-[#0f3460] border-[#e94560] text-white'
@@ -104,12 +105,14 @@ export const DisputeTwin: React.FC = () => {
               <div className="pt-2 flex justify-between items-center text-xs">
                 <a
                   href={`/c/${selectedDispute.commitment_id}`}
+                  data-voice="dt-guest-link"
                   className="text-[#e94560] hover:underline"
                 >
                   Customer Guest Link Dekhein →
                 </a>
                 <button
                   onClick={() => closeDispute(selectedDispute.id)}
+                  data-voice="dt-close"
                   className="px-3 py-1.5 bg-[#2ecc71] hover:bg-[#27ae60] text-white font-bold rounded"
                 >
                   Dispute Band Karo (Resolve)

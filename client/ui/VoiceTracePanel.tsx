@@ -66,18 +66,21 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={handleCopy}
+            data-voice="trace-export"
             className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] rounded transition"
           >
             {copied ? '✓ Copied' : 'Copy as JSON'}
           </button>
           <button
             onClick={onClear}
+            data-voice="trace-clear"
             className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-[10px] rounded transition"
           >
             Clear
           </button>
           <button
             onClick={onClose}
+            data-voice="trace-close"
             className="text-zinc-400 hover:text-white px-1 text-sm leading-none"
           >
             ✕
@@ -173,11 +176,13 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
             type="text"
             value={typedInput}
             onChange={(e) => setTypedInput(e.target.value)}
+            data-voice="debug-input"
             placeholder="Type voice command (e.g. Sharma ji 2000 ka 1000 advance)..."
             className="flex-1 bg-[#09090B] border border-[#27272A] px-2.5 py-1.5 rounded text-white text-[11px] outline-none focus:border-zinc-500"
           />
           <button
             type="submit"
+            data-voice="debug-send"
             className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 rounded text-[11px] font-semibold transition"
           >
             Send

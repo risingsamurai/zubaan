@@ -65,6 +65,7 @@ export const Home: React.FC<{ onNavigate: (mod: string) => void }> = ({ onNaviga
           <h2 className="text-base font-bold text-white">Recent Customer Commitments</h2>
           <button
             onClick={() => onNavigate('promise-ledger')}
+            data-voice="home-open-row"
             className="text-xs text-[#e94560] hover:underline"
           >
             Sabhi Dekhein →
