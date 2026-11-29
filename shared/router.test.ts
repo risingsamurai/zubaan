@@ -1,6 +1,6 @@
 // shared/router.test.ts — Comprehensive router tests including all fixtures
 import { describe, it, expect } from 'vitest';
-import { route, extractCustomerName, extractLanguageTarget } from './router';
+import { route, extractCustomerName, extractLanguageTarget, parsePartial } from './router';
 import { parseNumbers } from './numbers';
 import { parseDates } from './dates';
 import fixtures from './fixtures/utterances.json';
@@ -259,4 +259,31 @@ describe('route — fixtures from utterances.json', () => {
       }
     });
   }
+
+  describe('parsePartial (Incremental understanding)', () => {
+    it('extracts customer and numbers progressively and computes balance', () => {
+      const step1 = parsePartial('Sharma ji do hazaar');
+      expect(step1.fields.customer?.value).toBe('Sharma ji');
+      expect(step1.fields.total?.value).toBe(2000);
+      expect(step1.fields.advance).toBeUndefined();
+
+      // Second interim with consecutive match locks fields
+      const step2 = parsePartial('Sharma ji do hazaar ka ek hazaar advance', {
+        previousFields: step1.fields,
+      });
+      expect(step2.fields.customer?.value).toBe('Sharma ji');
+      expect(step2.fields.customer?.locked).toBe(true);
+      expect(step2.fields.total?.value).toBe(2000);
+      expect(step2.fields.total?.locked).toBe(true);
+      expect(step2.fields.advance?.value).toBe(1000);
+      expect(step2.fields.balance?.value).toBe(1000);
+      expect(step2.intentGuess).toBe('order.new');
+      expect(step2.stable).toBe(true);
+    });
+
+    it('detects nav.open on interim module mention', () => {
+      const p = parsePartial('ChainMind kholiye');
+      expect(p.intentGuess).toBe('nav.open');
+    });
+  });
 });

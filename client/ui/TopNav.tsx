@@ -8,6 +8,7 @@ interface TopNavProps {
   isSessionActive: boolean;
   onOpenVoiceTest: () => void;
   onOpenChecklist: () => void;
+  onToggleVoiceTrace?: () => void;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -17,6 +18,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   isSessionActive,
   onOpenVoiceTest,
   onOpenChecklist,
+  onToggleVoiceTrace,
 }) => {
   return (
     <header className="sticky top-0 z-40 h-16 bg-[#0A0A0A] border-b border-[#1F1F1F] px-6 md:px-12 flex items-center justify-between">
@@ -67,6 +69,16 @@ export const TopNav: React.FC<TopNavProps> = ({
         >
           /voice-test
         </button>
+
+        {/* Voice Trace toggle */}
+        {onToggleVoiceTrace && (
+          <button
+            onClick={onToggleVoiceTrace}
+            className="px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-emerald-400 hover:bg-[#1a1a1a] transition"
+          >
+            Trace
+          </button>
+        )}
       </div>
     </header>
   );

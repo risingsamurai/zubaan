@@ -28,11 +28,19 @@ const INTENT_RULES: IntentRule[] = [
 
   // ── Confirmation ──
   {
-    patterns: [/^(haan|haan ji|हाँ|हां|sahi hai|सही है|theek hai|ठीक है|yes|ok|confirm)$/],
+    patterns: [/^(haan\s+bhejo|हाँ\s+भेजो|confirm\s+and\s+send|haan\s+send\s+karo)$/i],
+    intent: 'confirm.yes_and_send', module: null, needsConfirmation: false, priority: 100,
+  },
+  {
+    patterns: [/^(bhejo|भेजो|send|send\s+karo)$/i],
+    intent: 'confirm.ask_first', module: null, needsConfirmation: false, priority: 100,
+  },
+  {
+    patterns: [/^(haan|haan ji|हाँ|हां|sahi hai|सही है|theek hai|ठीक है|yes|ok|confirm)$/i],
     intent: 'confirm.yes', module: null, needsConfirmation: false, priority: 99,
   },
   {
-    patterns: [/^(nahi|नहीं|galat hai|गलत|cancel|no)$/],
+    patterns: [/^(nahi|नहीं|galat hai|गलत|cancel|no)$/i],
     intent: 'confirm.no', module: null, needsConfirmation: false, priority: 99,
   },
 
@@ -601,7 +609,16 @@ function routeSingle(raw: string): RouterResult {
           }
           case 'confirm.edit': {
             // Extract corrected values
-            if (numbers.length > 0) entities.corrected_value = numbers[0].value;
+            if (numbers.length > 0) {
+              if (/\badvance\b/i.test(normalized)) {
+                entities.corrected_advance = numbers[0].value;
+              } else {
+                entities.corrected_value = numbers[0].value;
+              }
+            }
+            const cust = extractCustomerName(normalized);
+            if (cust) entities.customer_name = cust;
+            if (dates.length > 0) entities.delivery_date = dates[0].date;
             break;
           }
           default:
@@ -646,16 +663,23 @@ function routeSingle(raw: string): RouterResult {
     };
   }
 
-  // ── Confirm edit: correction while proposal pending ──
-  // "nahi, 7000 tha" or "advance 1500 hai"
-  if (numbers.length > 0 && /\b(tha|hai|था|है|nahi)\b/.test(normalized)) {
+  // ── Confirm edit: correction while proposal or draft is pending ──
+  // "nahi, 7000 tha" or "advance 1500" or "delivery Friday"
+  if (/\b(advance\s+\d+|\d+\s+advance|nahi|badlo|change|tha|hai|था|है)\b/i.test(normalized) && (numbers.length > 0 || extractCustomerName(normalized) || dates.length > 0)) {
+    const cust = extractCustomerName(normalized);
+    const isAdv = /\badvance\b/i.test(normalized);
     return {
       intent: 'confirm.edit',
       module: null,
-      entities: { corrected_value: numbers[0].value },
+      entities: {
+        corrected_value: numbers.length > 0 && !isAdv ? numbers[0].value : undefined,
+        corrected_advance: numbers.length > 0 && isAdv ? numbers[0].value : undefined,
+        customer_name: cust || undefined,
+        delivery_date: dates.length > 0 ? dates[0].date : undefined,
+      },
       missing: [],
       needsConfirmation: false,
-      confidence: 0.5,
+      confidence: 0.7,
       raw,
       normalized,
     };
@@ -700,6 +724,139 @@ function routeSingle(raw: string): RouterResult {
     confidence: 0,
     raw,
     normalized,
+  };
+}
+
+export interface PartialField<T = any> {
+  value: T;
+  confidence: number;
+  locked: boolean;
+}
+
+export interface PartialParseResult {
+  intentGuess: string;
+  fields: {
+    customer?: PartialField<string>;
+    item?: PartialField<string>;
+    total?: PartialField<number>;
+    advance?: PartialField<number>;
+    balance?: PartialField<number>;
+    due?: PartialField<string>;
+    [key: string]: PartialField<any> | undefined;
+  };
+  stable: boolean;
+  raw: string;
+}
+
+export function parsePartial(
+  text: string,
+  context?: { previousFields?: PartialParseResult['fields'] }
+): PartialParseResult {
+  const normalized = normalize(text);
+  const prev = context?.previousFields || {};
+
+  const numbers = parseNumbers(normalized);
+  const dates = parseDates(normalized);
+  const customer = extractCustomerName(normalized);
+
+  const fields: PartialParseResult['fields'] = {};
+
+  // Customer
+  if (customer) {
+    const isLocked = prev.customer?.value === customer;
+    fields.customer = {
+      value: customer,
+      confidence: 0.85,
+      locked: isLocked,
+    };
+  }
+
+  // Item extraction
+  const itemMatch = normalized.match(/\b(kurte?|shirts?|pants?|suit|coat|bike|splendor|activa)\b/i);
+  if (itemMatch) {
+    const itemVal = itemMatch[0];
+    const isLocked = prev.item?.value === itemVal;
+    fields.item = {
+      value: itemVal,
+      confidence: 0.8,
+      locked: isLocked,
+    };
+  }
+
+  // Numbers (total, advance, balance)
+  if (numbers.length >= 2) {
+    const totalVal = numbers[0].value;
+    const advVal = numbers[1].value;
+    const balVal = totalVal - advVal;
+
+    fields.total = {
+      value: totalVal,
+      confidence: 0.9,
+      locked: prev.total?.value === totalVal,
+    };
+    fields.advance = {
+      value: advVal,
+      confidence: 0.9,
+      locked: prev.advance?.value === advVal,
+    };
+    fields.balance = {
+      value: balVal,
+      confidence: 0.9,
+      locked: prev.balance?.value === balVal,
+    };
+  } else if (numbers.length === 1) {
+    const val = numbers[0].value;
+    if (/\badvance|jama\b/i.test(normalized)) {
+      fields.advance = {
+        value: val,
+        confidence: 0.85,
+        locked: prev.advance?.value === val,
+      };
+    } else {
+      fields.total = {
+        value: val,
+        confidence: 0.8,
+        locked: prev.total?.value === val,
+      };
+    }
+  }
+
+  // Due Date
+  if (dates.length > 0) {
+    const dVal = dates[0].date;
+    fields.due = {
+      value: dVal,
+      confidence: 0.85,
+      locked: prev.due?.value === dVal,
+    };
+  }
+
+  // Determine intentGuess
+  let intentGuess = 'unknown';
+  const hasNavVerb = /\b(khol|kholo|kholiye|open|dikha|dikhao|show|jao|chalo)\b/i.test(normalized);
+  const navRes = resolveModule(text) || resolveModule(normalized);
+
+  if (hasNavVerb && navRes && navRes.matched) {
+    intentGuess = 'nav.open';
+  } else if (!customer && numbers.length === 0 && navRes && navRes.matched && navRes.confidence >= 0.9) {
+    intentGuess = 'nav.open';
+  } else if (/\b(nahi|galat|badlo|sudharo|change\s+karo)\b/i.test(normalized) && (numbers.length > 0 || customer || dates.length > 0)) {
+    intentGuess = 'confirm.edit';
+  } else if (fields.total || fields.customer || /\b(order|advance)\b/i.test(normalized)) {
+    intentGuess = 'order.new';
+  } else if (/\b(ne|diye|paid|payment)\b/i.test(normalized)) {
+    intentGuess = 'order.payment';
+  }
+
+  // Stable if at least two key fields are locked
+  const lockedCount = Object.values(fields).filter((f) => f?.locked).length;
+  const stable = lockedCount >= 2;
+
+  return {
+    intentGuess,
+    fields,
+    stable,
+    raw: text,
   };
 }
 

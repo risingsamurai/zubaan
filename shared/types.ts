@@ -11,6 +11,7 @@ export type SessionState = (typeof SESSION_STATES)[number];
 
 // ── Commitment status ladder ──
 export const COMMITMENT_STATUSES = [
+  'draft',
   'private_note',
   'shared',
   'acknowledged',

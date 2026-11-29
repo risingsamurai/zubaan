@@ -41,10 +41,10 @@ apiRouter.get('/stream', (req, res) => {
 // GET /api/stats (Live counts for DeepTrace home)
 apiRouter.get('/stats', (req, res) => {
   const ownerId = Number(req.query.owner_id || 1);
-  const openPromises = (db.prepare("SELECT COUNT(*) as c FROM commitments WHERE owner_id = ? AND status != 'delivered'").get(ownerId) as any)?.c || 0;
-  const toCollect = (db.prepare("SELECT SUM(balance) as s FROM commitments WHERE owner_id = ?").get(ownerId) as any)?.s || 0;
+  const openPromises = (db.prepare("SELECT COUNT(*) as c FROM commitments WHERE owner_id = ? AND status != 'delivered' AND status != 'draft'").get(ownerId) as any)?.c || 0;
+  const toCollect = (db.prepare("SELECT SUM(balance) as s FROM commitments WHERE owner_id = ? AND status != 'draft'").get(ownerId) as any)?.s || 0;
   const itemsAtRisk = (db.prepare("SELECT COUNT(*) as c FROM dependencies WHERE owner_id = ? AND status = 'delayed'").get(ownerId) as any)?.c || 0;
-  const dueThisWeek = (db.prepare("SELECT COUNT(*) as c FROM commitments WHERE owner_id = ? AND delivery_date IS NOT NULL").get(ownerId) as any)?.c || 0;
+  const dueThisWeek = (db.prepare("SELECT COUNT(*) as c FROM commitments WHERE owner_id = ? AND delivery_date IS NOT NULL AND status != 'draft'").get(ownerId) as any)?.c || 0;
 
   res.json({
     openPromises,
@@ -112,12 +112,20 @@ apiRouter.post('/route', (req, res) => {
   const pending = getPendingProposal(owner_id);
 
   if (pending) {
-    if (result.intent === 'confirm.yes') {
+    if (result.intent === 'confirm.yes' || result.intent === 'confirm.yes_and_send') {
       const confirmed = executeProposal(pending.id, owner_id);
       return res.json({
         route: result,
         executed_proposal: confirmed,
+        auto_send: result.intent === 'confirm.yes_and_send',
         message: 'Ho gaya aur tamper-evident record ban gaya.',
+      });
+    } else if (result.intent === 'confirm.ask_first') {
+      return res.json({
+        route: result,
+        pending_proposal: pending,
+        ask_confirmation_first: true,
+        message: 'Pehle confirm karein, haan?',
       });
     } else if (result.intent === 'confirm.no') {
       db.prepare("UPDATE proposals SET status = 'rejected', resolved_at = ? WHERE id = ?").run(
@@ -129,11 +137,22 @@ apiRouter.post('/route', (req, res) => {
         cancelled_proposal: pending,
         message: 'Radd kiya gaya.',
       });
-    } else if (result.intent === 'confirm.edit' && result.entities.corrected_value != null) {
+    } else if (result.intent === 'confirm.edit') {
       const payload = pending.payload;
-      if (payload.total_amount != null && payload.advance_paid != null) {
+      if (result.entities.corrected_value != null) {
         payload.total_amount = Number(result.entities.corrected_value);
+      }
+      if (result.entities.corrected_advance != null) {
+        payload.advance_paid = Number(result.entities.corrected_advance);
+      }
+      if (payload.total_amount != null && payload.advance_paid != null) {
         payload.balance = payload.total_amount - payload.advance_paid;
+      }
+      if (result.entities.customer_name) {
+        payload.customer_name = result.entities.customer_name;
+      }
+      if (result.entities.delivery_date) {
+        payload.delivery_date = result.entities.delivery_date;
       }
       const newReadback = generateReadbackText(pending.kind, payload);
       db.prepare("UPDATE proposals SET payload_json = ?, readback_text = ? WHERE id = ?").run(
@@ -149,10 +168,14 @@ apiRouter.post('/route', (req, res) => {
   }
 
   let proposal = null;
-  if (result.needsConfirmation) {
-    const entities = { ...result.entities };
+  const actionClause = result.clauses
+    ? result.clauses.find((c) => c.needsConfirmation)
+    : (result.needsConfirmation ? result : null);
+
+  if (actionClause) {
+    const entities = { ...actionClause.entities };
     // Check for payment exceeding current balance (item 4)
-    if (result.intent === 'order.payment' && entities.customer_name && entities.amount) {
+    if (actionClause.intent === 'order.payment' && entities.customer_name && entities.amount) {
       const comm = db.prepare(`
         SELECT balance FROM commitments
         WHERE owner_id = ? AND customer_name LIKE ?
@@ -165,7 +188,7 @@ apiRouter.post('/route', (req, res) => {
       }
     }
 
-    proposal = createProposal(owner_id, result.intent, entities);
+    proposal = createProposal(owner_id, actionClause.intent, entities);
   }
 
   // Handle replay query: "Sharma ji ne kya bola tha" (item 5)
@@ -311,9 +334,86 @@ function executeProposal(proposalId: number, ownerId: number) {
   return { status: 'confirmed' };
 }
 
-// Commitments
+// Drafts (Problem 3.3: Save record as draft on utterance commit)
+apiRouter.post('/drafts', (req, res) => {
+  const { id, owner_id = 1, customer_name, total_amount, advance_paid, delivery_date, payment_due_date } = req.body;
+  const now = new Date().toISOString();
+  const total = Number(total_amount || 0);
+  const advance = Number(advance_paid || 0);
+  const balance = total - advance;
+  const custName = customer_name || 'Customer';
+
+  let customerId = 1;
+  const cust = db.prepare('SELECT id FROM customers WHERE owner_id = ? AND name LIKE ?').get(owner_id, custName) as { id: number } | undefined;
+  if (!cust) {
+    const ci = db.prepare('INSERT INTO customers (owner_id, name, created_at) VALUES (?, ?, ?)').run(owner_id, custName, now);
+    customerId = Number(ci.lastInsertRowid);
+  } else {
+    customerId = cust.id;
+  }
+
+  if (id) {
+    db.prepare(`
+      UPDATE commitments
+      SET customer_id = ?, customer_name = ?, total_amount = ?, advance_paid = ?, balance = ?, delivery_date = ?, payment_due_date = ?, updated_at = ?
+      WHERE id = ? AND owner_id = ?
+    `).run(customerId, custName, total, advance, balance, delivery_date || null, payment_due_date || null, now, id, owner_id);
+
+    const draft = db.prepare('SELECT * FROM commitments WHERE id = ?').get(id);
+    return res.json({ success: true, draft_id: id, draft });
+  } else {
+    const info = db.prepare(`
+      INSERT INTO commitments (owner_id, customer_id, customer_name, total_amount, advance_paid, balance, delivery_date, payment_due_date, status, current_version, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?)
+    `).run(owner_id, customerId, custName, total, advance, balance, delivery_date || null, payment_due_date || null, now, now);
+
+    const draftId = Number(info.lastInsertRowid);
+    const draft = db.prepare('SELECT * FROM commitments WHERE id = ?').get(draftId);
+    return res.json({ success: true, draft_id: draftId, draft });
+  }
+});
+
+apiRouter.post('/drafts/:id/confirm', (req, res) => {
+  const draftId = req.params.id;
+  const ownerId = Number(req.body.owner_id || 1);
+  const now = new Date().toISOString();
+
+  const draft = db.prepare('SELECT * FROM commitments WHERE id = ? AND owner_id = ?').get(draftId, ownerId) as any;
+  if (!draft) return res.status(404).json({ error: 'Draft not found' });
+
+  db.prepare("UPDATE commitments SET status = 'private_note', updated_at = ? WHERE id = ?").run(now, draftId);
+
+  const eventPayload = {
+    action: 'order.created',
+    customer_name: draft.customer_name,
+    total_amount: draft.total_amount,
+    advance_paid: draft.advance_paid,
+    balance: draft.balance,
+    delivery_date: draft.delivery_date,
+    payment_due_date: draft.payment_due_date,
+  };
+  const hash = computeHash('GENESIS', eventPayload, '', now);
+
+  db.prepare(`
+    INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
+    VALUES (?, 1, 'created', 'owner', ?, 'GENESIS', ?, ?)
+  `).run(draftId, JSON.stringify(eventPayload), hash, now);
+
+  const token = crypto.randomBytes(16).toString('hex');
+  db.prepare('INSERT INTO guest_tokens (token, scope_type, scope_id, created_at) VALUES (?, ?, ?, ?)').run(
+    token,
+    'commitment',
+    draftId,
+    now
+  );
+
+  broadcastDataChange('order.created');
+  res.json({ success: true, commitment_id: Number(draftId), token, hash });
+});
+
+// Commitments (excludes drafts)
 apiRouter.get('/commitments', (req, res) => {
-  const rows = db.prepare('SELECT * FROM commitments WHERE owner_id = ? ORDER BY id DESC').all(req.query.owner_id || 1);
+  const rows = db.prepare("SELECT * FROM commitments WHERE owner_id = ? AND status != 'draft' ORDER BY id DESC").all(req.query.owner_id || 1);
   res.json(rows);
 });
 
