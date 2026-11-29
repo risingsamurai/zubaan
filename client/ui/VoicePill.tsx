@@ -6,6 +6,7 @@ interface VoicePillProps {
   captionText: string;
   onCancel: () => void;
   onConfirm: () => void;
+  onCloseSession?: (reason: string) => void;
   audioStream?: MediaStream | null;
   errorMessage?: string | null;
 }
@@ -15,14 +16,28 @@ export const VoicePill: React.FC<VoicePillProps> = ({
   captionText,
   onCancel,
   onConfirm,
+  onCloseSession,
   audioStream,
   errorMessage,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const lastXClickRef = useRef<number>(0);
 
   const isVisible = sessionState !== 'IDLE';
+
+  const handleCancelClick = () => {
+    const now = Date.now();
+    if (now - lastXClickRef.current < 1500) {
+      if (onCloseSession) {
+        onCloseSession('Pill closed (x pressed twice)');
+        return;
+      }
+    }
+    lastXClickRef.current = now;
+    onCancel();
+  };
 
   useEffect(() => {
     if (!audioStream || sessionState !== 'LISTENING') {
@@ -152,7 +167,7 @@ export const VoicePill: React.FC<VoicePillProps> = ({
       <div className="h-[44px] px-2 bg-[#161616] border border-[#2A2A2A] rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.5)] flex items-center space-x-2 select-none">
         {/* Left: 32px circular Cancel button */}
         <button
-          onClick={onCancel}
+          onClick={handleCancelClick}
           aria-label="Cancel"
           className="w-8 h-8 rounded-full bg-[#3A3A3A] hover:bg-[#4A4A4A] flex items-center justify-center text-white transition focus:outline-none focus:ring-1 focus:ring-white"
         >

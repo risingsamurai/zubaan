@@ -5,6 +5,7 @@ export interface RecognizerCallbacks {
   onFinal: (text: string, confidence: number) => void;
   onError?: (code: string, message: string, nextStep: string) => void;
   onStateChange?: (state: 'idle' | 'listening' | 'error') => void;
+  onSessionEnded?: (reason: string) => void;
 }
 
 export class RobustRecognizer {
@@ -13,11 +14,12 @@ export class RobustRecognizer {
   private shouldBeListening = false;
   private currentLang = 'hi-IN';
   private callbacks: RecognizerCallbacks;
-  private watchdogTimer: any = null;
+  private inactivityTimer: any = null;
   private consecutiveErrors = 0;
   private restartTimeout: any = null;
   private lastAcceptedFinal = '';
   private lastFinalTimestamp = 0;
+  private static readonly TEN_MINUTES_MS = 10 * 60 * 1000;
 
   constructor(callbacks: RecognizerCallbacks) {
     this.callbacks = callbacks;
@@ -42,16 +44,25 @@ export class RobustRecognizer {
       this.isRunning = true;
       this.consecutiveErrors = 0;
       voiceBus.emit('recognizer.start', { lang: this.currentLang });
-      this.resetWatchdog();
+      this.resetInactivityTimer();
       if (this.callbacks.onStateChange) this.callbacks.onStateChange('listening');
     };
 
-    this.recognition.onaudiostart = () => voiceBus.emit('recognizer.audiostart');
-    this.recognition.onsoundstart = () => voiceBus.emit('recognizer.soundstart');
-    this.recognition.onspeechstart = () => voiceBus.emit('recognizer.speechstart');
+    this.recognition.onaudiostart = () => {
+      this.resetInactivityTimer();
+      voiceBus.emit('recognizer.audiostart');
+    };
+    this.recognition.onsoundstart = () => {
+      this.resetInactivityTimer();
+      voiceBus.emit('recognizer.soundstart');
+    };
+    this.recognition.onspeechstart = () => {
+      this.resetInactivityTimer();
+      voiceBus.emit('recognizer.speechstart');
+    };
 
     this.recognition.onresult = (event: any) => {
-      this.resetWatchdog();
+      this.resetInactivityTimer();
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         const res = event.results[i];
@@ -132,7 +143,7 @@ export class RobustRecognizer {
       // Exponential backoff auto-restart on no-speech, aborted, or network
       if (['no-speech', 'aborted', 'network'].includes(err)) {
         if (this.shouldBeListening) {
-          const backoff = Math.min(300 * Math.pow(2, this.consecutiveErrors - 1), 5000);
+          const backoff = Math.min(300 * Math.pow(2, Math.max(0, this.consecutiveErrors - 1)), 5000);
           this.scheduleRestart(backoff);
         }
       }
@@ -142,7 +153,8 @@ export class RobustRecognizer {
       this.isRunning = false;
       voiceBus.emit('recognizer.end');
       if (this.shouldBeListening) {
-        this.scheduleRestart(300);
+        // Continuous live session: auto-restart immediately with single-flight guard
+        this.scheduleRestart(250);
       } else {
         this.clearTimers();
         if (this.callbacks.onStateChange) this.callbacks.onStateChange('idle');
@@ -154,10 +166,11 @@ export class RobustRecognizer {
     this.currentLang = lang;
     this.shouldBeListening = true;
     this.consecutiveErrors = 0;
+    this.resetInactivityTimer();
     this.safeStart();
   }
 
-  public stop() {
+  public stop(reason = 'Session ended') {
     this.shouldBeListening = false;
     this.clearTimers();
     if (this.recognition && this.isRunning) {
@@ -166,11 +179,19 @@ export class RobustRecognizer {
       } catch (e) {}
     }
     this.isRunning = false;
+    if (this.callbacks.onSessionEnded) {
+      this.callbacks.onSessionEnded(reason);
+    }
+    if (this.callbacks.onStateChange) {
+      this.callbacks.onStateChange('idle');
+    }
   }
 
-  public abort() {
-    this.shouldBeListening = false;
-    this.clearTimers();
+  public abort(temporary = false) {
+    if (!temporary) {
+      this.shouldBeListening = false;
+      this.clearTimers();
+    }
     if (this.recognition) {
       try {
         this.recognition.abort();
@@ -187,7 +208,6 @@ export class RobustRecognizer {
     try {
       this.recognition.lang = this.currentLang;
       this.recognition.start();
-      this.resetWatchdog();
     } catch (e: any) {
       if (e.name !== 'InvalidStateError') {
         console.warn('Recognition start failed:', e);
@@ -204,23 +224,20 @@ export class RobustRecognizer {
     }, delayMs);
   }
 
-  private resetWatchdog() {
-    if (this.watchdogTimer) clearTimeout(this.watchdogTimer);
-    // 8-second watchdog: restarts if no events arrive while session should be listening
-    this.watchdogTimer = setTimeout(() => {
-      if (this.shouldBeListening && this.recognition) {
-        voiceBus.emit('recognizer.watchdog_restart');
-        try {
-          this.recognition.abort();
-        } catch (e) {}
+  private resetInactivityTimer() {
+    if (this.inactivityTimer) clearTimeout(this.inactivityTimer);
+    // 10 minutes inactivity timeout per Problem 2 spec
+    this.inactivityTimer = setTimeout(() => {
+      if (this.shouldBeListening) {
+        this.stop('Session ended: 10 minutes without speech');
       }
-    }, 8000);
+    }, RobustRecognizer.TEN_MINUTES_MS);
   }
 
   private clearTimers() {
-    if (this.watchdogTimer) clearTimeout(this.watchdogTimer);
+    if (this.inactivityTimer) clearTimeout(this.inactivityTimer);
     if (this.restartTimeout) clearTimeout(this.restartTimeout);
-    this.watchdogTimer = null;
+    this.inactivityTimer = null;
     this.restartTimeout = null;
   }
 }

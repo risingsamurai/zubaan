@@ -30,6 +30,7 @@ export const App: React.FC = () => {
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
   const [pillCaption, setPillCaption] = useState<string>('');
   const [pillError, setPillError] = useState<string | null>(null);
+  const [sessionEndReason, setSessionEndReason] = useState<string | null>(null);
   const [pendingProposal, setPendingProposal] = useState<any | null>(null);
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
   const [activeProvider, setActiveProvider] = useState<string>('browser');
@@ -93,8 +94,15 @@ export const App: React.FC = () => {
         setSessionState('IDLE');
       },
       onStateChange: (state) => {
-        if (state === 'listening') setSessionState('LISTENING');
+        if (state === 'listening') {
+          setSessionState('LISTENING');
+          setSessionEndReason(null);
+        }
         if (state === 'idle') setSessionState('IDLE');
+      },
+      onSessionEnded: (reason) => {
+        setSessionEndReason(reason);
+        setSessionState('IDLE');
       },
     });
     recognizerRef.current = rec;
@@ -146,6 +154,15 @@ export const App: React.FC = () => {
       });
       const data = await res.json();
       const route: RouterResult = data.route;
+
+      if (route.intent === 'session.stop') {
+        setPillCaption('Session band kar diya');
+        setSessionState('IDLE');
+        setSessionEndReason('Voice command: "band karo"');
+        recognizerRef.current?.stop('Voice command: "band karo"');
+        speakerRef.current?.speak('Session band kar diya');
+        return;
+      }
 
       if (route.intent === 'nav.ambiguous') {
         const prompt = (route.entities?.prompt as string) || 'Kaunsa module kholna hai?';
@@ -384,6 +401,19 @@ export const App: React.FC = () => {
         onOpenChecklist={() => setCurrentScreen('checklist')}
       />
 
+      {/* Session Termination Notice */}
+      {sessionEndReason && sessionState === 'IDLE' && (
+        <div className="bg-[#161616] border-b border-[#2A2A2A] text-xs font-mono text-amber-400 py-1.5 px-6 md:px-12 flex justify-between items-center animate-fadeIn">
+          <span>{sessionEndReason}</span>
+          <button
+            onClick={() => setSessionEndReason(null)}
+            className="text-gray-400 hover:text-white text-xs px-2"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Main Home Screen (DeepTrace Editorial Style) */}
       {currentScreen === 'home' && (
         <main className="max-w-7xl mx-auto">
@@ -508,6 +538,12 @@ export const App: React.FC = () => {
         captionText={pillCaption}
         onCancel={handleCancel}
         onConfirm={handleConfirm}
+        onCloseSession={(reason) => {
+          recognizerRef.current?.stop(reason);
+          setSessionState('IDLE');
+          setSessionEndReason(reason);
+          setPillCaption(reason);
+        }}
         audioStream={audioStream}
         errorMessage={pillError}
       />
