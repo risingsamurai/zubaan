@@ -23,6 +23,8 @@ import {
   incrementRateCounters,
   type ContextPack,
 } from '../providers/llm.js';
+import { buildContextPack } from '../brain/contextPacker.js';
+import { executePlan } from '../brain/executor.js';
 
 export const apiRouter = Router();
 
@@ -993,39 +995,22 @@ apiRouter.post('/brain/plan', async (req, res) => {
   }
 
   // 4. Construct context pack
-  const now = new Date();
-  const contextPack: ContextPack = {
+  const contextPack = buildContextPack({
     text,
-    owner: {
-      id: ownerId,
-      name: 'Aditya Textiles',
-      trade: 'textile',
-    },
-    now: {
-      iso: now.toISOString(),
-      weekday: now.toLocaleDateString('en-US', { weekday: 'long' }),
-      timezone: 'Asia/Kolkata',
-    },
-    language: context?.language || 'hi',
-    current_screen: context?.current_screen || 'promises',
-    visible_rows: context?.visible_rows || [],
-    candidate_entities: context?.candidate_entities || [],
-    history: context?.history || [],
-    pending_proposal: pending
-      ? {
-          id: pending.id,
-          summary: `${pending.kind} for ${pending.payload?.customer_name || 'customer'}`,
-          created_at: pending.expires_at || new Date().toISOString(),
-        }
-      : null,
-  };
+    ownerId,
+    currentScreen: context?.current_screen,
+    language: context?.language,
+    history: context?.history,
+  });
 
   // 5. Check LRU cache
   const cached = getCachedPlan(contextPack);
   if (cached) {
+    const execution = executePlan(cached.plan, text, ownerId);
     return res.json({
       mode: 'ai',
       plan: cached.plan,
+      execution,
       telemetry: cached.telemetry,
       cached: true,
     });
@@ -1053,12 +1038,16 @@ apiRouter.post('/brain/plan', async (req, res) => {
       });
     }
 
+    // 8. Execute validated plan with grounding & safety
+    const execution = executePlan(validation.plan!, text, ownerId);
+
     // Cache valid plan
     setCachedPlan(contextPack, result);
 
     return res.json({
       mode: 'ai',
-      plan: validation.plan,
+      plan: validation.plan!,
+      execution,
       telemetry: result.telemetry,
       cached: false,
     });
