@@ -16,3 +16,6 @@ export type { VoiceAction, ActionCategory, MatchContext, MatchResult } from './a
 export { GLOBAL_ACTIONS, generateNavActions, getAllGlobalActions } from './globalActions.js';
 export { SCREEN_ACTIONS } from './screenActions.js';
 export * from './languages.js';
+export * from './tools.js';
+export * from './plan.js';
+export * from './fastPath.js';
