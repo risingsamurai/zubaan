@@ -17,6 +17,18 @@ export const db: Database.Database = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+// Statement cache to prevent Node v24 garbage collection destructor assertions
+const stmtCache = new Map<string, Database.Statement>();
+const originalPrepare = db.prepare.bind(db);
+(db as any).prepare = function (sql: string) {
+  let stmt = stmtCache.get(sql);
+  if (!stmt) {
+    stmt = originalPrepare(sql);
+    stmtCache.set(sql, stmt);
+  }
+  return stmt;
+};
+
 export function initDb() {
   migration001(db);
 }

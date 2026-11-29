@@ -86,8 +86,16 @@ export function parseDates(text: string, reference?: Date): ParsedDate[] {
   }
 
   // "N din baad" / "N din ke baad" / "N दिन के बाद" / "N days"
+  const WORD_NUMBERS: Record<string, string> = {
+    ek: '1', do: '2', teen: '3', chaar: '4', char: '4', paanch: '5', panch: '5',
+    chhe: '6', saat: '7', aath: '8', nau: '9', das: '10',
+    एक: '1', दो: '2', तीन: '3', चार: '4', पाँच: '5', पांच: '5',
+    छह: '6', सात: '7', आठ: '8', नौ: '9', दस: '10',
+  };
+  const preprocessed = lower.replace(/\b(ek|do|teen|chaar|char|paanch|panch|chhe|saat|aath|nau|das|एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस)\s+(?=din|दिन|days?)/gi, (m) => WORD_NUMBERS[m.trim().toLowerCase()] + ' ');
+
   const dinPattern = /(\d+)\s*(?:din|दिन|days?)\s*(?:ke\s*)?(?:baad|बाद|later|after)?/;
-  const dinMatch = lower.match(dinPattern);
+  const dinMatch = preprocessed.match(dinPattern);
   if (dinMatch) {
     const days = parseInt(dinMatch[1], 10);
     if (days > 0 && days < 365) {

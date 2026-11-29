@@ -19,7 +19,8 @@
     "test:shared": "cd shared && npm run test",
     "test:server": "cd server && npm run test",
     "test:voice": "cd shared && npx vitest run --reporter=verbose",
-    "test:nav": "tsx scripts/test-nav.ts"
+    "test:nav": "tsx scripts/test-nav.ts",
+    "test:acceptance": "tsx scripts/test-acceptance.ts"
   },
   "allowScripts": {
     "better-sqlite3@11.10.0": true

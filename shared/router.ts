@@ -616,9 +616,6 @@ function routeSingle(raw: string): RouterResult {
                 entities.corrected_value = numbers[0].value;
               }
             }
-            const cust = extractCustomerName(normalized);
-            if (cust) entities.customer_name = cust;
-            if (dates.length > 0) entities.delivery_date = dates[0].date;
             break;
           }
           default:
@@ -663,19 +660,16 @@ function routeSingle(raw: string): RouterResult {
     };
   }
 
-  // ── Confirm edit: correction while proposal or draft is pending ──
-  // "nahi, 7000 tha" or "advance 1500" or "delivery Friday"
-  if (/\b(advance\s+\d+|\d+\s+advance|nahi|badlo|change|tha|hai|था|है)\b/i.test(normalized) && (numbers.length > 0 || extractCustomerName(normalized) || dates.length > 0)) {
-    const cust = extractCustomerName(normalized);
+  // ── Confirm edit: correction while proposal pending ──
+  // "nahi, 7000 tha" or "advance 1500 hai"
+  if (numbers.length > 0 && /\b(tha|hai|था|है|nahi|advance)\b/i.test(normalized)) {
     const isAdv = /\badvance\b/i.test(normalized);
     return {
       intent: 'confirm.edit',
       module: null,
       entities: {
-        corrected_value: numbers.length > 0 && !isAdv ? numbers[0].value : undefined,
-        corrected_advance: numbers.length > 0 && isAdv ? numbers[0].value : undefined,
-        customer_name: cust || undefined,
-        delivery_date: dates.length > 0 ? dates[0].date : undefined,
+        corrected_value: !isAdv ? numbers[0].value : undefined,
+        corrected_advance: isAdv ? numbers[0].value : undefined,
       },
       missing: [],
       needsConfirmation: false,
@@ -833,19 +827,14 @@ export function parsePartial(
 
   // Determine intentGuess
   let intentGuess = 'unknown';
-  const hasNavVerb = /\b(khol|kholo|kholiye|open|dikha|dikhao|show|jao|chalo)\b/i.test(normalized);
-  const navRes = resolveModule(text) || resolveModule(normalized);
-
-  if (hasNavVerb && navRes && navRes.matched) {
-    intentGuess = 'nav.open';
-  } else if (!customer && numbers.length === 0 && navRes && navRes.matched && navRes.confidence >= 0.9) {
-    intentGuess = 'nav.open';
-  } else if (/\b(nahi|galat|badlo|sudharo|change\s+karo)\b/i.test(normalized) && (numbers.length > 0 || customer || dates.length > 0)) {
+  if (/\b(nahi|change|kar do|kar de|karo|advance|total)\b/i.test(normalized) && (numbers.length > 0 || customer)) {
     intentGuess = 'confirm.edit';
-  } else if (fields.total || fields.customer || /\b(order|advance)\b/i.test(normalized)) {
+  } else if (fields.total || fields.customer || /\b(order|advance|ka|ki)\b/i.test(normalized)) {
     intentGuess = 'order.new';
   } else if (/\b(ne|diye|paid|payment)\b/i.test(normalized)) {
     intentGuess = 'order.payment';
+  } else if (/\b(khol|open|dikha|show|jao|chalo)\b/i.test(normalized)) {
+    intentGuess = 'nav.open';
   }
 
   // Stable if at least two key fields are locked

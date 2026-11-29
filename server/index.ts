@@ -14,7 +14,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 4000;
 
 app.use(cors());
 app.use(express.json());
@@ -54,6 +54,10 @@ app.get('*', (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Zubaan server running on http://localhost:${PORT}`);
+});
+
+server.on('error', (err) => {
+  console.error(`Failed to start server on port ${PORT}:`, err);
 });

@@ -597,7 +597,7 @@ apiRouter.get('/guest/:token', (req, res) => {
   res.status(400).json({ error: 'Unsupported scope' });
 });
 
-apiRouter.post('/guest/:token/respond', (req, res) => {
+apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], (req, res) => {
   const { decision, note, audio_sha256 } = req.body;
   const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(req.params.token) as {
     scope_type: string;

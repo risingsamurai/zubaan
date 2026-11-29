@@ -68,6 +68,8 @@ export function toPhoneticKey(text: string): string {
     .replace(/ledgr/g, 'ledger')
     .replace(/fute?ur/g, 'future')
     .replace(/fyuch/g, 'future')
+    .replace(/visual/g, 'visu')
+    .replace(/vizual/g, 'visu')
     .replace(/vizu/g, 'visu')
     .replace(/sarvis/g, 'service')
     .replace(/servis/g, 'service')
@@ -159,7 +161,9 @@ export function resolveModule(text: string): {
 
       // Check if raw text contains alias with word boundaries or exact phrase
       if (rawLower.includes(aliasLower) && aliasLower.length >= 4) {
-        candidates.push({ module: mod, score: 0.95, matchType: 'exact-alias' });
+        const coverage = aliasLower.length / Math.max(1, strippedLower.length);
+        const score = 0.88 + 0.1 * Math.min(1, coverage);
+        candidates.push({ module: mod, score, matchType: 'exact-alias' });
       }
 
       // 2. Spaceless equality
