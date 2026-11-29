@@ -16,6 +16,7 @@ export interface ProposalPayload {
   expected_date?: string;
   work?: string;
   estimate?: number;
+  overpayment?: number;
   [key: string]: unknown;
 }
 
@@ -36,6 +37,10 @@ export function generateReadbackText(kind: string, payload: ProposalPayload): st
     case 'order.payment': {
       const cust = payload.customer_name || 'Customer';
       const amtWords = payload.amount != null ? numberToHindiWords(payload.amount) : '';
+      if (payload.overpayment && payload.overpayment > 0) {
+        const overWords = numberToHindiWords(payload.overpayment);
+        return `Dhyan dein: payment baaki balance se ${overWords} zyada hai. ${cust} ne kul ${amtWords} diye. Kya yeh overpayment confirm karein?`;
+      }
       return `${cust} ne ${amtWords} diye. Jama karein?`;
     }
     case 'order.date': {

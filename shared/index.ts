@@ -7,4 +7,5 @@ export type { ParsedDate } from './dates.js';
 export { route, extractCustomerName, extractLanguageTarget, extractNavTarget } from './router.js';
 export { t, tKey, strings } from './i18n.js';
 export type { I18nStrings } from './i18n.js';
+export * from './modules.js';
 export * from './types.js';

@@ -72,6 +72,7 @@ export interface RouterResult {
   confidence: number;
   raw: string;
   normalized: string;
+  clauses?: RouterResult[];
 }
 
 // ── Zod schemas for validation ──

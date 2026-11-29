@@ -1,0 +1,296 @@
+// shared/modules.ts — Single source of truth for all Zubaan modules
+// The router, client route table, left rail, home rows, help command and fixtures derive from this.
+
+export interface ModuleDefinition {
+  id: string;
+  route: string;
+  labels: {
+    en: string;
+    hi: string;
+    kn: string;
+    mr: string;
+  };
+  aliases: string[];
+  functionalKeywords: string[];
+  voiceHints: {
+    en: string;
+    hi: string;
+    hinglish: string;
+  };
+  description: string;
+  indexMarker?: string;
+  unitLabel?: string;
+}
+
+export const MODULE_REGISTRY: ModuleDefinition[] = [
+  {
+    id: 'home',
+    route: '/',
+    labels: {
+      en: 'Home',
+      hi: 'होम',
+      kn: 'ಮುಖಪುಟ',
+      mr: 'मुख्यपृष्ठ',
+    },
+    aliases: ['home', 'ghar', 'होम', 'घर', 'main', 'dashboard', 'shuru'],
+    functionalKeywords: ['home screen', 'dashboard', 'wapas', 'peeche', 'back'],
+    voiceHints: {
+      en: 'say: go home',
+      hi: 'बोलो: होम पर जाओ',
+      hinglish: 'bolo: home pe jao',
+    },
+    description: 'Overview of open promises, items at risk, and business receivables.',
+  },
+  {
+    id: 'promise-ledger',
+    route: '/promise-ledger',
+    labels: {
+      en: 'Promise Ledger',
+      hi: 'प्रॉमिस लेजर',
+      kn: 'ಭರವಸೆ ಲೆಡ್ಜರ್',
+      mr: 'वचन लेजर',
+    },
+    aliases: [
+      'promise ledger', 'promise', 'ledger', 'order ledger', 'order book',
+      'प्रॉमिस लेजर', 'प्रॉमिस', 'लेजर', 'promiseledger', 'promisledgr',
+      'promise ladger', 'promis ledger',
+    ],
+    functionalKeywords: [
+      'order', 'orders', 'commitment', 'commitments', 'advance', 'balance',
+      'baaqi', 'payment', 'tareekh', 'due date', 'history', 'replay',
+      'verify', 'dono ne maana', 'naya order',
+    ],
+    voiceHints: {
+      en: 'say: open Promise Ledger',
+      hi: 'बोलो: प्रॉमिस लेजर खोलिए',
+      hinglish: 'bolo: Promise Ledger pe jao',
+    },
+    description: 'Order, advance, balance and the customer\'s own "haan", with every version kept.',
+    indexMarker: '/0.1',
+    unitLabel: 'promises',
+  },
+  {
+    id: 'chainmind',
+    route: '/chainmind',
+    labels: {
+      en: 'ChainMind',
+      hi: 'चेनमाइंड',
+      kn: 'ಚೈನ್ ಮೈಂಡ್',
+      mr: 'चेनमाइंड',
+    },
+    aliases: [
+      'chainmind', 'chain mind', 'chen mind', 'chenmind', 'chainminde',
+      'चेनमाइंड', 'चेन माइंड', 'चैन माइंड', 'चेनमाइन्ड', 'चैनमाइन्ड',
+    ],
+    functionalKeywords: [
+      'dependency', 'dependencies', 'part', 'parts', 'supplier', 'blocked',
+      'ruke', 'nahi aaya', 'spare', 'spares', 'material', 'fabric',
+      'brake pad', 'chain set', 'supply', 'blocked orders',
+    ],
+    voiceHints: {
+      en: 'say: open ChainMind',
+      hi: 'बोलो: चेनमाइंड खोलिए',
+      hinglish: 'bolo: ChainMind kholiye',
+    },
+    description: 'Links each order to the parts and tasks it depends on.',
+    indexMarker: '/0.2',
+    unitLabel: 'blocked',
+  },
+  {
+    id: 'futuresight',
+    route: '/futuresight',
+    labels: {
+      en: 'FutureSight',
+      hi: 'फ्यूचरसाइट',
+      kn: 'ಫ್ಯೂಚರ್ ಸೈಟ್',
+      mr: 'फ्युचरसाइट',
+    },
+    aliases: [
+      'futuresight', 'future sight', 'future site', 'futuresite',
+      'फ्यूचरसाइट', 'फ्यूचर साइट', 'फ्यूचर साइट्स', 'फ्यूचरसाईट', 'फ्यूचरसाइट्स',
+    ],
+    functionalKeywords: [
+      'risk', 'anumaan', 'delay', 'delays', 'late', 'deadline',
+      'kya due hai', 'forecast', 'items at risk', 'at risk',
+      'kaun kaun se kaam ruke', 'delayed', 'risk dikhao', 'order mein risk', 'mein risk',
+    ],
+    voiceHints: {
+      en: 'say: open FutureSight',
+      hi: 'बोलो: फ्यूचरसाइट खोलिए',
+      hinglish: 'bolo: FutureSight kholiye',
+    },
+    description: 'Possible delays, with the reason, early enough to act.',
+    indexMarker: '/0.3',
+    unitLabel: 'anumaan',
+  },
+  {
+    id: 'visual-promise',
+    route: '/visual-promise',
+    labels: {
+      en: 'VisualPromise',
+      hi: 'विज़ुअल प्रॉमिस',
+      kn: 'ವಿಶುವಲ್ ಪ್ರಾಮಿಸ್',
+      mr: 'व्हिज्युअल प्रॉमिस',
+    },
+    aliases: [
+      'visual promise', 'visualpromise', 'visual promis', 'visul promise',
+      'विजुअल प्रॉमिस', 'विज़ुअल प्रॉमिस', 'विजुअलप्रॉमिस', 'विज़ुअलप्रॉमिस',
+      'विजुअल', 'विज़ुअल',
+    ],
+    functionalKeywords: [
+      'spec', 'specs', 'specification', 'design', 'colour', 'color',
+      'collar', 'sleeve', 'finish', 'cut', 'fabric design', 'kurta design',
+      'suit design', 'measurements', 'naap',
+    ],
+    voiceHints: {
+      en: 'say: open VisualPromise',
+      hi: 'बोलो: विज़ुअल प्रॉमिस खोलो',
+      hinglish: 'bolo: VisualPromise kholo',
+    },
+    description: 'Colour, cut and finish agreed before work begins.',
+    indexMarker: '/0.4',
+    unitLabel: 'specs',
+  },
+  {
+    id: 'dispute-twin',
+    route: '/dispute-twin',
+    labels: {
+      en: 'DisputeTwin',
+      hi: 'डिस्प्यूट ट्विन',
+      kn: 'ಡಿಸ್ಪ್ಯೂಟ್ ಟ್ವಿನ್',
+      mr: 'डिस्प्यूट ट्विन',
+    },
+    aliases: [
+      'dispute twin', 'disputetwin', 'dispute', 'disput twin',
+      'डिस्प्यूट ट्विन', 'डिस्प्यूटट्विन', 'डिस्प्यूट',
+    ],
+    functionalKeywords: [
+      'dispute', 'disputes', 'jhagda', 'vivaad', 'dono versions',
+      'reconciliation', 'conflict', 'alag bol rahe', 'resolution propose',
+      'dispute band', 'vivaad check',
+    ],
+    voiceHints: {
+      en: 'say: show dispute',
+      hi: 'बोलो: गुप्ता जी का डिस्प्यूट दिखाओ',
+      hinglish: 'bolo: Gupta ji ka dispute dikhao',
+    },
+    description: 'Both accounts side by side with voice clips. Zubaan never takes sides.',
+    indexMarker: '/0.5',
+    unitLabel: 'open',
+  },
+  {
+    id: 'service-dna',
+    route: '/service-dna',
+    labels: {
+      en: 'ServiceDNA',
+      hi: 'सर्विस डीएनए',
+      kn: 'ಸರ್ವಿಸ್ ಡಿಎನ್ಎ',
+      mr: 'सर्व्हिस डीएनए',
+    },
+    aliases: [
+      'service dna', 'servicedna', 'service d n a', 'servis dna',
+      'सर्विस डीएनए', 'सर्विस डी एन ए', 'सर्विसडिस्क', 'सर्विस डी.एन.ए.',
+    ],
+    functionalKeywords: [
+      'service', 'repair', 'bike ki history', 'asset', 'assets',
+      'last kab aayi', 'maintenance', 'past service', 'service entry',
+      'service record', 'repair history', 'asset repair', 'asset repair history', 'splendor',
+    ],
+    voiceHints: {
+      en: 'say: show service history',
+      hi: 'बोलो: राहुल की बाइक की हिस्ट्री',
+      hinglish: 'bolo: Rahul ki bike ki history',
+    },
+    description: 'What you did on this machine last time, without asking the customer to remember.',
+    indexMarker: '/0.6',
+    unitLabel: 'records',
+  },
+  {
+    id: 'daily-hisaab',
+    route: '/daily-hisaab',
+    labels: {
+      en: 'Daily Hisaab',
+      hi: 'डेली हिसाब',
+      kn: 'ದೈನಂದಿನ ಲೆಕ್ಕ',
+      mr: 'दैनिक हिशोब',
+    },
+    aliases: [
+      'daily hisaab', 'dailyhisaab', 'hisaab', 'hisaab kitaab', 'hisab',
+      'daily hisab', 'डेली हिसाब', 'हिसाब', 'आज का हिसाब', 'aaj ka hisaab',
+    ],
+    functionalKeywords: [
+      'hisaab', 'aaj ka hisaab', 'jama', 'baaqi', 'booked',
+      'total collection', 'daily collection', 'accounting', 'hisab',
+    ],
+    voiceHints: {
+      en: 'say: show daily hisaab',
+      hi: 'बोलो: आज का हिसाब',
+      hinglish: 'bolo: aaj ka hisaab',
+    },
+    description: 'Real-time accounting ledger totaling advances collected, receivables and bookings.',
+    indexMarker: '/0.7',
+    unitLabel: 'hisaab',
+  },
+  {
+    id: 'settings',
+    route: '/settings',
+    labels: {
+      en: 'Settings',
+      hi: 'सेटिंग्स',
+      kn: 'ಸೆಟ್ಟಿಂಗ್ಸ್',
+      mr: 'सेटिंग्ज',
+    },
+    aliases: ['settings', 'setting', 'सेटिंग्स', 'सेटिंग', 'config', 'demo reset'],
+    functionalKeywords: ['settings', 'demo reset', 'reset demo', 'provider', 'base url'],
+    voiceHints: {
+      en: 'say: open settings',
+      hi: 'बोलो: सेटिंग्स खोलो',
+      hinglish: 'bolo: settings kholo',
+    },
+    description: 'Configure speech recognition providers, public base URL and instant demo state reset.',
+  },
+  {
+    id: 'voice-test',
+    route: '/voice-test',
+    labels: {
+      en: 'Voice Diagnostics',
+      hi: 'वॉयस टेस्ट',
+      kn: 'ಧ್ವನಿ ಪರೀಕ್ಷೆ',
+      mr: 'व्हॉइस टेस्ट',
+    },
+    aliases: ['voice test', 'voicetest', 'debug', 'debug dikhao', 'voice diagnostics', 'वॉयस टेस्ट'],
+    functionalKeywords: ['voice test', 'debug', 'mic test', 'diagnostics'],
+    voiceHints: {
+      en: 'say: open voice test',
+      hi: 'बोलो: डिबग दिखाओ',
+      hinglish: 'bolo: debug dikhao',
+    },
+    description: 'Hardware, microphone, concurrency and SpeechRecognition test diagnostics.',
+  },
+  {
+    id: 'checklist',
+    route: '/checklist',
+    labels: {
+      en: 'Checklist',
+      hi: 'चेकलिस्ट',
+      kn: 'ಪರಿಶೀಲನಾಪಟ್ಟಿ',
+      mr: 'चेकलिस्ट',
+    },
+    aliases: ['checklist', 'test checklist', 'चेकलिस्ट', 'check list'],
+    functionalKeywords: ['checklist', 'feature test', 'test guide'],
+    voiceHints: {
+      en: 'say: open checklist',
+      hi: 'बोलो: चेकलिस्ट खोलो',
+      hinglish: 'bolo: checklist kholo',
+    },
+    description: 'Interactive test runner for verifying every feature and voice phrase.',
+  },
+];
+
+export function getModuleById(id: string): ModuleDefinition | undefined {
+  return MODULE_REGISTRY.find((m) => m.id === id);
+}
+
+export function getAllModuleIds(): string[] {
+  return MODULE_REGISTRY.map((m) => m.id);
+}

@@ -5,6 +5,8 @@ import { normalize } from './normalize.js';
 import { parseNumbers, type ParsedNumber } from './numbers.js';
 import { parseDates, type ParsedDate } from './dates.js';
 import type { RouterResult } from './types.js';
+import { resolveModule } from './resolver.js';
+import { MODULE_REGISTRY } from './modules.js';
 
 // ── Intent patterns ──
 // Each pattern: [regex or keywords, intent, module, needsConfirmation, entityExtractor?]
@@ -62,65 +64,30 @@ const INTENT_RULES: IntentRule[] = [
     patterns: [/\b(peeche jao|back|पीछे|वापस)\b/],
     intent: 'nav.back', module: null, needsConfirmation: false, priority: 85,
   },
+  // ── Risk / FutureSight ──
   {
     patterns: [
-      /\b(promise ledger|ledger)\b.*\b(pe jao|kholiye|kholo|dikhao|open|go)\b/,
-      /\b(pe jao|kholiye|kholo|open|go)\b.*\b(promise ledger|ledger)\b/,
-      /\bpromise ledger pe jao\b/,
-      /\bpromise ledger\b/,
+      /\b(kis order mein risk|kaun.*kaam ruke|risk hai|at risk)\b/,
+      /\b(risk|जोखिम)\b.*\b(hai|है|dikhao|show)\b/,
     ],
-    intent: 'nav.open', module: 'promise-ledger', needsConfirmation: false, priority: 82,
+    intent: 'risk.query', module: 'futuresight', needsConfirmation: false, priority: 84,
+  },
+  // ── History screen ──
+  {
+    patterns: [/\b(history dikhao|हिस्ट्री दिखाओ)\b/],
+    intent: 'nav.open', module: 'history', needsConfirmation: false, priority: 83,
   },
   {
     patterns: [
-      /\b(futuresight)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
-      /\b(kholiye|kholo|open|pe jao)\b.*\b(futuresight)\b/,
-      /\bfuturesight kholiye\b/,
-      /\bfuturesight\b/,
+      /\b(kholiye|kholo|khol do|kholna hai|open|dikha do|show|display|pe jao|mein jao|go to|pe chalo|le chalo|navigate|खोलो|खोलिए|ले चलो)\b/i,
+      /\b(promise ledger|chainmind|futuresight|visual promise|dispute twin|service dna|daily hisaab)\b/i,
     ],
-    intent: 'nav.open', module: 'futuresight', needsConfirmation: false, priority: 82,
-  },
-  {
-    patterns: [
-      /\b(chainmind)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
-      /\bchainmind kholiye\b/,
-      /\bchainmind\b/,
-    ],
-    intent: 'nav.open', module: 'chainmind', needsConfirmation: false, priority: 82,
-  },
-  {
-    patterns: [
-      /\b(service ?dna)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
-      /\bservice ?dna\b/,
-    ],
-    intent: 'nav.open', module: 'service-dna', needsConfirmation: false, priority: 82,
-  },
-  {
-    patterns: [
-      /\b(visual ?promise)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
-      /\bvisual ?promise\b/,
-    ],
-    intent: 'nav.open', module: 'visual-promise', needsConfirmation: false, priority: 82,
-  },
-  {
-    patterns: [
-      /\b(dispute ?twin)\b.*\b(kholiye|kholo|dikhao|open|pe jao)\b/,
-      /\bdispute ?twin\b/,
-    ],
-    intent: 'nav.open', module: 'dispute-twin', needsConfirmation: false, priority: 82,
-  },
-  {
-    patterns: [/\b(home|ghar|होम|घर)\b/],
-    intent: 'nav.open', module: 'home', needsConfirmation: false, priority: 80,
+    intent: 'nav.open', module: null, needsConfirmation: false, priority: 82,
   },
   // ── Order history: "X ki/ka history" (customer + history, NOT bare "history dikhao") ──
   {
     patterns: [/\b\w+\s+(?:ji\s+)?(?:ki|ka)\s+history\b/],
     intent: 'order.history', module: 'promise-ledger', needsConfirmation: false, priority: 81,
-  },
-  {
-    patterns: [/\b(history dikhao|हिस्ट्री दिखाओ)\b/],
-    intent: 'nav.open', module: 'history', needsConfirmation: false, priority: 80,
   },
 
   // ── Dispute (higher priority than session.stop so "dispute band karo" matches here) ──
@@ -164,14 +131,7 @@ const INTENT_RULES: IntentRule[] = [
     intent: 'service.add', module: 'service-dna', needsConfirmation: true, priority: 84,
   },
 
-  // ── Risk / FutureSight ──
-  {
-    patterns: [
-      /\b(kis order mein risk|kaun.*kaam ruke|risk hai|at risk)\b/,
-      /\b(risk|जोखिम)\b.*\b(hai|है|dikhao|show)\b/,
-    ],
-    intent: 'risk.query', module: 'futuresight', needsConfirmation: false, priority: 65,
-  },
+  // ── FutureSight briefing ──
   {
     patterns: [/\b(subah ka briefing|morning briefing|briefing)\b/],
     intent: 'briefing', module: 'futuresight', needsConfirmation: false, priority: 65,
@@ -358,23 +318,11 @@ function extractLanguageTarget(text: string): string | null {
 }
 
 /**
- * Extract module target from a navigation command.
+ * Extract module target from a navigation command using fuzzy resolver.
  */
 function extractNavTarget(text: string): string | null {
-  if (/promise\s*ledger|ledger/.test(text)) return 'promise-ledger';
-  if (/futuresight/.test(text)) return 'futuresight';
-  if (/chainmind/.test(text)) return 'chainmind';
-  if (/service\s*dna/.test(text)) return 'service-dna';
-  if (/visual\s*promise/.test(text)) return 'visual-promise';
-  if (/dispute\s*twin/.test(text)) return 'dispute-twin';
-  if (/history/.test(text)) return 'history';
-  if (/home|ghar|होम/.test(text)) return 'home';
-  if (/job\s*card/.test(text)) return 'job-card';
-  if (/hisaab|हिसाब/.test(text)) return 'daily-hisaab';
-  if (/stock/.test(text)) return 'stock';
-  if (/reminder/.test(text)) return 'reminders';
-  if (/quote/.test(text)) return 'quote';
-  if (/broadcast/.test(text)) return 'broadcast';
+  const res = resolveModule(text);
+  if (res.matched) return res.matched.id;
   return null;
 }
 
@@ -486,11 +434,33 @@ function extractPaymentEntities(
   return { entities, missing };
 }
 
+export function splitCompoundClauses(text: string): string[] {
+  if (/\b(aur\s+diye|aur\s+pay|aur\s+payment)\b/i.test(text)) {
+    return [text.trim()];
+  }
+  const parts = text.split(/\s+(?:aur|phir|uske baad|then|and|और|फिर|त्यानंतर)\s+/i);
+  if (parts.length > 1) {
+    return parts.map((p) => p.trim()).filter(Boolean).slice(0, 3);
+  }
+  return [text.trim()];
+}
+
 /**
- * Main router function.
- * Takes raw transcript text and returns structured intent + entities.
+ * Main router function with compound clause support.
  */
 export function route(raw: string): RouterResult {
+  const clauses = splitCompoundClauses(raw);
+  if (clauses.length > 1) {
+    const routedClauses = clauses.map((c) => routeSingle(c));
+    return {
+      ...routedClauses[0],
+      clauses: routedClauses,
+    };
+  }
+  return routeSingle(raw);
+}
+
+function routeSingle(raw: string): RouterResult {
   const normalized = normalize(raw);
 
   if (!normalized) {
@@ -562,8 +532,30 @@ export function route(raw: string): RouterResult {
             break;
           }
           case 'nav.open': {
-            const target = extractNavTarget(normalized);
-            if (target) module = target;
+            if (!module) {
+              const navRes = resolveModule(raw) || resolveModule(normalized);
+              if (navRes && navRes.matched && navRes.confidence >= 0.75) {
+                if (navRes.ambiguous) {
+                  return {
+                    intent: 'nav.ambiguous',
+                    module: null,
+                    entities: {
+                      options: [navRes.ambiguous[0].id, navRes.ambiguous[1].id],
+                      prompt: `${navRes.ambiguous[0].labels.en} ya ${navRes.ambiguous[1].labels.en}?`,
+                    },
+                    missing: [],
+                    needsConfirmation: false,
+                    confidence: 0.75,
+                    raw,
+                    normalized,
+                  };
+                }
+                module = navRes.matched.id;
+              } else {
+                const target = extractNavTarget(normalized);
+                if (target) module = target;
+              }
+            }
             entities.target = module;
             break;
           }
@@ -664,6 +656,36 @@ export function route(raw: string): RouterResult {
       missing: [],
       needsConfirmation: false,
       confidence: 0.5,
+      raw,
+      normalized,
+    };
+  }
+
+  // ── Fuzzy navigation fallback: bare module name or functional navigation query ──
+  const navFallback = resolveModule(raw) || resolveModule(normalized);
+  if (navFallback && navFallback.matched && navFallback.confidence >= 0.75) {
+    if (navFallback.ambiguous) {
+      return {
+        intent: 'nav.ambiguous',
+        module: null,
+        entities: {
+          options: [navFallback.ambiguous[0].id, navFallback.ambiguous[1].id],
+          prompt: `${navFallback.ambiguous[0].labels.en} ya ${navFallback.ambiguous[1].labels.en}?`,
+        },
+        missing: [],
+        needsConfirmation: false,
+        confidence: 0.75,
+        raw,
+        normalized,
+      };
+    }
+    return {
+      intent: 'nav.open',
+      module: navFallback.matched.id,
+      entities: { target: navFallback.matched.id },
+      missing: [],
+      needsConfirmation: false,
+      confidence: navFallback.confidence,
       raw,
       normalized,
     };

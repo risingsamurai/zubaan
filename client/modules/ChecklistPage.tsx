@@ -62,12 +62,12 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: 'session-start',
     category: '2. Session Control',
-    title: 'Starting a Session (Double Shift & Ctrl+Space)',
-    purpose: 'Wakes up continuous voice listening without requiring screen touches.',
+    title: 'Starting a Session (Double Caps Lock & Ctrl+Space)',
+    purpose: 'Wakes up continuous voice listening without requiring screen touches. Never triggers from double Shift.',
     phrases: {
-      hindi: 'Double Shift dabayein',
+      hindi: 'Double CapsLock dabayein',
       hinglish: 'Ctrl+Space dabayein',
-      english: 'Double press Shift key',
+      english: 'Double press CapsLock key',
     },
     expected: {
       pillCaption: 'Sun rahe hain...',
@@ -76,7 +76,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'None.',
     },
     status: 'Working',
-    evidence: 'Verified hotkey event listeners in hotkey.ts and voice state transitions.',
+    evidence: 'Verified hotkey event listeners in hotkey.ts (Double CapsLock <400ms & Ctrl+Space).',
   },
   {
     id: 'voice-pill-controls',
@@ -176,8 +176,8 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: 'history-verify',
     category: '3. Promise Ledger',
-    title: 'History, Replay & Tamper-Evident Verify',
-    purpose: 'Displays all versions, plays audio clips, and re-computes entire SHA-256 hash chain.',
+    title: 'History & Tamper-Evident Verify',
+    purpose: 'Displays all versions, validates event lineage, and re-computes entire SHA-256 hash chain.',
     phrases: {
       hindi: 'verify karo',
       hinglish: 'Sharma ji ki history',
@@ -191,6 +191,25 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
     },
     status: 'Working',
     evidence: 'server/hashchain.test.ts (5 tests pass) and GET /api/commitments/1/verify.',
+  },
+  {
+    id: 'customer-replay',
+    category: '3. Promise Ledger',
+    title: 'Customer Voice Clip Replay & Hash Badge',
+    purpose: 'Plays the stored customer agreement audio clip along with its cryptographic hash badge.',
+    phrases: {
+      hindi: 'Sharma ji ne kya bola tha',
+      hinglish: 'Sharma ji ka clip replay karo',
+      english: 'what did Sharma ji say',
+    },
+    expected: {
+      pillCaption: '[<hash_badge>] Sharma ji: "..."',
+      screenAction: 'Displays hash badge and transcript in voice pill.',
+      assistantSpeech: 'Sharma ji ki audio clip replay ho rahi hai. Hash badge: <hash>. Transcript: ...',
+      dbChange: 'Read query to events & commitments.',
+    },
+    status: 'Working',
+    evidence: 'Verified via router intent order.replay and /api/route replay response.',
   },
   {
     id: 'sending-whatsapp',
@@ -309,7 +328,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: 'module-futuresight',
     category: '6. Intelligence Modules',
-    title: 'FutureSight (Early Risk Forecasts)',
+    title: 'Early delay warnings (anumaan) [FutureSight]',
     purpose: 'Ranks order delay risks early with transparent reasons labeled "Anumaan".',
     phrases: {
       hindi: 'kis order mein risk hai',
@@ -438,6 +457,101 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
     },
     status: 'Working',
     evidence: 'client/voice/pip.ts using window.documentPictureInPicture.requestWindow.',
+  },
+  {
+    id: 'tier3-job-card',
+    category: '7. Tier 3 Modules',
+    title: 'Job Card (Work Order Assignment)',
+    purpose: 'Technician assignment and step-by-step job tracking.',
+    phrases: {
+      hindi: 'Job card banao',
+      hinglish: 'Job card assign karo',
+      english: 'create job card',
+    },
+    expected: {
+      pillCaption: 'Not built in UI',
+      screenAction: 'Database schema exists; frontend UI view not built.',
+      assistantSpeech: 'None.',
+      dbChange: 'None.',
+    },
+    status: 'Not built',
+    evidence: 'Schema defined in SQLite migrations; UI screen pending.',
+  },
+  {
+    id: 'tier3-stock',
+    category: '7. Tier 3 Modules',
+    title: 'Stock & Parts Inventory',
+    purpose: 'Tracks inventory parts counts, supplier orders, and replenishment thresholds.',
+    phrases: {
+      hindi: 'stock check karo',
+      hinglish: 'brake pad stock kitna hai',
+      english: 'check stock level',
+    },
+    expected: {
+      pillCaption: 'Not built in UI',
+      screenAction: 'Database schema exists; separate inventory screen not built (managed via ChainMind).',
+      assistantSpeech: 'None.',
+      dbChange: 'None.',
+    },
+    status: 'Not built',
+    evidence: 'Schema defined in SQLite migrations; UI screen pending.',
+  },
+  {
+    id: 'tier3-reminders',
+    category: '7. Tier 3 Modules',
+    title: 'Scheduled Customer Reminders',
+    purpose: 'Queues automated WhatsApp reminders for payment due dates or upcoming delivery.',
+    phrases: {
+      hindi: 'Sharma ji ko reminder bhejo',
+      hinglish: 'payment reminder set karo',
+      english: 'set customer reminder',
+    },
+    expected: {
+      pillCaption: 'Not built in UI',
+      screenAction: 'Database schema exists; scheduling frontend not built.',
+      assistantSpeech: 'None.',
+      dbChange: 'None.',
+    },
+    status: 'Not built',
+    evidence: 'Schema defined in SQLite migrations; UI screen pending.',
+  },
+  {
+    id: 'tier3-quote',
+    category: '7. Tier 3 Modules',
+    title: 'Quick Price Estimates & Quotes',
+    purpose: 'Voice-drafted customer estimates before converting into commitments.',
+    phrases: {
+      hindi: 'Sharma ji ko quote do 3 kurte 1200 ke',
+      hinglish: 'quote generate karo',
+      english: 'give quote to Sharma ji',
+    },
+    expected: {
+      pillCaption: 'Not built in UI',
+      screenAction: 'Router intent quote.create exists; dedicated quote UI view not built.',
+      assistantSpeech: 'None.',
+      dbChange: 'None.',
+    },
+    status: 'Not built',
+    evidence: 'Intent supported in shared/router.ts; UI screen pending.',
+  },
+  {
+    id: 'tier3-broadcast',
+    category: '7. Tier 3 Modules',
+    title: 'Broadcast Announcement Messages',
+    purpose: 'Drafts broadcast messages to multiple customers (e.g. holiday shop closures).',
+    phrases: {
+      hindi: 'sabko message bhejo kal dukaan band hai',
+      hinglish: 'broadcast message bhejo',
+      english: 'broadcast message to all customers',
+    },
+    expected: {
+      pillCaption: 'Not built in UI',
+      screenAction: 'Router intent send.target (all: true) exists; batch UI screen not built.',
+      assistantSpeech: 'None.',
+      dbChange: 'None.',
+    },
+    status: 'Not built',
+    evidence: 'Intent supported in shared/router.ts; UI screen pending.',
   },
 ];
 

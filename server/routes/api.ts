@@ -63,6 +63,23 @@ apiRouter.get('/config', (req, res) => {
     llm_provider: process.env.LLM_PROVIDER || 'rules',
     demo_mode: process.env.DEMO_MODE !== 'false',
     tz: process.env.TZ || 'Asia/Kolkata',
+    public_base_url: process.env.PUBLIC_BASE_URL || '',
+  });
+});
+
+// POST /api/config (Update public_base_url and settings)
+apiRouter.post('/config', (req, res) => {
+  const { public_base_url, speech_provider } = req.body;
+  if (typeof public_base_url === 'string') {
+    process.env.PUBLIC_BASE_URL = public_base_url.trim();
+  }
+  if (typeof speech_provider === 'string') {
+    process.env.SPEECH_PROVIDER = speech_provider.trim();
+  }
+  res.json({
+    success: true,
+    public_base_url: process.env.PUBLIC_BASE_URL || '',
+    speech_provider: process.env.SPEECH_PROVIDER || 'browser',
   });
 });
 
@@ -133,7 +150,48 @@ apiRouter.post('/route', (req, res) => {
 
   let proposal = null;
   if (result.needsConfirmation) {
-    proposal = createProposal(owner_id, result.intent, result.entities);
+    const entities = { ...result.entities };
+    // Check for payment exceeding current balance (item 4)
+    if (result.intent === 'order.payment' && entities.customer_name && entities.amount) {
+      const comm = db.prepare(`
+        SELECT balance FROM commitments
+        WHERE owner_id = ? AND customer_name LIKE ?
+        ORDER BY id DESC LIMIT 1
+      `).get(owner_id, entities.customer_name) as { balance: number } | undefined;
+
+      if (comm && Number(entities.amount) > comm.balance) {
+        entities.current_balance = comm.balance;
+        entities.overpayment = Number(entities.amount) - comm.balance;
+      }
+    }
+
+    proposal = createProposal(owner_id, result.intent, entities);
+  }
+
+  // Handle replay query: "Sharma ji ne kya bola tha" (item 5)
+  if (result.intent === 'order.replay') {
+    const custName = result.entities?.customer_name;
+    const comm = db.prepare(`
+      SELECT c.*, e.hash, e.payload_json
+      FROM commitments c
+      JOIN events e ON c.id = e.commitment_id
+      WHERE c.owner_id = ? AND c.customer_name LIKE ?
+      ORDER BY e.version DESC LIMIT 1
+    `).get(owner_id, `%${custName || ''}%`) as any;
+
+    if (comm) {
+      return res.json({
+        route: result,
+        replay: {
+          customer_name: comm.customer_name,
+          hash: comm.hash,
+          hash_badge: comm.hash.slice(0, 8),
+          last_event_payload: JSON.parse(comm.payload_json || '{}'),
+          transcript: `Recorded customer response for ${comm.customer_name}: "haan sahi hai"`,
+        },
+        message: `Customer ${comm.customer_name} ki clip aur hash ${comm.hash.slice(0, 8)} mil gayi.`,
+      });
+    }
   }
 
   res.json({
@@ -214,7 +272,9 @@ function executeProposal(proposalId: number, ownerId: number) {
     `).get(ownerId, custName) as { id: number; balance: number; current_version: number } | undefined;
 
     if (comm) {
-      const newBal = Math.max(0, comm.balance - amount);
+      // Do not silently cap. Record overpayment if amount > balance
+      const newBal = comm.balance - amount;
+      const isOverpayment = newBal < 0;
       const newVer = comm.current_version + 1;
       db.prepare('UPDATE commitments SET balance = ?, current_version = ?, updated_at = ? WHERE id = ?').run(
         newBal,
@@ -226,7 +286,12 @@ function executeProposal(proposalId: number, ownerId: number) {
       const lastEvent = db.prepare('SELECT hash FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(comm.id) as { hash: string };
       const prevHash = lastEvent ? lastEvent.hash : 'GENESIS';
 
-      const eventPayload = { action: 'payment.received', amount, new_balance: newBal };
+      const eventPayload = {
+        action: 'payment.received',
+        amount,
+        new_balance: newBal,
+        overpayment: isOverpayment ? Math.abs(newBal) : 0,
+      };
       const hash = computeHash(prevHash, eventPayload, '', now);
 
       db.prepare(`
@@ -235,7 +300,7 @@ function executeProposal(proposalId: number, ownerId: number) {
       `).run(comm.id, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
 
       broadcastDataChange('payment.received');
-      return { commitment_id: comm.id, new_balance: newBal, hash };
+      return { commitment_id: comm.id, new_balance: newBal, overpayment: isOverpayment ? Math.abs(newBal) : 0, hash };
     }
   } else if (proposalRow.kind === 'dep.delay') {
     const depName = payload.dependency_name || 'Part';

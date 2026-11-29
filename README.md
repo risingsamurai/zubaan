@@ -21,8 +21,8 @@ npm test
 Copy `.env.example` to `.env` and fill in as needed. Missing keys never crash the app.
 
 ```
-PORT=3000
-PUBLIC_BASE_URL=http://localhost:3000
+PORT=4000
+PUBLIC_BASE_URL=http://localhost:4000
 SPEECH_PROVIDER=browser      # sarvam | wispr | browser | mock
 SARVAM_API_KEY=
 WISPR_API_KEY=

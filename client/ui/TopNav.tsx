@@ -16,6 +16,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   activeProvider,
   isSessionActive,
   onOpenVoiceTest,
+  onOpenChecklist,
 }) => {
   return (
     <header className="sticky top-0 z-40 h-16 bg-[#0A0A0A] border-b border-[#1F1F1F] px-6 md:px-12 flex items-center justify-between">
@@ -48,7 +49,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Hotkey hint */}
         <span className="hidden md:inline-block px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-gray-400">
-          Shift x2
+          Caps Lock x2
         </span>
 
         {/* Checklist link */}

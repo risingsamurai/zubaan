@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { SessionState, Language, RouterResult } from '@zubaan/shared';
+import { MODULE_REGISTRY } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
 import { Speaker } from '../voice/speaker.js';
 import { setupHotkeys } from '../voice/hotkey.js';
@@ -33,6 +34,7 @@ export const App: React.FC = () => {
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
   const [activeProvider, setActiveProvider] = useState<string>('browser');
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
+  const [publicBaseUrl, setPublicBaseUrl] = useState<string>('');
   const [stats, setStats] = useState({ openPromises: 0, itemsAtRisk: 0, toCollect: 0, dueThisWeek: 0 });
 
   const recognizerRef = useRef<RobustRecognizer | null>(null);
@@ -50,7 +52,10 @@ export const App: React.FC = () => {
     fetchStats();
     fetch('/api/config')
       .then((r) => r.json())
-      .then((c) => setActiveProvider(c.speech_provider || 'browser'))
+      .then((c) => {
+        setActiveProvider(c.speech_provider || 'browser');
+        if (c.public_base_url) setPublicBaseUrl(c.public_base_url);
+      })
       .catch(() => {});
 
     // SSE connection for live updates
@@ -142,16 +147,32 @@ export const App: React.FC = () => {
       const data = await res.json();
       const route: RouterResult = data.route;
 
+      if (route.intent === 'nav.ambiguous') {
+        const prompt = (route.entities?.prompt as string) || 'Kaunsa module kholna hai?';
+        setPillCaption(prompt);
+        setSessionState('SPEAKING');
+        await speakerRef.current?.speak(prompt);
+        setSessionState('LISTENING');
+        recognizerRef.current?.start(language);
+        return;
+      }
+
       // Check navigation command
       if (route.intent === 'nav.open' && route.module) {
-        setHighlightedRowId(route.module);
-        setPillCaption(`${route.module} khol raha hoon`);
-        speakerRef.current?.speak(`${route.module} khol raha hoon`);
+        const targetMod = route.module;
+        setHighlightedRowId(targetMod);
+        const modDef = MODULE_REGISTRY.find((m) => m.id === targetMod);
+        const modName = modDef?.labels.en || targetMod;
+        const khulGaya = language === 'en-IN' ? `${modName} opened` : `${modName} khul gaya`;
+
+        setPillCaption(`${modName} khol rahe hain...`);
 
         // Play inversion animation for 600ms before navigating per Spec 3.3
         setTimeout(() => {
           setHighlightedRowId(null);
-          setCurrentScreen(route.module || 'home');
+          setCurrentScreen(targetMod);
+          setPillCaption(khulGaya);
+          speakerRef.current?.speak(khulGaya);
           setSessionState('LISTENING');
           recognizerRef.current?.start(language);
         }, 600);
@@ -185,6 +206,25 @@ export const App: React.FC = () => {
         return;
       }
 
+      if (route.intent === 'help') {
+        setPillCaption('Naya order, hisaab, tareekh badlo, replay...');
+        setSessionState('SPEAKING');
+        await speakerRef.current?.speak('Aap bol sakte hain naya order, payment, tareekh badlo, ya Sharma ji ne kya bola tha.');
+        setSessionState('LISTENING');
+        recognizerRef.current?.start(language);
+        return;
+      }
+
+      if (data.replay) {
+        const replay = data.replay;
+        setPillCaption(`[${replay.hash_badge}] ${replay.customer_name}: "${replay.transcript}"`);
+        setSessionState('SPEAKING');
+        await speakerRef.current?.speak(`${replay.customer_name} ki audio clip replay ho rahi hai. Hash badge: ${replay.hash_badge}. Transcript: ${replay.transcript}`);
+        setSessionState('LISTENING');
+        recognizerRef.current?.start(language);
+        return;
+      }
+
       if (data.pending_proposal) {
         setPendingProposal(data.pending_proposal);
         setPillCaption(data.pending_proposal.readback_text?.slice(0, 60) || 'Confirm?');
@@ -200,9 +240,10 @@ export const App: React.FC = () => {
         setPillCaption('Done. Saved with hash.');
         fetchStats();
 
-        // Build Guest & WhatsApp link
+        // Build Guest & WhatsApp link using PUBLIC_BASE_URL if set
         if (data.executed_proposal.token) {
-          const guestUrl = `${window.location.origin}/c/${data.executed_proposal.token}`;
+          const baseUrl = publicBaseUrl || window.location.origin;
+          const guestUrl = `${baseUrl}/c/${data.executed_proposal.token}`;
           const waUrl = `https://wa.me/?text=${encodeURIComponent(
             `Namaste, aapka order confirm ho gaya hai. Vivaran dekhne ke liye click karein: ${guestUrl}`
           )}`;
@@ -249,7 +290,8 @@ export const App: React.FC = () => {
         setPillCaption('Confirmed.');
         fetchStats();
         if (data.result?.token) {
-          const guestUrl = `${window.location.origin}/c/${data.result.token}`;
+          const baseUrl = publicBaseUrl || window.location.origin;
+          const guestUrl = `${baseUrl}/c/${data.result.token}`;
           const waUrl = `https://wa.me/?text=${encodeURIComponent(
             `Namaste, aapka order record ho gaya hai: ${guestUrl}`
           )}`;
@@ -320,6 +362,14 @@ export const App: React.FC = () => {
       description: 'Every past repair, by customer and asset.',
       giantValue: 1,
       unitLabel: 'records',
+    },
+    {
+      id: 'daily-hisaab',
+      indexMarker: '/0.7',
+      name: 'Daily Hisaab',
+      description: 'Real-time accounting ledger totaling advances collected, receivables and bookings.',
+      giantValue: stats.toCollect,
+      unitLabel: '₹ to collect',
     },
   ];
 
@@ -429,7 +479,10 @@ export const App: React.FC = () => {
       {lastCreatedSendLink && (
         <div className="fixed top-20 right-6 z-50 bg-[#FFFFFF] text-[#0A0A0A] p-4 rounded-[2px] shadow-2xl max-w-sm border border-gray-300">
           <span className="text-[10px] font-mono uppercase text-[#555] block mb-1">Customer Link Ready</span>
-          <p className="text-xs font-mono truncate text-[#0A0A0A] mb-3">{lastCreatedSendLink.link}</p>
+          <p className="text-xs font-mono truncate text-[#0A0A0A] mb-1">{lastCreatedSendLink.link}</p>
+          {(lastCreatedSendLink.link.includes('localhost') || lastCreatedSendLink.link.includes('127.0.0.1')) && (
+            <p className="text-[11px] text-amber-600 font-medium mb-3">Ye link sirf is computer par chalega</p>
+          )}
           <div className="flex gap-2">
             <a
               href={lastCreatedSendLink.waLink}

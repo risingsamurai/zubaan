@@ -85,11 +85,13 @@ export function seedData() {
     VALUES (?, '2026-11-20', 'Chain set badla, engine oil change', 'Rolon Chain, Castrol Oil', 1800, 'All bolts tightened', '2027-02-20', ?)
   `).run(assetId, now);
 
-  // 6. Guest token for c2Id (Gupta ji)
+  // 6. Guest token for c2Id: fixed demo token only when DEMO_MODE=true, otherwise random
+  const isDemo = process.env.DEMO_MODE !== 'false';
+  const token = isDemo ? 'demo-gupta-token' : crypto.randomUUID().replace(/-/g, '');
   db.prepare(`
     INSERT INTO guest_tokens (token, scope_type, scope_id, created_at)
-    VALUES ('demo-gupta-token', 'commitment', ?, ?)
-  `).run(c2Id, now);
+    VALUES (?, 'commitment', ?, ?)
+  `).run(token, c2Id, now);
 
   console.log('Database seeded with demo data successfully.');
 }
