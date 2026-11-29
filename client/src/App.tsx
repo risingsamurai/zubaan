@@ -26,6 +26,7 @@ import { Settings } from '../modules/Settings.js';
 import { ChecklistPage } from '../modules/ChecklistPage.js';
 import { CommitmentDetail } from '../modules/CommitmentDetail.js';
 import { ErrorBoundary } from '../ui/ErrorBoundary.js';
+import { VoiceTracePanel, type VoiceTraceEntry } from '../ui/VoiceTracePanel.js';
 
 // ── Initialize action registry with all actions ──
 function initRegistry() {
@@ -94,6 +95,11 @@ export const App: React.FC = () => {
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
   const [publicBaseUrl, setPublicBaseUrl] = useState<string>('');
   const [brainMode, setBrainMode] = useState<string>('classic');
+  const [serverConfig, setServerConfig] = useState<any>({});
+  const [lastFallbackReason, setLastFallbackReason] = useState<string | null>(null);
+  const [showVoiceTrace, setShowVoiceTrace] = useState<boolean>(false);
+  const [voiceTraces, setVoiceTraces] = useState<VoiceTraceEntry[]>([]);
+  const [clarificationState, setClarificationState] = useState<{ question: string; options: string[] } | null>(null);
   const [stats, setStats] = useState({ openPromises: 0, itemsAtRisk: 0, toCollect: 0, dueThisWeek: 0 });
 
   // Voice context tracking
@@ -118,6 +124,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     fetchStats();
     fetch('/api/config').then(r => r.json()).then(c => {
+      setServerConfig(c);
       setActiveProvider(c.speech_provider || 'browser');
       if (c.public_base_url) setPublicBaseUrl(c.public_base_url);
       if (c.brain_mode) setBrainMode(c.brain_mode);
@@ -196,7 +203,10 @@ export const App: React.FC = () => {
     });
     recognizerRef.current = rec;
 
-    const cleanupHotkeys = setupHotkeys(() => toggleSession());
+    const cleanupHotkeys = setupHotkeys(
+      () => toggleSession(),
+      () => setShowVoiceTrace((prev) => !prev)
+    );
 
     return () => {
       cleanupHotkeys();
@@ -634,9 +644,118 @@ export const App: React.FC = () => {
       if (suggestions[2]) { await handleVoiceCommand(suggestions[2], ts); return; }
     }
 
-    // Send to router (handles compound commands)
+    // Send to router / AI Brain controller
     setSessionState('THINKING');
-    setPillCaption('Samajh rahe hain...');
+
+    const isAiMode = brainMode === 'ai' || brainMode === 'auto';
+    if (isAiMode) {
+      setPillCaption('● ● ● Soch rahe hain...');
+      try {
+        const brainRes = await fetch('/api/brain/plan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            mode: brainMode,
+            context: {
+              current_screen: currentScreen,
+              language,
+            },
+          }),
+        });
+        const brainData = await brainRes.json();
+
+        // Check if fast-path or AI execution succeeded
+        if (brainData.mode === 'ai' || brainData.mode === 'fast_path') {
+          setLastFallbackReason(null);
+          const tCaptionMs = Date.now() - ts;
+
+          // Record trace
+          const traceEntry: VoiceTraceEntry = {
+            id: `trace-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            interimStream: [],
+            finalTranscript: text,
+            normalizedText: text.toLowerCase().trim(),
+            routerJson: brainData.plan,
+            executedAction: brainData.plan?.steps?.map((s: any) => s.tool).join(', ') || 'AI_PLAN',
+            latencies: {
+              tCaptionMs,
+              tNavMs: Date.now() - ts,
+              tProposedMs: brainData.execution?.proposals_created ? Date.now() - ts : null,
+            },
+            mode: brainData.mode,
+            fastPath: brainData.mode === 'fast_path',
+            llmTelemetry: brainData.telemetry,
+            planJson: brainData.plan,
+            validationStatus: 'PASS',
+          };
+          setVoiceTraces((prev) => [...prev.slice(-9), traceEntry]);
+
+          // Handle Clarification
+          if (brainData.execution?.has_clarification && brainData.execution.clarification) {
+            setClarificationState(brainData.execution.clarification);
+            setPillCaption(brainData.execution.clarification.question);
+            await speakAndResume(brainData.execution.clarification.question);
+            return;
+          }
+
+          // Handle proposal creation (consequential write tools)
+          if (brainData.execution?.proposals_created > 0) {
+            const proposalResult = brainData.execution.results.find((r: any) => r.proposal);
+            if (proposalResult?.proposal) {
+              setPendingProposal(proposalResult.proposal);
+              setPillCaption(proposalResult.spoken_reply || 'Sahi hai?');
+              await speakAndResume(proposalResult.spoken_reply || 'Sahi hai?');
+              return;
+            }
+          }
+
+          // Handle navigation and read steps in plan
+          if (brainData.plan?.steps && brainData.plan.steps.length > 0) {
+            for (const step of brainData.plan.steps) {
+              if (step.tool === 'nav_screen' || step.tool === 'nav_open') {
+                const screen = step.args?.screen || step.args?.target;
+                if (screen) {
+                  navigateTo(screen === 'promises' ? 'promise-ledger' : screen);
+                }
+              } else if (step.tool === 'nav_back') {
+                navigateTo(previousScreen || 'home');
+              } else if (step.tool === 'nav_home') {
+                navigateTo('home');
+              } else if (step.tool === 'nav_row' || step.tool === 'order_open') {
+                try {
+                  const commsRes = await fetch('/api/commitments');
+                  const comms = await commsRes.json();
+                  if (Array.isArray(comms) && comms.length > 0) {
+                    setSelectedCommitmentId(comms[0].id);
+                    setPreviousScreen(currentScreen);
+                    setCurrentScreen('commitment-detail');
+                  }
+                } catch {}
+              }
+            }
+          }
+
+          // Spoken acknowledgement / reply
+          const spoken = brainData.execution?.overall_reply || brainData.plan?.reply_hint || 'Ho gaya';
+          setPillCaption(spoken);
+          await speakAndResume(spoken);
+          return;
+        }
+
+        // If fallback was triggered
+        if (brainData.fallback) {
+          setLastFallbackReason(brainData.reason || 'AI unavailable');
+          setPillCaption(`[Classic] Samajh rahe hain...`);
+        }
+      } catch (err: any) {
+        setLastFallbackReason(err.message);
+        setPillCaption(`[Classic] Samajh rahe hain...`);
+      }
+    } else {
+      setPillCaption('Samajh rahe hain...');
+    }
 
     try {
       const res = await fetch('/api/route', {
@@ -791,6 +910,11 @@ export const App: React.FC = () => {
         isSessionActive={sessionState !== 'IDLE'}
         onOpenVoiceTest={() => navigateTo('voice-test')}
         onOpenChecklist={() => navigateTo('checklist')}
+        onToggleVoiceTrace={() => setShowVoiceTrace((prev) => !prev)}
+        brainMode={brainMode as any}
+        llmProvider={serverConfig.llm_provider || 'Brain'}
+        fallbackReason={lastFallbackReason}
+        onOpenSettings={() => navigateTo('settings')}
       />
 
       {/* Typed Command Box for voice fallback and test automation */}
@@ -1055,6 +1179,28 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Clarification Options Modal/Chips (Section 8 Ambiguity) */}
+      {clarificationState && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-[#141416] border border-blue-600/80 p-3 rounded-lg shadow-2xl flex flex-col gap-2 max-w-md w-full font-mono text-xs">
+          <div className="text-blue-300 font-semibold">{clarificationState.question}</div>
+          <div className="flex flex-wrap gap-2">
+            {clarificationState.options.map((opt, i) => (
+              <button
+                key={i}
+                data-voice="clarification-option"
+                onClick={() => {
+                  setClarificationState(null);
+                  handleVoiceCommand(opt, Date.now());
+                }}
+                className="px-3 py-1.5 bg-zinc-800 hover:bg-blue-600 text-white rounded border border-zinc-700 transition cursor-pointer"
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Floating Voice Pill */}
       <VoicePill
         sessionState={sessionState}
@@ -1074,6 +1220,15 @@ export const App: React.FC = () => {
         }}
         audioStream={audioStream}
         errorMessage={pillError}
+      />
+
+      {/* Voice Trace Diagnostics Panel (Ctrl+Shift+D or TopNav Trace button) */}
+      <VoiceTracePanel
+        isOpen={showVoiceTrace}
+        traces={voiceTraces}
+        onClose={() => setShowVoiceTrace(false)}
+        onClear={() => setVoiceTraces([])}
+        onSendTypedCommand={(cmd) => handleVoiceCommand(cmd, Date.now())}
       />
     </div>
   );

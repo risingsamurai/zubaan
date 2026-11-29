@@ -356,6 +356,13 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     category: 'screen', screen: 'settings', consequential: false,
     dataVoiceId: 'st-silence',
   },
+  {
+    id: 'settings.test-ai',
+    labels: { en: 'Test AI Brain', hi: 'एआई टेस्ट करो' },
+    aliases: ['test ai', 'ai test karo', 'test ai brain'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-test-ai',
+  },
 
   // ═══ Checklist ═══
   {

@@ -61,6 +61,22 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'global-brain-auto',
   },
   {
+    id: 'global.brain-chip',
+    labels: { en: 'Brain Status', hi: 'ब्रेन स्टेटस' },
+    aliases: ['brain status', 'brain chip', 'controller status'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'nav-brain-chip',
+  },
+  {
+    id: 'global.clarification-option',
+    labels: { en: 'Pick Option', hi: 'विकल्प चुनो' },
+    aliases: ['pehla option', 'doosra option', 'option chuno'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'clarification-option',
+  },
+  {
     id: 'global.undo',
     labels: { en: 'Undo', hi: 'वापस करो' },
     aliases: ['undo', 'wapas karo', 'अंडू', 'वापस करो', 'undo karo'],

@@ -9,6 +9,10 @@ interface TopNavProps {
   onOpenVoiceTest: () => void;
   onOpenChecklist: () => void;
   onToggleVoiceTrace?: () => void;
+  brainMode?: 'ai' | 'classic' | 'auto';
+  llmProvider?: string;
+  fallbackReason?: string | null;
+  onOpenSettings?: () => void;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -19,6 +23,10 @@ export const TopNav: React.FC<TopNavProps> = ({
   onOpenVoiceTest,
   onOpenChecklist,
   onToggleVoiceTrace,
+  brainMode = 'classic',
+  llmProvider,
+  fallbackReason,
+  onOpenSettings,
 }) => {
   return (
     <header className="sticky top-0 z-40 h-16 bg-[#0A0A0A] border-b border-[#1F1F1F] px-6 md:px-12 flex items-center justify-between">
@@ -28,6 +36,48 @@ export const TopNav: React.FC<TopNavProps> = ({
         {isSessionActive && (
           <span className="w-2 h-2 rounded-full bg-[#F5A524] animate-pulse" title="Voice Session Active" />
         )}
+
+        {/* Brain Chip (Section 10) */}
+        <button
+          onClick={onOpenSettings}
+          data-voice="nav-brain-chip"
+          title={
+            fallbackReason
+              ? `Fell back to Classic: ${fallbackReason}`
+              : `Brain mode: ${brainMode}. Click to open settings.`
+          }
+          className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono transition cursor-pointer ${
+            brainMode === 'ai'
+              ? 'bg-blue-950/40 border-blue-800 text-blue-300 hover:border-blue-600'
+              : brainMode === 'auto'
+              ? 'bg-purple-950/40 border-purple-800 text-purple-300 hover:border-purple-600'
+              : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              fallbackReason
+                ? 'bg-amber-400 animate-pulse'
+                : brainMode === 'ai'
+                ? 'bg-blue-400'
+                : brainMode === 'auto'
+                ? 'bg-purple-400'
+                : 'bg-zinc-500'
+            }`}
+          />
+          <span>
+            {brainMode === 'ai'
+              ? `AI: ${llmProvider || 'Controller'}`
+              : brainMode === 'auto'
+              ? `Auto: ${llmProvider || 'Brain'}`
+              : 'Classic'}
+          </span>
+          {fallbackReason && (
+            <span className="text-amber-400 text-[10px]" title={fallbackReason}>
+              ⚠
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Right side controls */}

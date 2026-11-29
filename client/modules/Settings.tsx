@@ -8,6 +8,52 @@ export const Settings: React.FC = () => {
   const [brainMode, setBrainMode] = useState<string>('classic');
   const [saveStatus, setSaveStatus] = useState('');
   const [showMatrix, setShowMatrix] = useState(false);
+  const [testAiLoading, setTestAiLoading] = useState(false);
+  const [testAiResult, setTestAiResult] = useState<{
+    status: 'pass' | 'fail';
+    latencyMs: number;
+    plan?: any;
+    error?: string;
+  } | null>(null);
+
+  const runTestAi = async () => {
+    setTestAiLoading(true);
+    setTestAiResult(null);
+    const start = Date.now();
+    try {
+      const res = await fetch('/api/brain/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: 'Sharma ji ka 5000 ka order kal tak',
+          mode: 'ai',
+        }),
+      });
+      const data = await res.json();
+      const duration = Date.now() - start;
+      if (res.ok && data.mode === 'ai' && data.plan) {
+        setTestAiResult({
+          status: 'pass',
+          latencyMs: data.telemetry?.latency_ms ?? duration,
+          plan: data.plan,
+        });
+      } else {
+        setTestAiResult({
+          status: 'fail',
+          latencyMs: duration,
+          error: data.reason || 'Failed to generate AI plan',
+        });
+      }
+    } catch (err: any) {
+      setTestAiResult({
+        status: 'fail',
+        latencyMs: Date.now() - start,
+        error: err.message,
+      });
+    } finally {
+      setTestAiLoading(false);
+    }
+  };
 
   const languages: LanguageInfo[] = getAllLanguages();
 
@@ -98,6 +144,44 @@ export const Settings: React.FC = () => {
               {config.has_llm_key ? 'Key set' : 'Key not set'}
             </span>
           </div>
+        </div>
+
+        {/* Test AI Controller (Section 10) */}
+        <div className="py-2.5 border-b border-[#262626] space-y-2">
+          <div className="flex justify-between items-center">
+            <div>
+              <span className="text-gray-300 font-medium">Test AI Brain:</span>
+              <p className="text-gray-500 text-[11px] mt-0.5">
+                Sharma ji ka 5000 ka order test karein (secrets never exposed).
+              </p>
+            </div>
+            <button
+              onClick={runTestAi}
+              disabled={testAiLoading}
+              data-voice="st-test-ai"
+              className="px-3 py-1.5 bg-blue-900/40 hover:bg-blue-800/60 border border-blue-700 text-blue-200 rounded font-mono text-xs transition disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+            >
+              {testAiLoading ? 'Testing...' : 'Test AI'}
+            </button>
+          </div>
+          {testAiResult && (
+            <div className="p-3 bg-[#18181b] border border-[#27272a] rounded text-[11px] font-mono space-y-2 mt-2">
+              <div className="flex justify-between items-center">
+                <span className={`px-2 py-0.5 rounded font-bold ${testAiResult.status === 'pass' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-red-950 text-red-400 border border-red-800'}`}>
+                  {testAiResult.status === 'pass' ? '✓ PASS' : '✗ FAIL'}
+                </span>
+                <span className="text-zinc-400">{testAiResult.latencyMs}ms</span>
+              </div>
+              {testAiResult.error && (
+                <div className="text-red-400">{testAiResult.error}</div>
+              )}
+              {testAiResult.plan && (
+                <pre className="bg-zinc-950 p-2 rounded text-zinc-300 overflow-x-auto text-[10px]">
+                  {JSON.stringify(testAiResult.plan, null, 2)}
+                </pre>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Speech Providers */}

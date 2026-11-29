@@ -13,6 +13,13 @@ export interface VoiceTraceEntry {
     tNavMs: number | null;     // Final to navigation (<700ms)
     tProposedMs: number | null;// Final to proposal card (<900ms)
   };
+  mode?: string;
+  fastPath?: boolean;
+  llmTelemetry?: any;
+  planJson?: any;
+  validationStatus?: 'PASS' | 'FAIL';
+  validationErrors?: string[];
+  fallbackReason?: string;
 }
 
 interface VoiceTracePanelProps {
@@ -115,7 +122,20 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
                 {/* Time & Action */}
                 <div className="flex justify-between items-center text-[10px] text-zinc-500 border-b border-zinc-800 pb-1">
                   <span>{new Date(trace.timestamp).toLocaleTimeString()}</span>
-                  <span className="text-emerald-400 font-semibold">{trace.executedAction || 'ROUTED'}</span>
+                  <div className="flex items-center gap-1.5">
+                    {trace.mode && (
+                      <span className={`px-1.5 py-0.2 rounded text-[9px] ${
+                        trace.mode === 'ai'
+                          ? 'bg-blue-950 text-blue-300 border border-blue-800'
+                          : trace.mode === 'fast_path'
+                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                          : 'bg-zinc-800 text-zinc-400'
+                      }`}>
+                        {trace.fastPath ? 'FAST-PATH' : trace.mode.toUpperCase()}
+                      </span>
+                    )}
+                    <span className="text-emerald-400 font-semibold">{trace.executedAction || 'ROUTED'}</span>
+                  </div>
                 </div>
 
                 {/* Transcripts */}
@@ -128,6 +148,31 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
                   <span className="text-zinc-500 block text-[10px]">Normalized:</span>
                   <span className="text-zinc-400 select-all">"{trace.normalizedText}"</span>
                 </div>
+
+                {/* AI Plan / LLM Telemetry */}
+                {trace.llmTelemetry && (
+                  <div className="p-1.5 bg-zinc-950 border border-zinc-800/80 rounded text-[10px] space-y-1">
+                    <div className="flex justify-between text-zinc-400">
+                      <span>Provider: <strong className="text-zinc-200">{trace.llmTelemetry.provider}</strong> ({trace.llmTelemetry.model})</span>
+                      <span>Latency: <strong className="text-zinc-200">{trace.llmTelemetry.latency_ms}ms</strong> {trace.llmTelemetry.cached ? '(cache)' : ''}</span>
+                    </div>
+                    {trace.fallbackReason && (
+                      <div className="text-amber-400">Fallback: {trace.fallbackReason}</div>
+                    )}
+                  </div>
+                )}
+
+                {/* LLM Plan JSON */}
+                {trace.planJson && (
+                  <details className="mt-1">
+                    <summary className="text-[10px] text-blue-400 cursor-pointer hover:text-blue-300">
+                      LLM Plan JSON ({trace.validationStatus || 'VALID'})
+                    </summary>
+                    <pre className="mt-1 p-1 bg-black text-[9px] text-zinc-300 rounded overflow-x-auto max-h-32">
+                      {JSON.stringify(trace.planJson, null, 2)}
+                    </pre>
+                  </details>
+                )}
 
                 {/* Interim Stream Sample */}
                 {trace.interimStream && trace.interimStream.length > 0 && (

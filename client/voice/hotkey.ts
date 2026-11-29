@@ -1,7 +1,7 @@
 // Double CapsLock (<400ms) and Ctrl+Space hotkey handlers
 // Does NOT trigger when focus is in an input, textarea, select, or contenteditable element.
 
-export function setupHotkeys(onToggle: () => void): () => void {
+export function setupHotkeys(onToggle: () => void, onToggleTrace?: () => void): () => void {
   let lastCapsLockPress = 0;
 
   const isInputFocused = (): boolean => {
@@ -24,6 +24,13 @@ export function setupHotkeys(onToggle: () => void): () => void {
 
     // Ignore key repeat events
     if (event.repeat) {
+      return;
+    }
+
+    // Ctrl + Shift + D: Voice Trace toggle
+    if (event.ctrlKey && event.shiftKey && (event.key === 'D' || event.key === 'd')) {
+      event.preventDefault();
+      onToggleTrace?.();
       return;
     }
 
