@@ -22,6 +22,28 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
   const [linkCopied, setLinkCopied] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
   const [copyBlocked, setCopyBlocked] = useState(false);
+  const [regeneratingLink, setRegeneratingLink] = useState(false);
+  const [regenerateSuccess, setRegenerateSuccess] = useState(false);
+
+  // Regenerate Link handler
+  const handleRegenerateLink = async () => {
+    setRegeneratingLink(true);
+    try {
+      const res = await fetch(`/api/commitments/${commitmentId}/regenerate-link`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.ok && data.link) {
+        setCommitment((prev: any) => prev ? { ...prev, link: data.link, wa_link: data.wa_link } : prev);
+        setRegenerateSuccess(true);
+        setTimeout(() => setRegenerateSuccess(false), 3000);
+      }
+    } catch (e) {
+      console.error('Failed to regenerate link:', e);
+    } finally {
+      setRegeneratingLink(false);
+    }
+  };
   const [playingAudioId, setPlayingAudioId] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -158,14 +180,11 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'acknowledged':
-        return { label: 'Dono ne maana', icon: '✓', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
-      case 'shared':
-        return { label: 'Bheja gaya, jawab nahi', icon: '⏳', color: 'bg-blue-500/20 text-blue-300 border-blue-500/40' };
+        return { label: 'Customer ne maana', icon: '✓', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
       case 'disputed':
-        return { label: 'Vivaad: do versions', icon: '⚠️', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
-      case 'private_note':
+        return { label: 'Customer ne mana kiya', icon: '⚠️', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
       default:
-        return { label: 'Sirf aapka note', icon: '📝', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+        return { label: 'Customer ne abhi jawab nahi diya', icon: '⏳', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
     }
   };
 
@@ -248,9 +267,24 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
               <span className="text-xs font-mono uppercase text-gray-400 tracking-wider">
                 Customer Link (Grahak ki zubaan sunne ke liye)
               </span>
-              <span className={`text-[11px] font-mono px-2 py-0.5 rounded ${linkSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
-                {linkSent ? '✓ Customer ko bheja gaya' : 'Customer ko abhi bheja nahi'}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                  commitment.status === 'acknowledged'
+                    ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                    : commitment.status === 'disputed'
+                    ? 'bg-rose-950 text-rose-400 border-rose-800'
+                    : 'bg-amber-950 text-amber-400 border-amber-800'
+                }`}>
+                  {commitment.status === 'acknowledged'
+                    ? '✓ Customer ne maana'
+                    : commitment.status === 'disputed'
+                    ? '⚠️ Customer ne mana kiya'
+                    : '⏳ Customer ne abhi jawab nahi diya'}
+                </span>
+                <span className={`text-[11px] font-mono px-2 py-0.5 rounded ${linkSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-zinc-800 text-zinc-400 border border-zinc-700'}`}>
+                  {linkSent ? '✓ Bheja gaya' : 'Abhi bheja nahi'}
+                </span>
+              </div>
             </div>
 
             <p className="text-xs font-mono text-gray-200 bg-[#111111] p-2.5 rounded border border-[#2a2a2a] break-all select-all">
@@ -287,6 +321,15 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                 className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded flex items-center gap-1.5 transition"
               >
                 💬 WhatsApp Kholo (Send to {commitment.customer_name})
+              </button>
+
+              <button
+                onClick={handleRegenerateLink}
+                disabled={regeneratingLink}
+                data-voice="pl-regenerate-link"
+                className="px-3.5 py-1.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-zinc-300 text-xs font-mono rounded flex items-center gap-1.5 transition border border-[#333333]"
+              >
+                🔗 {regenerateSuccess ? '✓ Naya link ban gaya!' : regeneratingLink ? 'Link ban raha hai...' : 'Naya link banayein'}
               </button>
 
               {copyBlocked && (

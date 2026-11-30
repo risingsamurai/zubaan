@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import multer from 'multer';
 import { db } from '../db.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -11,6 +12,29 @@ const audioDir = path.resolve(__dirname, '../../server/data/audio');
 if (!fs.existsSync(audioDir)) {
   fs.mkdirSync(audioDir, { recursive: true });
 }
+
+const upload = multer({
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB limit
+  storage: multer.memoryStorage(),
+});
+
+const handleAudioUpload = (req: Request, res: Response, next: any) => {
+  upload.single('audio')(req, res, (err: any) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          code: 'AUDIO_TOO_LARGE',
+          message: 'Audio bahut lamba hai (5 MB se zyada)',
+        });
+      }
+      return res.status(400).json({
+        code: 'UPLOAD_ERROR',
+        message: err.message || 'Audio upload error',
+      });
+    }
+    next();
+  });
+};
 import { computeHash, verifyChain, type StoredEvent } from '../hashchain.js';
 import { createProposal, getPendingProposal, generateReadbackText } from '../assistant.js';
 import { seedData } from '../seed.js';
@@ -533,6 +557,34 @@ function getOrCreateTokenForCommitment(commitmentId: number, req: Request) {
   return { token: row.token, link, wa_link };
 }
 
+// POST /api/commitments/:id/regenerate-link — Re-create customer link with current PUBLIC_BASE_URL
+apiRouter.post('/commitments/:id/regenerate-link', (req: Request, res: Response) => {
+  const commitmentId = Number(req.params.id);
+  const comm = db.prepare('SELECT id, customer_name FROM commitments WHERE id = ?').get(commitmentId) as any;
+  if (!comm) return res.status(404).json({ code: 'NOT_FOUND', message: 'Order record nahi mila' });
+
+  const token = crypto.randomBytes(16).toString('hex');
+  const now = new Date().toISOString();
+  db.prepare("INSERT INTO guest_tokens (token, scope_type, scope_id, created_at) VALUES (?, 'commitment', ?, ?)").run(
+    token,
+    commitmentId,
+    now
+  );
+
+  const link = getPublicUrl(req, `/c/${token}`);
+  const wa_link = `https://wa.me/?text=${encodeURIComponent(
+    `Namaste ${comm.customer_name || 'ji'}, aapka order record ho gaya hai: ${link}`
+  )}`;
+
+  return res.json({
+    ok: true,
+    token,
+    link,
+    wa_link,
+    message: 'Naya link ban gaya!',
+  });
+});
+
 // Commitments (excludes drafts)
 apiRouter.get('/commitments', (req, res) => {
   const rows = db.prepare(`
@@ -718,133 +770,213 @@ apiRouter.get('/risk', (req, res) => {
 
 // Guest Token Access
 apiRouter.get('/guest/:token', (req, res) => {
-  const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(req.params.token) as {
+  const token = req.params.token;
+  const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(token) as {
     token: string;
     scope_type: string;
     scope_id: number;
+    expires_at?: string;
   } | undefined;
 
-  if (!tokenRow) return res.status(404).json({ error: 'Token not found or expired' });
+  if (!tokenRow) {
+    return res.status(404).json({
+      code: 'TOKEN_NOT_FOUND',
+      message: 'Link nahi mila. Malik se naya link maangiye.',
+    });
+  }
+
+  if (tokenRow.expires_at && new Date(tokenRow.expires_at).getTime() < Date.now()) {
+    return res.status(410).json({
+      code: 'TOKEN_EXPIRED',
+      message: 'Link purana ho gaya. Malik se naya link maangiye.',
+    });
+  }
 
   if (tokenRow.scope_type === 'commitment') {
     const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(tokenRow.scope_id) as Record<string, unknown>;
-    if (!comm) return res.status(404).json({ error: 'Record not found' });
+    if (!comm) {
+      return res.status(404).json({
+        code: 'COMMITMENT_NOT_FOUND',
+        message: 'Order record nahi mila.',
+      });
+    }
     const events = db.prepare('SELECT * FROM events WHERE commitment_id = ? ORDER BY version ASC').all(tokenRow.scope_id);
     return res.json({ type: 'commitment', data: comm, events });
   }
 
-  res.status(400).json({ error: 'Unsupported scope' });
+  return res.status(400).json({ code: 'UNSUPPORTED_SCOPE', message: 'Unsupported scope' });
 });
 
-apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], (req, res) => {
-  const { decision, note, audio_sha256 } = req.body;
-  const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(req.params.token) as {
-    scope_type: string;
-    scope_id: number;
-  } | undefined;
+apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioUpload, (req, res) => {
+  const requestId = 'req_' + crypto.randomBytes(6).toString('hex');
+  const token = req.params.token;
 
-  if (!tokenRow || tokenRow.scope_type !== 'commitment') {
-    return res.status(404).json({ error: 'Invalid token' });
-  }
+  try {
+    const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(token) as {
+      token: string;
+      scope_type: string;
+      scope_id: number;
+      expires_at?: string;
+    } | undefined;
 
-  const commitmentId = tokenRow.scope_id;
-  const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(commitmentId) as { current_version: number };
-  const now = new Date().toISOString();
-  const newVer = comm.current_version + 1;
+    if (!tokenRow || tokenRow.scope_type !== 'commitment') {
+      return res.status(404).json({
+        code: 'TOKEN_NOT_FOUND',
+        message: 'Link nahi mila. Malik se naya link maangiye.',
+        requestId,
+      });
+    }
 
-  const lastEvent = db.prepare('SELECT hash FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(commitmentId) as { hash: string };
-  const prevHash = lastEvent ? lastEvent.hash : 'GENESIS';
+    if (tokenRow.expires_at && new Date(tokenRow.expires_at).getTime() < Date.now()) {
+      return res.status(410).json({
+        code: 'TOKEN_EXPIRED',
+        message: 'Link purana ho gaya. Malik se naya link maangiye.',
+        requestId,
+      });
+    }
 
-  if (decision === 'haan' || decision === 'yes') {
-    db.prepare("UPDATE commitments SET status = 'acknowledged', current_version = ?, updated_at = ? WHERE id = ?").run(
-      newVer,
-      now,
-      commitmentId
-    );
-    const eventPayload = { action: 'customer.acknowledged', note: note || 'Haan' };
-    let audioId: number | null = null;
-    let finalAudioSha = audio_sha256 || '';
+    const commitmentId = tokenRow.scope_id;
+    const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(commitmentId) as any;
+    if (!comm) {
+      return res.status(404).json({
+        code: 'COMMITMENT_NOT_FOUND',
+        message: 'Order record nahi mila.',
+        requestId,
+      });
+    }
 
+    // Check oversized base64 audio (5 MB limit)
     if (req.body.audio_base64) {
+      const cleanBase64 = String(req.body.audio_base64).replace(/^data:audio\/[^;]+;base64,/, '');
+      if (Buffer.byteLength(cleanBase64, 'base64') > 5 * 1024 * 1024) {
+        return res.status(413).json({
+          code: 'AUDIO_TOO_LARGE',
+          message: 'Audio bahut lamba hai (5 MB se zyada)',
+          requestId,
+        });
+      }
+    }
+
+    const rawDecision = String(req.body.decision || '').toLowerCase().trim();
+    const isHaan = rawDecision.includes('haan') || rawDecision.includes('yes') || rawDecision.includes('sahi') || rawDecision.includes('theek');
+    const newStatus = isHaan ? 'acknowledged' : 'disputed';
+    const note = req.body.note || (isHaan ? 'Haan' : 'Nahi');
+
+    const lastEvent = db.prepare('SELECT hash FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(commitmentId) as { hash: string } | undefined;
+    const prevHash = lastEvent ? lastEvent.hash : 'GENESIS';
+
+    // Idempotency: same answer already recorded
+    if (comm.status === newStatus) {
+      return res.json({
+        ok: true,
+        status: newStatus,
+        already_recorded: true,
+        message: 'Aapka jawab pehle hi mil chuka hai.',
+        hash: prevHash,
+        audio_sha256: '',
+        requestId,
+      });
+    }
+
+    const now = new Date().toISOString();
+    const newVer = (comm.current_version || 1) + 1;
+
+    // Audio extraction: multipart (req.file) or base64 (req.body.audio_base64)
+    let audioBuf: Buffer | null = null;
+    let audioMime = 'audio/webm';
+
+    if (req.file) {
+      audioBuf = req.file.buffer;
+      audioMime = req.file.mimetype || 'audio/webm';
+    } else if (req.body.audio_base64) {
       try {
-        const audioBuf = Buffer.from(req.body.audio_base64, 'base64');
+        const cleanBase64 = String(req.body.audio_base64).replace(/^data:audio\/[^;]+;base64,/, '');
+        audioBuf = Buffer.from(cleanBase64, 'base64');
+        audioMime = req.body.audio_mime || 'audio/webm';
+      } catch (e) {
+        console.warn(`[${requestId}] Audio base64 parse failed:`, e);
+      }
+    }
+
+    let audioId: number | null = null;
+    let finalAudioSha = '';
+
+    if (audioBuf && audioBuf.length > 0) {
+      if (audioBuf.length > 5 * 1024 * 1024) {
+        return res.status(413).json({
+          code: 'AUDIO_TOO_LARGE',
+          message: 'Audio bahut lamba hai (5 MB se zyada)',
+          requestId,
+        });
+      }
+
+      try {
         finalAudioSha = crypto.createHash('sha256').update(audioBuf).digest('hex');
-        const ext = (req.body.audio_mime || 'audio/webm').includes('wav') ? '.wav' : '.webm';
+        const ext = audioMime.includes('wav') ? '.wav' : audioMime.includes('ogg') ? '.ogg' : '.webm';
         const targetPath = path.join(audioDir, `${finalAudioSha}${ext}`);
         fs.writeFileSync(targetPath, audioBuf);
 
         const recInsert = db.prepare(`
           INSERT INTO recordings (commitment_id, actor, path, mime, duration_ms, sha256, transcript, consent_text, created_at)
-          VALUES (?, 'customer', ?, ?, ?, ?, ?, 'Grahak pushti clip', ?)
+          VALUES (?, 'customer', ?, ?, ?, ?, ?, ?, ?)
         `).run(
           commitmentId,
           targetPath,
-          req.body.audio_mime || 'audio/webm',
-          req.body.duration_ms || null,
+          audioMime,
+          Number(req.body.duration_ms) || null,
           finalAudioSha,
-          note || 'Haan',
+          note,
+          isHaan ? 'Grahak pushti clip' : 'Grahak apekshit vivaran',
           now
         );
         audioId = Number(recInsert.lastInsertRowid);
-      } catch (err) {
-        console.error('Audio save failed:', err);
+      } catch (err: any) {
+        console.error(`[${requestId}] Audio save error, proceeding without clip:`, err);
+        // Continue and record customer decision even if audio storage fails
       }
     }
 
-    const hash = computeHash(prevHash, eventPayload, finalAudioSha, now);
+    const eventAction = isHaan ? 'customer.acknowledged' : 'customer.disputed';
+    const eventPayload = {
+      action: eventAction,
+      note,
+      has_audio: Boolean(audioId),
+    };
 
-    db.prepare(`
-      INSERT INTO events (commitment_id, version, type, actor, payload_json, audio_id, prev_hash, hash, created_at)
-      VALUES (?, ?, 'acknowledged', 'customer', ?, ?, ?, ?, ?)
-    `).run(commitmentId, newVer, JSON.stringify(eventPayload), audioId, prevHash, hash, now);
-
-    broadcastDataChange('customer.acknowledged');
-    return res.json({ status: 'acknowledged', hash, audio_sha256: finalAudioSha });
-  } else {
-    db.prepare("UPDATE commitments SET status = 'disputed', current_version = ?, updated_at = ? WHERE id = ?").run(
+    db.prepare("UPDATE commitments SET status = ?, current_version = ?, updated_at = ? WHERE id = ?").run(
+      newStatus,
       newVer,
       now,
       commitmentId
     );
-    const eventPayload = { action: 'customer.disputed', note: note || 'Nahi' };
-
-    let audioId: number | null = null;
-    let finalAudioSha = audio_sha256 || '';
-
-    if (req.body.audio_base64) {
-      try {
-        const audioBuf = Buffer.from(req.body.audio_base64, 'base64');
-        finalAudioSha = crypto.createHash('sha256').update(audioBuf).digest('hex');
-        const ext = (req.body.audio_mime || 'audio/webm').includes('wav') ? '.wav' : '.webm';
-        const targetPath = path.join(audioDir, `${finalAudioSha}${ext}`);
-        fs.writeFileSync(targetPath, audioBuf);
-
-        const recInsert = db.prepare(`
-          INSERT INTO recordings (commitment_id, actor, path, mime, duration_ms, sha256, transcript, consent_text, created_at)
-          VALUES (?, 'customer', ?, ?, ?, ?, ?, 'Grahak apekshit vivaran', ?)
-        `).run(
-          commitmentId,
-          targetPath,
-          req.body.audio_mime || 'audio/webm',
-          req.body.duration_ms || null,
-          finalAudioSha,
-          note || 'Nahi',
-          now
-        );
-        audioId = Number(recInsert.lastInsertRowid);
-      } catch (err) {
-        console.error('Audio save failed:', err);
-      }
-    }
 
     const hash = computeHash(prevHash, eventPayload, finalAudioSha, now);
 
     db.prepare(`
       INSERT INTO events (commitment_id, version, type, actor, payload_json, audio_id, prev_hash, hash, created_at)
-      VALUES (?, ?, 'disputed', 'customer', ?, ?, ?, ?, ?)
-    `).run(commitmentId, newVer, JSON.stringify(eventPayload), audioId, prevHash, hash, now);
+      VALUES (?, ?, ?, 'customer', ?, ?, ?, ?, ?)
+    `).run(commitmentId, newVer, isHaan ? 'acknowledged' : 'disputed', JSON.stringify(eventPayload), audioId, prevHash, hash, now);
 
-    return res.json({ status: 'disputed', hash, audio_sha256: finalAudioSha });
+    broadcastDataChange(eventAction);
+
+    return res.json({
+      ok: true,
+      status: newStatus,
+      hash,
+      audio_sha256: finalAudioSha,
+      has_audio: Boolean(audioId),
+      message: isHaan
+        ? 'Dhanyawaad! Aapki pushti record mein darj ho gayi hai.'
+        : 'Dhanyawaad! Aapka apekshit vivaran note kar liya gaya hai.',
+      requestId,
+    });
+  } catch (err: any) {
+    console.error(`[${requestId}] Guest respond fatal error:`, err);
+    return res.status(500).json({
+      code: 'INTERNAL_ERROR',
+      message: 'Jawab save karne mein server par dikkat aayi. Kripya phir koshish karein.',
+      requestId,
+    });
   }
 });
 

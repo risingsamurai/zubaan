@@ -573,7 +573,7 @@ export class OpenAiProvider implements LlmAdapter {
   async plan(contextPack: ContextPack): Promise<LlmPlanResult> {
     const start = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
 
     try {
       const resp = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -637,7 +637,7 @@ export class GeminiProvider implements LlmAdapter {
   async plan(contextPack: ContextPack): Promise<LlmPlanResult> {
     const start = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
 
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${this.apiKey}`;
@@ -719,7 +719,7 @@ export class AnthropicProvider implements LlmAdapter {
   async plan(contextPack: ContextPack): Promise<LlmPlanResult> {
     const start = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
 
     try {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {

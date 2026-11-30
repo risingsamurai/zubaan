@@ -172,6 +172,14 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
     consequential: false,
     dataVoiceId: 'guest-voice-start',
   },
+  {
+    id: 'guest.retry',
+    labels: { en: 'Retry Guest Action', hi: 'फिर कोशिश करें' },
+    aliases: ['phir koshish karein', 'retry', 'retry response'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'guest-retry',
+  },
 
   // Hisaab (accessible from anywhere)
   {

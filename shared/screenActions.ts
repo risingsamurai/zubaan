@@ -65,6 +65,13 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'pl-whatsapp',
   },
   {
+    id: 'promise-ledger.regenerate-link',
+    labels: { en: 'Create New Link', hi: 'नया लिंक बनाएं' },
+    aliases: ['naya link banayein', 'naya link banao', 'regenerate link', 'new link', 'refresh link'],
+    category: 'screen', screen: 'promise-ledger', consequential: false,
+    dataVoiceId: 'pl-regenerate-link',
+  },
+  {
     id: 'promise-ledger.toggle-hash',
     labels: { en: 'Toggle Hash Details', hi: 'हैश डिटेल्स' },
     aliases: ['hash details dikhao', 'details chupao', 'details dikhao', 'show hash', 'hash details'],
