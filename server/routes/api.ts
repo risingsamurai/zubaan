@@ -49,6 +49,7 @@ import {
 } from '../providers/llm.js';
 import { buildContextPack } from '../brain/contextPacker.js';
 import { executePlan } from '../brain/executor.js';
+import { writeSlipMessage } from '../slipMessages.js';
 
 export const apiRouter = Router();
 
@@ -473,10 +474,26 @@ function executeProposal(proposalId: number, ownerId: number) {
     };
     const hash = computeHash('GENESIS', eventPayload, '', now);
 
-    db.prepare(`
+    const evInfo = db.prepare(`
       INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
       VALUES (?, 1, 'created', 'owner', ?, 'GENESIS', ?, ?)
     `).run(commitmentId, JSON.stringify(eventPayload), hash, now);
+
+    writeSlipMessage({
+      ownerId,
+      commitmentId,
+      actor: 'owner',
+      kind: 'order.confirmed',
+      data: {
+        customer_name: custName,
+        total_amount: total,
+        advance_paid: advance,
+        balance,
+        delivery_date: payload.delivery_date || null,
+        payment_due_date: payload.payment_due_date || null,
+      },
+      eventId: Number(evInfo.lastInsertRowid),
+    });
 
     const token = crypto.randomBytes(16).toString('hex');
     db.prepare('INSERT INTO guest_tokens (token, scope_type, scope_id, created_at) VALUES (?, ?, ?, ?)').run(
@@ -520,10 +537,23 @@ function executeProposal(proposalId: number, ownerId: number) {
       };
       const hash = computeHash(prevHash, eventPayload, '', now);
 
-      db.prepare(`
+      const payEvInfo = db.prepare(`
         INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
         VALUES (?, ?, 'payment', 'owner', ?, ?, ?, ?)
       `).run(comm.id, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
+
+      writeSlipMessage({
+        ownerId,
+        commitmentId: comm.id,
+        actor: 'owner',
+        kind: 'payment.received',
+        data: {
+          customer_name: (comm as any).customer_name || custName,
+          amount,
+          new_balance: newBal,
+        },
+        eventId: Number(payEvInfo.lastInsertRowid),
+      });
 
       broadcastDataChange('payment.received');
       return { commitment_id: comm.id, new_balance: newBal, overpayment: isOverpayment ? Math.abs(newBal) : 0, hash };
@@ -1203,10 +1233,25 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioU
 
     const hash = computeHash(prevHash, eventPayload, finalAudioSha, now);
 
-    db.prepare(`
+    const guestEvInfo = db.prepare(`
       INSERT INTO events (commitment_id, version, type, actor, payload_json, audio_id, prev_hash, hash, created_at)
       VALUES (?, ?, ?, 'customer', ?, ?, ?, ?, ?)
     `).run(commitmentId, newVer, isHaan ? 'acknowledged' : 'disputed', JSON.stringify(eventPayload), audioId, prevHash, hash, now);
+
+    writeSlipMessage({
+      ownerId: comm.owner_id,
+      commitmentId,
+      actor: 'customer',
+      kind: 'customer.reply',
+      originalText: note,
+      data: {
+        customer_name: comm.customer_name,
+        decision: isHaan ? 'acknowledged' : 'disputed',
+        note,
+      },
+      audioRecordingId: audioId,
+      eventId: Number(guestEvInfo.lastInsertRowid),
+    });
 
     // Sync disputes table for DisputeTwin
     if (!isHaan) {
