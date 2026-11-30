@@ -240,6 +240,7 @@ export const Baatcheet: React.FC<{ language?: string; focusCommitmentId?: number
                     <button
                       onClick={() => setShowOriginal((p) => ({ ...p, [m.id]: !p[m.id] }))}
                       data-voice="bc-msg-lang"
+                      data-msg-id={m.id}
                       className="text-[10px] px-2 py-0.5 rounded bg-black/30 text-gray-300 hover:text-white"
                     >
                       {orig ? `${s.translated} ⇄` : `${s.original} ⇄`}

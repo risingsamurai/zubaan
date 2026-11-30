@@ -1156,9 +1156,13 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioU
     }
 
     const rawDecision = String(req.body.decision || '').toLowerCase().trim();
-    const isHaan = rawDecision.includes('haan') || rawDecision.includes('yes') || rawDecision.includes('sahi') || rawDecision.includes('theek');
-    const newStatus = isHaan ? 'acknowledged' : 'disputed';
+    let isHaan = rawDecision.includes('haan') || rawDecision.includes('yes') || rawDecision.includes('sahi') || rawDecision.includes('theek');
     const note = req.body.note || (isHaan ? 'Haan' : 'Nahi');
+    // Safety: a reply containing new numbers or names can never be an approval
+    if (isHaan && (/\d/.test(note) || /[A-Z][a-z]+\s+[A-Z][a-z]+/.test(note))) {
+      isHaan = false;
+    }
+    const newStatus = isHaan ? 'acknowledged' : 'disputed';
 
     const lastEvent = db.prepare('SELECT hash FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(commitmentId) as { hash: string } | undefined;
     const prevHash = lastEvent ? lastEvent.hash : 'GENESIS';
@@ -1443,6 +1447,10 @@ apiRouter.post('/guest/:token/classify', async (req, res) => {
 
   const yesHit = YES.some((w) => lower.includes(w) || text.includes(w));
   const noHit = NO.some((w) => lower.includes(w) || text.includes(w));
+  // Guard first: replies containing new numbers or names can never approve
+  if (yesHit && (hasNum || hasName)) {
+    return res.json({ decision: 'other', source: 'guard', reason: 'contains_numbers_or_names' });
+  }
   if (yesHit && !noHit) return res.json({ decision: 'yes', source: 'local' });
   if (noHit && !yesHit) return res.json({ decision: 'no', source: 'local' });
 
