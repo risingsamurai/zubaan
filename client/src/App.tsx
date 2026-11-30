@@ -820,6 +820,7 @@ export const App: React.FC = () => {
       });
       const data = await res.json();
       setPendingProposal(null);
+      navigateTo('promise-ledger');
       setPillCaption('Naya order jud gaya');
       fetchStats();
       setLedgerRefreshTrigger(prev => prev + 1);

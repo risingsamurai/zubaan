@@ -1,16 +1,19 @@
 import { db } from './db.js';
 import { computeHash } from './hashchain.js';
 
-export function seedData() {
+export function seedData(force = false) {
   const existing = db.prepare('SELECT COUNT(*) as count FROM owners').get() as { count: number };
-  if (existing.count > 0) return;
+  if (existing.count > 0 && !force) return;
 
   const now = new Date().toISOString();
 
-  // 1. Owner: Ramesh (Tailor)
-  const ownerStmt = db.prepare('INSERT INTO owners (name, trade, language, created_at) VALUES (?, ?, ?, ?)');
-  const ownerInfo = ownerStmt.run('Ramesh', 'tailor', 'hi-IN', now);
-  const ownerId = Number(ownerInfo.lastInsertRowid);
+  // 1. Owner: Ramesh (Tailor) - ensure owner 1 exists or use existing
+  let ownerId = 1;
+  const existingOwner = db.prepare('SELECT id FROM owners WHERE id = 1').get() as { id: number } | undefined;
+  if (!existingOwner) {
+    const ownerStmt = db.prepare('INSERT INTO owners (id, name, trade, language, created_at) VALUES (1, ?, ?, ?, ?)');
+    ownerStmt.run('Ramesh', 'tailor', 'hi-IN', now);
+  }
 
   // 2. Customers: Sharma ji, Gupta ji, Rahul
   const custStmt = db.prepare('INSERT INTO customers (owner_id, name, phone, language, created_at) VALUES (?, ?, ?, ?, ?)');

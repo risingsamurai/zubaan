@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { initDb } from './db.js';
+import { initDb, db } from './db.js';
 import { seedData } from './seed.js';
 import { apiRouter } from './routes/api.js';
 
@@ -29,8 +29,14 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Initialize SQLite database and tables
 initDb();
 
-// Seed initial demo data
-if (process.env.DEMO_MODE !== 'false') {
+// Ensure default owner exists on fresh start
+const existingOwner = db.prepare('SELECT id FROM owners LIMIT 1').get();
+if (!existingOwner) {
+  db.prepare("INSERT INTO owners (id, name, trade, language, created_at) VALUES (1, 'Ramesh Cloth Store', 'tailor', 'hi-IN', ?)").run(new Date().toISOString());
+}
+
+// Seed initial demo data only when explicitly requested via DEMO_SEED_ON_START=true
+if (process.env.DEMO_SEED_ON_START === 'true') {
   seedData();
 }
 

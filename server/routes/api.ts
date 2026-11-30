@@ -157,21 +157,132 @@ apiRouter.post('/config', (req, res) => {
   });
 });
 
-// POST /api/demo-reset
+// GET /api/demo-data/preview — Preview record counts before deletion
+apiRouter.get('/demo-data/preview', (req, res) => {
+  const getCount = (table: string): number => {
+    try {
+      const row = db.prepare(`SELECT COUNT(*) as c FROM ${table}`).get() as any;
+      return Number(row?.c || 0);
+    } catch {
+      return 0;
+    }
+  };
+
+  const preview = {
+    orders: getCount('commitments'),
+    events: getCount('events'),
+    recordings: getCount('recordings'),
+    disputes: getCount('disputes'),
+    dependencies: getCount('dependencies'),
+    specs: getCount('specs'),
+    service_entries: getCount('service_entries'),
+  };
+  const total = Object.values(preview).reduce((a, b) => a + b, 0);
+
+  res.json({ ...preview, total });
+});
+
+// POST /api/demo-data/clear — Clear demo data with prior database backup
+apiRouter.post('/demo-data/clear', (req, res) => {
+  try {
+    // 1. Write backup copy of sqlite database
+    const dbDir = path.resolve(__dirname, '../../data');
+    if (!fs.existsSync(dbDir)) {
+      fs.mkdirSync(dbDir, { recursive: true });
+    }
+    const dbPath = path.join(dbDir, 'zubaan.db');
+    const backupName = `zubaan.db.backup-${Date.now()}`;
+    const backupPath = path.join(dbDir, backupName);
+    if (fs.existsSync(dbPath)) {
+      fs.copyFileSync(dbPath, backupPath);
+    }
+
+    // 2. Count before delete
+    const counts = {
+      orders: (db.prepare('SELECT COUNT(*) as c FROM commitments').get() as any)?.c || 0,
+      events: (db.prepare('SELECT COUNT(*) as c FROM events').get() as any)?.c || 0,
+      recordings: (db.prepare('SELECT COUNT(*) as c FROM recordings').get() as any)?.c || 0,
+      disputes: (db.prepare('SELECT COUNT(*) as c FROM disputes').get() as any)?.c || 0,
+      dependencies: (db.prepare('SELECT COUNT(*) as c FROM dependencies').get() as any)?.c || 0,
+      specs: (db.prepare('SELECT COUNT(*) as c FROM specs').get() as any)?.c || 0,
+      service_entries: (db.prepare('SELECT COUNT(*) as c FROM service_entries').get() as any)?.c || 0,
+    };
+
+    // 3. Clear data tables while preserving schema
+    db.exec(`
+      DELETE FROM dependency_links;
+      DELETE FROM dependencies;
+      DELETE FROM spec_revisions;
+      DELETE FROM specs;
+      DELETE FROM disputes;
+      DELETE FROM service_entries;
+      DELETE FROM job_cards;
+      DELETE FROM assets;
+      DELETE FROM recordings;
+      DELETE FROM events;
+      DELETE FROM guest_tokens;
+      DELETE FROM sends;
+      DELETE FROM proposals;
+      DELETE FROM commitments;
+      DELETE FROM reminders;
+      DELETE FROM quotes;
+      DELETE FROM broadcasts;
+      DELETE FROM conversations;
+      DELETE FROM customers;
+    `);
+
+    // Ensure default owner exists
+    const hasOwner = db.prepare('SELECT id FROM owners WHERE id = 1').get();
+    if (!hasOwner) {
+      db.prepare("INSERT OR IGNORE INTO owners (id, name, trade, language, created_at) VALUES (1, 'Ramesh Cloth Store', 'tailor', 'hi-IN', ?)").run(new Date().toISOString());
+    }
+
+    broadcastDataChange('data.cleared');
+
+    res.json({
+      ok: true,
+      backup: backupName,
+      counts,
+      message: 'Purana demo data safalta-purvak hata diya gaya.',
+    });
+  } catch (err: any) {
+    console.error('Error clearing demo data:', err);
+    res.status(500).json({ error: 'Data clear karne mein dikkat aayi', details: err.message });
+  }
+});
+
+// POST /api/demo-data/seed — Explicitly load demo seed data
+apiRouter.post('/demo-data/seed', (req, res) => {
+  try {
+    seedData(true);
+    broadcastDataChange('data.seeded');
+    res.json({ ok: true, message: 'Demo data load ho gaya.' });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Demo data seed karne mein error aayi', details: err.message });
+  }
+});
+
+// POST /api/demo-reset (backward compatibility)
 apiRouter.post('/demo-reset', (req, res) => {
   db.exec(`
+    DELETE FROM dependency_links;
+    DELETE FROM dependencies;
+    DELETE FROM spec_revisions;
+    DELETE FROM specs;
+    DELETE FROM disputes;
+    DELETE FROM service_entries;
+    DELETE FROM job_cards;
+    DELETE FROM assets;
+    DELETE FROM recordings;
     DELETE FROM events;
+    DELETE FROM guest_tokens;
+    DELETE FROM sends;
+    DELETE FROM proposals;
     DELETE FROM commitments;
     DELETE FROM customers;
-    DELETE FROM dependencies;
-    DELETE FROM disputes;
-    DELETE FROM assets;
-    DELETE FROM service_entries;
-    DELETE FROM guest_tokens;
-    DELETE FROM proposals;
-    DELETE FROM owners;
   `);
-  seedData();
+  seedData(true);
+  broadcastDataChange('data.reset');
   res.json({ success: true, message: 'Demo data reset successfully.' });
 });
 
@@ -341,17 +452,19 @@ function executeProposal(proposalId: number, ownerId: number) {
     const total = Number(payload.total_amount || 0);
     const advance = Number(payload.advance_paid || 0);
     const balance = total - advance;
+    const item = payload.item || 'Order';
 
     const cStmt = db.prepare(`
-      INSERT INTO commitments (owner_id, customer_id, customer_name, total_amount, advance_paid, balance, delivery_date, payment_due_date, status, current_version, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private_note', 1, ?, ?)
+      INSERT INTO commitments (owner_id, customer_id, customer_name, item, total_amount, advance_paid, balance, delivery_date, payment_due_date, status, current_version, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'private_note', 1, ?, ?)
     `);
-    const cInfo = cStmt.run(ownerId, customerId, custName, total, advance, balance, payload.delivery_date || null, payload.payment_due_date || null, now, now);
+    const cInfo = cStmt.run(ownerId, customerId, custName, item, total, advance, balance, payload.delivery_date || null, payload.payment_due_date || null, now, now);
     const commitmentId = Number(cInfo.lastInsertRowid);
 
     const eventPayload = {
       action: 'order.created',
       customer_name: custName,
+      item,
       total_amount: total,
       advance_paid: advance,
       balance,
@@ -587,6 +700,7 @@ apiRouter.post('/commitments/:id/regenerate-link', (req: Request, res: Response)
 
 // Commitments (excludes drafts)
 apiRouter.get('/commitments', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const rows = db.prepare(`
     SELECT c.*, gt.token as guest_token
     FROM commitments c
@@ -604,6 +718,7 @@ apiRouter.get('/commitments', (req, res) => {
 });
 
 apiRouter.get('/commitments/:id', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const row = db.prepare(`
     SELECT c.*, gt.token as guest_token
     FROM commitments c

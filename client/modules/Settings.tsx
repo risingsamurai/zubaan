@@ -16,6 +16,23 @@ export const Settings: React.FC = () => {
     error?: string;
   } | null>(null);
 
+  // Demo data state
+  const [demoPreview, setDemoPreview] = useState<{
+    orders: number;
+    events: number;
+    recordings: number;
+    disputes: number;
+    dependencies: number;
+    specs: number;
+    service_entries: number;
+    total: number;
+  } | null>(null);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearLoading, setClearLoading] = useState(false);
+  const [clearStatus, setClearStatus] = useState('');
+  const [seedLoading, setSeedLoading] = useState(false);
+  const [seedStatus, setSeedStatus] = useState('');
+
   const runTestAi = async () => {
     setTestAiLoading(true);
     setTestAiResult(null);
@@ -57,7 +74,15 @@ export const Settings: React.FC = () => {
 
   const languages: LanguageInfo[] = getAllLanguages();
 
+  const fetchDemoPreview = () => {
+    fetch('/api/demo-data/preview')
+      .then((r) => r.json())
+      .then((p) => setDemoPreview(p))
+      .catch(() => {});
+  };
+
   useEffect(() => {
+    fetchDemoPreview();
     fetch('/api/config')
       .then((r) => r.json())
       .then((c) => {
@@ -94,6 +119,45 @@ export const Settings: React.FC = () => {
         setConfig(c);
       })
       .catch(() => {});
+  };
+
+  const handleConfirmClear = async () => {
+    setClearLoading(true);
+    setClearStatus('');
+    try {
+      const res = await fetch('/api/demo-data/clear', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setClearStatus(`Safalta! Database backup: ${data.backup}. ${data.deleted?.total ?? 0} records hataye gaye.`);
+        setShowClearConfirm(false);
+        fetchDemoPreview();
+      } else {
+        setClearStatus(`Error: ${data.error || 'Clear failed'}`);
+      }
+    } catch (err: any) {
+      setClearStatus(`Error: ${err.message}`);
+    } finally {
+      setClearLoading(false);
+    }
+  };
+
+  const handleSeedDemo = async () => {
+    setSeedLoading(true);
+    setSeedStatus('');
+    try {
+      const res = await fetch('/api/demo-data/seed', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setSeedStatus('Demo data safalta se load ho gaya.');
+        fetchDemoPreview();
+      } else {
+        setSeedStatus(`Error: ${data.error || 'Seed failed'}`);
+      }
+    } catch (err: any) {
+      setSeedStatus(`Error: ${err.message}`);
+    } finally {
+      setSeedLoading(false);
+    }
   };
 
   const handleDemoReset = () => {
@@ -251,19 +315,90 @@ export const Settings: React.FC = () => {
           </select>
         </div>
 
-        {/* Demo reset */}
-        <div className="flex justify-between items-center py-2 border-b border-[#262626]">
-          <div>
-            <span className="text-gray-300 font-medium block">Restore Demo Seed Data:</span>
-            <span className="text-gray-500 text-[11px]">Saare naye orders aur changes reset karke standard seed data laata hai.</span>
+        {/* Demo Data Management: Purana demo data hatao & Seed */}
+        <div className="py-3 border-b border-[#262626] space-y-3">
+          <div className="flex justify-between items-start">
+            <div>
+              <span className="text-gray-200 font-medium text-sm block">Data Management & Clean Start:</span>
+              <span className="text-gray-400 text-[11px]">
+                Purana demo data hatakar fresh start karein ya dubara demo data load karein.
+              </span>
+              {demoPreview && (
+                <div className="mt-2 text-[11px] text-gray-400 font-mono flex flex-wrap gap-x-4 gap-y-1">
+                  <span>Orders: <b className="text-white">{demoPreview.orders}</b></span>
+                  <span>Events: <b className="text-white">{demoPreview.events}</b></span>
+                  <span>Recordings: <b className="text-white">{demoPreview.recordings}</b></span>
+                  <span>Disputes: <b className="text-white">{demoPreview.disputes}</b></span>
+                  <span>Dependencies: <b className="text-white">{demoPreview.dependencies}</b></span>
+                  <span>Specs: <b className="text-white">{demoPreview.specs}</b></span>
+                  <span>Service: <b className="text-white">{demoPreview.service_entries}</b></span>
+                  <span>Total: <b className="text-emerald-400">{demoPreview.total}</b></span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  fetchDemoPreview();
+                  setShowClearConfirm(true);
+                }}
+                data-voice="st-clear-demo"
+                className="px-3 py-1.5 bg-red-900/60 hover:bg-red-800 text-red-200 border border-red-700/60 rounded font-medium transition text-xs"
+              >
+                Purana demo data hatao
+              </button>
+              <button
+                onClick={handleSeedDemo}
+                disabled={seedLoading}
+                data-voice="st-seed-demo"
+                className="px-3 py-1.5 bg-[#1c1c1c] hover:bg-[#282828] text-gray-200 border border-[#333] rounded font-medium transition text-xs"
+              >
+                {seedLoading ? 'Loading...' : 'Load demo data'}
+              </button>
+            </div>
           </div>
-          <button
-            onClick={handleDemoReset}
-            data-voice="st-reset"
-            className="px-3.5 py-1.5 bg-red-700/80 hover:bg-red-600 text-white rounded font-medium transition"
-          >
-            Demo Reset Karo
-          </button>
+
+          {clearStatus && (
+            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-[11px] text-emerald-400 font-mono">
+              {clearStatus}
+            </div>
+          )}
+          {seedStatus && (
+            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-[11px] text-emerald-400 font-mono">
+              {seedStatus}
+            </div>
+          )}
+
+          {showClearConfirm && (
+            <div className="p-4 bg-red-950/40 border border-red-800/80 rounded-lg space-y-3">
+              <div className="text-red-200 font-medium text-xs">
+                ⚠️ Pushti karein: Kya aap sach mein data hatana chahte hain?
+              </div>
+              <p className="text-gray-300 text-[11px]">
+                Pehle poore database ka ek backup copy banaya jayega (<code className="text-white">data/zubaan.db.backup-*</code>).
+                Iske baad {demoPreview?.total ?? 0} records (orders, events, recordings, disputes, dependencies, specs, service entries) hataye jayenge.
+                Schema aur owner surakshit rahenge. Naye orders ke hash chains fresh shuru honge.
+              </p>
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  onClick={handleConfirmClear}
+                  disabled={clearLoading}
+                  data-voice="st-confirm-clear"
+                  className="px-3.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded font-medium text-xs transition"
+                >
+                  {clearLoading ? 'Backup & Clearing...' : 'Haan, Backup Banakar Hatao'}
+                </button>
+                <button
+                  onClick={() => setShowClearConfirm(false)}
+                  data-voice="st-cancel-clear"
+                  className="px-3.5 py-1.5 bg-[#222] hover:bg-[#333] text-gray-300 rounded font-medium text-xs transition"
+                >
+                  Radd Karo
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 22-Language Support Matrix (Section 9) */}
