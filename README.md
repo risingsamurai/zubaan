@@ -73,3 +73,21 @@ This is not built; it is a plan for post-hackathon development.
 Never use: "proof", "legally binding", "guaranteed", "will be late", "will definitely".
 Records are described as "a timestamped record that supports a claim".
 Forecasts use "anumaan" (Hindi) / "may" and always show the reason and the data used.
+
+## Docker (demo / judge run)
+
+One command builds and starts the whole app — frontend, API, guest links and SSE on a single origin:
+
+```bash
+docker compose up --build -d
+```
+
+Open **http://localhost:3000**. No `.env` or API keys are required — the app runs in rules mode with browser speech fallback. Optional cloud keys (`GROQ_API_KEY`, `SARVAM_API_KEY`, …) can be added under `environment:` in `compose.yaml`.
+
+```bash
+docker compose logs -f zubaan   # follow logs
+docker compose down            # stop — data is preserved in the zubaan-data volume
+docker compose down -v         # stop AND delete data (destructive)
+```
+
+SQLite (`/data/zubaan.db`) and recordings (`/data/audio`) live in the named volume `zubaan-data`, so orders and guest links survive restarts. Migrations run automatically on first startup.

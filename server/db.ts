@@ -9,15 +9,15 @@ import { migration003 } from './migrations/003-apni-bhasha.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const dbDir = path.resolve(__dirname, '../data');
+const dbDir = process.env.ZUBAAN_DATA_DIR || path.resolve(__dirname, '../data');
 if (!fs.existsSync(dbDir)) {
   fs.mkdirSync(dbDir, { recursive: true });
 }
 
 const dbPath = path.join(dbDir, 'zubaan.db');
 export const db: Database.Database = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA foreign_keys = ON');
 
 // Statement cache to prevent Node v24 garbage collection destructor assertions
 const stmtCache = new Map<string, Database.Statement>();

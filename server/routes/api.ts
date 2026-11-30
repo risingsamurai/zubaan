@@ -8,7 +8,7 @@ import { db } from '../db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const audioDir = path.resolve(__dirname, '../../server/data/audio');
+const audioDir = process.env.AUDIO_DIR || path.resolve(__dirname, '../../server/data/audio');
 if (!fs.existsSync(audioDir)) {
   fs.mkdirSync(audioDir, { recursive: true });
 }
@@ -200,7 +200,7 @@ apiRouter.get('/demo-data/preview', (req, res) => {
 apiRouter.post('/demo-data/clear', (req, res) => {
   try {
     // 1. Write backup copy of sqlite database
-    const dbDir = path.resolve(__dirname, '../../data');
+    const dbDir = process.env.ZUBAAN_DATA_DIR || path.resolve(__dirname, '../../data');
     if (!fs.existsSync(dbDir)) {
       fs.mkdirSync(dbDir, { recursive: true });
     }
