@@ -4,6 +4,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { migration001 } from './migrations/001-initial.js';
 import { migration002 } from './migrations/002-slip-messages.js';
+import { migration003 } from './migrations/003-apni-bhasha.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,4 +34,5 @@ const originalPrepare = db.prepare.bind(db);
 export function initDb() {
   migration001(db);
   migration002(db);
+  migration003(db);
 }

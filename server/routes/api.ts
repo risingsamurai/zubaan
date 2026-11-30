@@ -49,7 +49,20 @@ import {
 } from '../providers/llm.js';
 import { buildContextPack } from '../brain/contextPacker.js';
 import { executePlan } from '../brain/executor.js';
-import { writeSlipMessage } from '../slipMessages.js';
+import {
+  writeOrderEventSlip,
+  insertSlipMessage,
+  listSlips,
+  getSlipMessages,
+  searchSlips,
+  backfillSlips,
+  buildGuestSummary,
+  setCustomerPreferredLang,
+  setTokenPreferredLang,
+  getTokenPreferredLang,
+  getCustomerPreferredLang,
+  translateNote,
+} from '../slipMessages.js';
 
 export const apiRouter = Router();
 
@@ -479,21 +492,15 @@ function executeProposal(proposalId: number, ownerId: number) {
       VALUES (?, 1, 'created', 'owner', ?, 'GENESIS', ?, ?)
     `).run(commitmentId, JSON.stringify(eventPayload), hash, now);
 
-    writeSlipMessage({
-      ownerId,
-      commitmentId,
-      actor: 'owner',
-      kind: 'order.confirmed',
-      data: {
-        customer_name: custName,
-        total_amount: total,
-        advance_paid: advance,
-        balance,
-        delivery_date: payload.delivery_date || null,
-        payment_due_date: payload.payment_due_date || null,
-      },
-      eventId: Number(evInfo.lastInsertRowid),
-    });
+    writeOrderEventSlip('order_summary', ownerId, commitmentId, {
+      customer_name: custName,
+      item: payload.item || null,
+      total_amount: total,
+      advance_paid: advance,
+      balance,
+      delivery_date: payload.delivery_date || null,
+      payment_due_date: payload.payment_due_date || null,
+    }, { actor: 'owner', eventId: Number(evInfo.lastInsertRowid) });
 
     const token = crypto.randomBytes(16).toString('hex');
     db.prepare('INSERT INTO guest_tokens (token, scope_type, scope_id, created_at) VALUES (?, ?, ?, ?)').run(
@@ -542,18 +549,11 @@ function executeProposal(proposalId: number, ownerId: number) {
         VALUES (?, ?, 'payment', 'owner', ?, ?, ?, ?)
       `).run(comm.id, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
 
-      writeSlipMessage({
-        ownerId,
-        commitmentId: comm.id,
-        actor: 'owner',
-        kind: 'payment.received',
-        data: {
-          customer_name: (comm as any).customer_name || custName,
-          amount,
-          new_balance: newBal,
-        },
-        eventId: Number(payEvInfo.lastInsertRowid),
-      });
+      writeOrderEventSlip('payment', ownerId, comm.id, {
+        customer_name: (comm as any).customer_name || custName,
+        amount,
+        balance: newBal,
+      }, { actor: 'owner', eventId: Number(payEvInfo.lastInsertRowid) });
 
       broadcastDataChange('payment.received');
       return { commitment_id: comm.id, new_balance: newBal, overpayment: isOverpayment ? Math.abs(newBal) : 0, hash };
@@ -566,7 +566,18 @@ function executeProposal(proposalId: number, ownerId: number) {
   } else if (proposalRow.kind === 'order.date') {
     const custName = payload.customer_name;
     const newDate = payload.delivery_date;
+    const dateComm = db.prepare(`SELECT id, customer_name, item, total_amount, advance_paid, balance FROM commitments WHERE owner_id = ? AND customer_name LIKE ? ORDER BY id DESC LIMIT 1`).get(ownerId, `%${custName}%`) as any;
     db.prepare("UPDATE commitments SET delivery_date = ?, updated_at = ? WHERE owner_id = ? AND customer_name LIKE ?").run(newDate, now, ownerId, `%${custName}%`);
+    if (dateComm) {
+      writeOrderEventSlip('date_change', ownerId, dateComm.id, {
+        customer_name: dateComm.customer_name,
+        item: dateComm.item,
+        total_amount: dateComm.total_amount,
+        advance_paid: dateComm.advance_paid,
+        balance: dateComm.balance,
+        delivery_date: newDate,
+      }, { actor: 'owner' });
+    }
     broadcastDataChange('order.date_updated');
     return { customer_name: custName, delivery_date: newDate };
   } else if (proposalRow.kind === 'dep.link') {
@@ -1082,13 +1093,19 @@ apiRouter.get('/guest/:token', (req, res) => {
       });
     }
     const events = db.prepare('SELECT * FROM events WHERE commitment_id = ? ORDER BY version ASC').all(tokenRow.scope_id);
-    return res.json({ type: 'commitment', data: comm, events });
+    const custLang = getCustomerPreferredLang((comm as any).customer_id);
+    const linkLang = getTokenPreferredLang(token);
+    return res.json({
+      type: 'commitment',
+      data: { ...comm, preferred_lang: linkLang || custLang || null },
+      events,
+    });
   }
 
   return res.status(400).json({ code: 'UNSUPPORTED_SCOPE', message: 'Unsupported scope' });
 });
 
-apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioUpload, (req, res) => {
+apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioUpload, async (req, res) => {
   const requestId = 'req_' + crypto.randomBytes(6).toString('hex');
   const token = req.params.token;
 
@@ -1238,20 +1255,42 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioU
       VALUES (?, ?, ?, 'customer', ?, ?, ?, ?, ?)
     `).run(commitmentId, newVer, isHaan ? 'acknowledged' : 'disputed', JSON.stringify(eventPayload), audioId, prevHash, hash, now);
 
-    writeSlipMessage({
+    const slipId = insertSlipMessage({
       ownerId: comm.owner_id,
       commitmentId,
       actor: 'customer',
-      kind: 'customer.reply',
+      kind: isHaan ? 'reply' : 'dispute',
       originalText: note,
+      originalLang: (req.body?.lang || req.body?.language || 'hi') as string,
       data: {
         customer_name: comm.customer_name,
-        decision: isHaan ? 'acknowledged' : 'disputed',
+        decision: isHaan ? 'haan' : 'nahi',
         note,
       },
       audioRecordingId: audioId,
       eventId: Number(guestEvInfo.lastInsertRowid),
+      customerName: comm.customer_name,
+      item: comm.item || '',
     });
+
+    // Free-text customer notes: store original + other language (LLM or blank).
+    // Digits/dates post-check inside translateNote discards bad translations.
+    const DECLARED = String(req.body?.lang || req.body?.language || '').toLowerCase();
+    const origLang: 'hi' | 'en' = DECLARED.startsWith('en') ? 'en' : DECLARED.startsWith('hi') ? 'hi' : /[\u0900-\u097F]/.test(note) ? 'hi' : 'en';
+    const otherLang: 'hi' | 'en' = origLang === 'hi' ? 'en' : 'hi';
+    const FREE_WORDS = /^(haan|yes|sahi|theek|nahi|no|galat|okay|ok|हाँ|हां|सही|ठीक|नहीं|गलत|’ent)?\s*$/i;
+    const isFreeText = note.trim().length > 0 && !FREE_WORDS.test(note.trim());
+    if (isFreeText) {
+      const tr = await translateNote(note, origLang, otherLang);
+      const ownCol = origLang === 'hi' ? 'text_hi' : 'text_en';
+      const otherCol = origLang === 'hi' ? 'text_en' : 'text_hi';
+      db.prepare(`UPDATE slip_messages SET ${ownCol} = ?, ${otherCol} = ?, translation_method = ?, original_lang = ? WHERE id = ?`)
+        .run(note, tr ? tr.text : '', tr ? 'llm' : 'none', origLang, slipId);
+      try {
+        db.prepare(`UPDATE slip_fts SET original_text = ?, text_hi = ?, text_en = ? WHERE slip_message_id = ?`)
+          .run(note, origLang === 'hi' ? note : (tr && otherLang === 'hi' ? tr.text : ''), origLang === 'en' ? note : (tr && otherLang === 'en' ? tr.text : ''), slipId);
+      } catch { /* FTS optional */ }
+    }
 
     // Sync disputes table for DisputeTwin
     if (!isHaan) {
@@ -1301,6 +1340,151 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioU
       message: 'Jawab save karne mein server par dikkat aayi. Kripya phir koshish karein.',
       requestId,
     });
+  }
+});
+
+// ── Apni Bhasha: Baatcheet slips (owner-scoped) ──────────────────────────────
+
+function ownerSlipLang(ownerId: number): 'hi' | 'en' {
+  const row = db.prepare('SELECT language FROM owners WHERE id = ?').get(ownerId) as any;
+  return String(row?.language || 'hi-IN').toLowerCase().startsWith('en') ? 'en' : 'hi';
+}
+
+// GET /api/slips?owner_id — one row per order with last message in owner's language
+apiRouter.get('/slips', (req, res) => {
+  const ownerId = Number(req.query.owner_id || req.body?.owner_id || 1);
+  backfillSlips(ownerId); // idempotent: skips orders that already have slips
+  res.json({ slips: listSlips(ownerId, ownerSlipLang(ownerId)) });
+});
+
+// GET /api/slips/search?q=&owner_id — search across hi/en/original + customer/item
+apiRouter.get('/slips/search', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  const q = String(req.query.q || '');
+  res.json({ query: q, hits: searchSlips(ownerId, q, ownerSlipLang(ownerId)) });
+});
+
+// GET /api/slips/:commitmentId?owner_id — full slip timeline + verify hash
+apiRouter.get('/slips/:commitmentId', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  const commitmentId = Number(req.params.commitmentId);
+  const comm = db.prepare('SELECT * FROM commitments WHERE id = ? AND owner_id = ?').get(commitmentId, ownerId) as any;
+  if (!comm) {
+    return res.status(404).json({ code: 'NOT_FOUND', message: 'Slip nahi mili.' });
+  }
+  const messages = getSlipMessages(commitmentId, ownerId);
+  const lastEvent = db.prepare('SELECT hash, version FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(commitmentId) as any;
+  const recordings = db.prepare('SELECT id, sha256, mime, created_at FROM recordings WHERE commitment_id = ?').all(commitmentId) as any[];
+  res.json({
+    commitment: comm,
+    messages,
+    verify: {
+      line: 'timestamped record that supports a claim',
+      last_hash: lastEvent?.hash || null,
+      last_version: lastEvent?.version || 0,
+    },
+    recordings,
+  });
+});
+
+// POST /api/slips/backfill?owner_id — explicit backfill for existing orders
+apiRouter.post('/slips/backfill', (req, res) => {
+  const ownerId = Number(req.body?.owner_id || req.query.owner_id || 1);
+  const created = backfillSlips(ownerId);
+  res.json({ created, owner_id: ownerId });
+});
+
+// GET /api/guest/:token/summary?lang=hi|en — order summary in one language (DB values only)
+apiRouter.get('/guest/:token/summary', (req, res) => {
+  const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(req.params.token) as any;
+  if (!tokenRow || tokenRow.scope_type !== 'commitment') {
+    return res.status(404).json({ code: 'TOKEN_NOT_FOUND', message: 'Link nahi mila.' });
+  }
+  const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(tokenRow.scope_id) as any;
+  if (!comm) return res.status(404).json({ code: 'COMMITMENT_NOT_FOUND', message: 'Order record nahi mila.' });
+  const qLang = String(req.query.lang || '').toLowerCase();
+  const lang: 'hi' | 'en' = qLang.startsWith('en') ? 'en' : 'hi';
+  res.json({
+    lang,
+    text_hi: buildGuestSummary(comm, 'hi'),
+    text_en: buildGuestSummary(comm, 'en'),
+    text: buildGuestSummary(comm, lang),
+  });
+});
+
+// POST /api/guest/:token/lang — store the customer's language choice (link + customer)
+apiRouter.post('/guest/:token/lang', (req, res) => {
+  const tokenRow = db.prepare('SELECT * FROM guest_tokens WHERE token = ?').get(req.params.token) as any;
+  if (!tokenRow || tokenRow.scope_type !== 'commitment') {
+    return res.status(404).json({ code: 'TOKEN_NOT_FOUND', message: 'Link nahi mila.' });
+  }
+  const lang = String(req.body?.lang || req.body?.language || '').toLowerCase();
+  const normalized = lang.startsWith('en') ? 'en' : lang.startsWith('hi') ? 'hi' : null;
+  if (!normalized) return res.status(400).json({ code: 'BAD_LANG', message: 'Language hi or en' });
+  setTokenPreferredLang(req.params.token, normalized);
+  const comm = db.prepare('SELECT customer_id FROM commitments WHERE id = ?').get(tokenRow.scope_id) as any;
+  setCustomerPreferredLang(comm?.customer_id, normalized);
+  res.json({ ok: true, lang: normalized });
+});
+
+// POST /api/guest/:token/classify — classify a free-text customer reply.
+// Local word lists first; LLM only for unclear, and never approves replies
+// that contain new numbers or names.
+apiRouter.post('/guest/:token/classify', async (req, res) => {
+  const text = String(req.body?.text || '').trim();
+  if (!text) return res.json({ decision: 'unclear', source: 'empty' });
+  const lower = text.toLowerCase();
+  const hasDevanagari = /[\u0900-\u097F]/.test(text);
+
+  const YES = ['haan', 'han', 'yes', 'sahi', 'theek', 'ok', 'okay', 'correct', 'हाँ', 'हां', 'सही', 'ठीक', 'बिल्कुल'];
+  const NO = ['nahi', 'nahin', 'no', 'galat', 'wrong', 'नहीं', 'गलत', 'ग़लत'];
+  const hasNum = /\d/.test(text);
+  const hasName = /[A-Z][a-z]+\s+[A-Z][a-z]+/.test(text) || /\b\d{3,}\b/.test(text);
+
+  const yesHit = YES.some((w) => lower.includes(w) || text.includes(w));
+  const noHit = NO.some((w) => lower.includes(w) || text.includes(w));
+  if (yesHit && !noHit) return res.json({ decision: 'yes', source: 'local' });
+  if (noHit && !yesHit) return res.json({ decision: 'no', source: 'local' });
+
+  // Unclear: LLM allowed only to return yes/no/edit/other — never approve
+  // replies containing new numbers or names.
+  if (hasNum || hasName) {
+    return res.json({ decision: 'other', source: 'guard', reason: 'contains_numbers_or_names' });
+  }
+  const key = process.env.GROQ_API_KEY || process.env.LLM_API_KEY || process.env.OPENAI_API_KEY || '';
+  if (!key) return res.json({ decision: 'other', source: 'no_key' });
+  try {
+    const provider = (process.env.LLM_PROVIDER || '').toLowerCase();
+    const baseUrl = provider === 'groq' ? 'https://api.groq.com/openai/v1' : 'https://api.openai.com/v1';
+    const model = process.env.LLM_MODEL || (provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const resp = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        max_tokens: 20,
+        messages: [
+          { role: 'system', content: 'Classify the customer reply about an order. Reply with exactly one word: yes, no, edit, or other.' },
+          { role: 'user', content: text },
+        ],
+      }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return res.json({ decision: 'other', source: 'llm_error' });
+    const json = (await resp.json()) as any;
+    const out = String(json.choices?.[0]?.message?.content || '').toLowerCase().trim();
+    const decision = ['yes', 'no', 'edit', 'other'].find((d) => out.startsWith(d)) || 'other';
+    // Final guard: AI cannot turn a numeric/name-laden reply into an approval
+    if ((decision === 'yes' || decision === 'no') && (hasNum || hasName)) {
+      return res.json({ decision: 'other', source: 'guard' });
+    }
+    return res.json({ decision, source: 'llm' });
+  } catch {
+    return res.json({ decision: 'other', source: 'llm_error' });
   }
 });
 
