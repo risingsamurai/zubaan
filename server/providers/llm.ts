@@ -828,8 +828,8 @@ export function getLlmAdapter(requestedProvider?: string): LlmAdapter {
     if (key) return new OpenAiProvider(key, process.env.LLM_MODEL || 'gpt-4o-mini');
   }
 
-  if (provider === 'groq' || (!provider && process.env.GROQ_API_KEY)) {
-    const key = process.env.GROQ_API_KEY;
+  if (provider === 'groq' || (!provider && (process.env.GROQ_API_KEY || process.env.LLM_API_KEY))) {
+    const key = process.env.GROQ_API_KEY || process.env.LLM_API_KEY;
     if (key) return new GroqProvider(key, process.env.LLM_MODEL || 'llama-3.3-70b-versatile');
   }
 

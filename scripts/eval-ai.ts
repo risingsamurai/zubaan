@@ -60,6 +60,7 @@ async function runEval() {
   let adapter: LlmAdapter;
   if (isLive) {
     const hasLiveKey = Boolean(
+      process.env.LLM_API_KEY ||
       process.env.GEMINI_API_KEY ||
       process.env.OPENAI_API_KEY ||
       process.env.GROQ_API_KEY ||

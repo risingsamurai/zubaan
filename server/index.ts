@@ -8,10 +8,16 @@ import { initDb } from './db.js';
 import { seedData } from './seed.js';
 import { apiRouter } from './routes/api.js';
 
-dotenv.config();
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Load root .env or server .env
+const rootEnv = path.resolve(__dirname, '../.env');
+if (fs.existsSync(rootEnv)) {
+  dotenv.config({ path: rootEnv });
+} else {
+  dotenv.config();
+}
 
 const app = express();
 const PORT = process.env.PORT || 4000;
