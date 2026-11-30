@@ -21,15 +21,13 @@ async function runSuite() {
 
   // 1. Create a fresh order for verification
   console.log('[Owner] Creating new order for "Verma ji 8000 ka 3000 advance"...');
-  await ownerPage.evaluate(() => {
-    (window as any).__zubaanRecognizer?.feedFinal('Verma ji 8000 ka 3000 advance', 0.95);
-  });
+  await ownerPage.fill('[data-voice="typed-command-input"]', 'Verma ji 8000 ka 3000 advance');
+  await ownerPage.press('[data-voice="typed-command-input"]', 'Enter');
 
   // Wait for confirmation card & click Haan
-  const haanBtn = ownerPage.locator('button:has-text("Haan (Confirm)"), [data-voice="confirm-yes"]').last();
+  const haanBtn = ownerPage.locator('[data-voice="confirm-yes"]').first();
   await haanBtn.waitFor({ state: 'visible', timeout: 15000 });
   await haanBtn.click();
-  await ownerPage.waitForTimeout(1000);
 
   // Wait until commitment appears in commitments API
   let targetComm: any = null;
@@ -149,7 +147,7 @@ async function runSuite() {
     headers: { 'Content-Type': 'application/json' },
     data: {
       decision: 'haan',
-      audio_base64: 'A'.repeat(8 * 1024 * 1024), // 8MB base64 = 6MB binary
+      audio_base64: 'A'.repeat(6 * 1024 * 1024), // 6MB base64
     },
   });
   const hugeJson = await hugeAudioRes.json();

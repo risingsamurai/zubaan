@@ -1057,6 +1057,7 @@ export const App: React.FC = () => {
                 }}
                 publicBaseUrl={publicBaseUrl}
                 onOpenSettings={() => navigateTo('settings')}
+                onNavigate={(screen) => navigateTo(screen as any)}
               />
             )}
             {currentScreen === 'futuresight' && <FutureSight />}

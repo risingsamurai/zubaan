@@ -5,6 +5,7 @@ interface CommitmentDetailProps {
   onBack: () => void;
   publicBaseUrl?: string;
   onOpenSettings?: () => void;
+  onNavigate?: (screen: string) => void;
 }
 
 export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
@@ -12,6 +13,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
   onBack,
   publicBaseUrl,
   onOpenSettings,
+  onNavigate,
 }) => {
   const [commitment, setCommitment] = useState<any | null>(null);
   const [events, setEvents] = useState<any[]>([]);
@@ -24,6 +26,8 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
   const [copyBlocked, setCopyBlocked] = useState(false);
   const [regeneratingLink, setRegeneratingLink] = useState(false);
   const [regenerateSuccess, setRegenerateSuccess] = useState(false);
+  const [newPartName, setNewPartName] = useState('');
+  const [linkingPart, setLinkingPart] = useState(false);
 
   // Regenerate Link handler
   const handleRegenerateLink = async () => {
@@ -42,6 +46,28 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
       console.error('Failed to regenerate link:', e);
     } finally {
       setRegeneratingLink(false);
+    }
+  };
+
+  // Link Part handler
+  const handleLinkPart = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPartName.trim()) return;
+    setLinkingPart(true);
+    try {
+      const res = await fetch(`/api/commitments/${commitmentId}/dependencies`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newPartName.trim() }),
+      });
+      if (res.ok) {
+        setNewPartName('');
+        fetchCommitmentData();
+      }
+    } catch (err) {
+      console.error('Failed to link part:', err);
+    } finally {
+      setLinkingPart(false);
     }
   };
   const [playingAudioId, setPlayingAudioId] = useState<number | null>(null);
@@ -400,6 +426,120 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
             ))}
           </div>
         )}
+      </div>
+
+      {/* Connected Items Card */}
+      <div className="bg-[#141414] border border-[#262626] rounded-xl p-5 shadow-lg space-y-4">
+        <div className="flex justify-between items-center">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Jude Huye Module (Connected Items)</h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Is order se judi specs, parts, dispute, aur service history.
+            </p>
+          </div>
+        </div>
+
+        {/* 1. Spec row (hidden if empty) */}
+        {commitment?.connected_specs && commitment.connected_specs.length > 0 && (
+          <div className="p-3 bg-[#1A1A1A] border border-[#2F2F2F] rounded-lg flex justify-between items-center text-xs">
+            <div>
+              <span className="font-medium text-white">Design Spec:</span>
+              <span className="text-zinc-300 ml-1.5">{commitment.connected_specs[0].title || 'Spec'}</span>
+              <span className="text-zinc-500 ml-1.5 font-mono">
+                (Rev {commitment.connected_specs[0].current_revision || 1} • {commitment.connected_specs[0].status})
+              </span>
+            </div>
+            <button
+              onClick={() => onNavigate?.('visual-promise')}
+              data-voice="pl-open-spec"
+              className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded font-medium text-xs transition"
+            >
+              VisualPromise Kholo →
+            </button>
+          </div>
+        )}
+
+        {/* 2. Dependencies & Delays row (hidden if empty) */}
+        {commitment?.connected_dependencies && commitment.connected_dependencies.length > 0 && (
+          <div className="p-3 bg-[#1A1A1A] border border-[#2F2F2F] rounded-lg flex justify-between items-center text-xs">
+            <div>
+              <span className="font-medium text-white">Parts & Dependencies:</span>
+              <span className="text-zinc-300 ml-1.5">
+                {commitment.connected_dependencies.map((d: any) => d.name).join(', ')}
+              </span>
+              {commitment.connected_dependencies.some((d: any) => d.status === 'delayed') ? (
+                <span className="text-rose-400 font-medium ml-1.5">
+                  (⚠️ {commitment.connected_dependencies.filter((d: any) => d.status === 'delayed').length} part delayed)
+                </span>
+              ) : (
+                <span className="text-emerald-400 font-mono ml-1.5">(Schedule par)</span>
+              )}
+            </div>
+            <button
+              onClick={() => onNavigate?.('chainmind')}
+              data-voice="pl-open-dependencies"
+              className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded font-medium text-xs transition"
+            >
+              ChainMind Kholo →
+            </button>
+          </div>
+        )}
+
+        {/* 3. Dispute row (hidden if empty) */}
+        {commitment?.connected_dispute && commitment.connected_dispute.status === 'open' && (
+          <div className="p-3 bg-red-950/30 border border-red-500/40 rounded-lg flex justify-between items-center text-xs">
+            <div>
+              <span className="font-bold text-rose-400">⚠️ Active Dispute / Version Conflict:</span>
+              <span className="text-zinc-300 ml-1.5">Grahak ne sharton par aapti darj ki hai.</span>
+            </div>
+            <button
+              onClick={() => onNavigate?.('dispute-twin')}
+              data-voice="pl-open-dispute"
+              className="px-3 py-1 bg-red-900/50 hover:bg-red-800/70 text-rose-200 rounded font-medium text-xs transition"
+            >
+              DisputeTwin Kholo →
+            </button>
+          </div>
+        )}
+
+        {/* 4. Service entries row (hidden if empty) */}
+        {commitment?.connected_service_entries && commitment.connected_service_entries.length > 0 && (
+          <div className="p-3 bg-[#1A1A1A] border border-[#2F2F2F] rounded-lg flex justify-between items-center text-xs">
+            <div>
+              <span className="font-medium text-white">Past Service History:</span>
+              <span className="text-zinc-300 ml-1.5">
+                {commitment.connected_service_entries.length} entries (Last: {commitment.connected_service_entries[0].work_done})
+              </span>
+            </div>
+            <button
+              onClick={() => onNavigate?.('service-dna')}
+              data-voice="pl-open-service"
+              className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded font-medium text-xs transition"
+            >
+              ServiceDNA Kholo →
+            </button>
+          </div>
+        )}
+
+        {/* Link Part Form */}
+        <form onSubmit={handleLinkPart} className="pt-2 border-t border-[#262626] flex gap-2 text-xs">
+          <input
+            type="text"
+            value={newPartName}
+            onChange={(e) => setNewPartName(e.target.value)}
+            data-voice="pl-input-part"
+            placeholder="Part / Material jodein (e.g. Brake pad, Screen glass)..."
+            className="flex-1 bg-[#0A0A0A] border border-[#2F2F2F] rounded px-3 py-1.5 text-white placeholder-gray-500 outline-none focus:border-gray-400 font-mono"
+          />
+          <button
+            type="submit"
+            disabled={linkingPart || !newPartName.trim()}
+            data-voice="pl-link-part"
+            className="px-4 py-1.5 bg-[#1F1F1F] hover:bg-[#2F2F2F] text-white font-medium rounded transition border border-[#333333] disabled:opacity-50"
+          >
+            {linkingPart ? 'Jod rahe hain...' : '+ Part Jodein'}
+          </button>
+        </form>
       </div>
 
       {/* Short Plain-Language Timeline (Newest First) */}

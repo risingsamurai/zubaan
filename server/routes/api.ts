@@ -618,7 +618,118 @@ apiRouter.get('/commitments/:id', (req, res) => {
   `).get(req.params.id) as any;
   if (!row) return res.status(404).json({ error: 'Commitment not found' });
   const tokenInfo = getOrCreateTokenForCommitment(Number(req.params.id), req);
-  res.json({ ...row, ...tokenInfo });
+
+  // Connected module items
+  const connectedDeps = db.prepare(`
+    SELECT d.*, dl.id as link_id
+    FROM dependencies d
+    JOIN dependency_links dl ON dl.dependency_id = d.id
+    WHERE dl.commitment_id = ?
+    ORDER BY d.id DESC
+  `).all(req.params.id);
+
+  const connectedDispute = db.prepare(`
+    SELECT * FROM disputes WHERE commitment_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1
+  `).get(req.params.id) || null;
+
+  const connectedSpecs = db.prepare(`
+    SELECT s.*, sr.fields_json
+    FROM specs s
+    LEFT JOIN spec_revisions sr ON sr.spec_id = s.id AND sr.revision = s.current_revision
+    WHERE s.commitment_id = ?
+    ORDER BY s.id DESC
+  `).all(req.params.id);
+
+  const connectedServiceEntries = row.customer_id ? db.prepare(`
+    SELECT se.*, a.label as asset_label, a.kind as asset_kind
+    FROM service_entries se
+    JOIN assets a ON se.asset_id = a.id
+    WHERE a.customer_id = ?
+    ORDER BY se.id DESC
+  `).all(row.customer_id) : [];
+
+  res.json({
+    ...row,
+    ...tokenInfo,
+    connected_dependencies: connectedDeps,
+    connected_dispute: connectedDispute,
+    connected_specs: connectedSpecs,
+    connected_service_entries: connectedServiceEntries,
+  });
+});
+
+// Link a dependency (part) to a commitment
+apiRouter.post('/commitments/:id/dependencies', (req, res) => {
+  const commitmentId = Number(req.params.id);
+  const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(commitmentId) as any;
+  if (!comm) return res.status(404).json({ error: 'Commitment not found' });
+
+  const { name, dependency_id, expected_date, supplier } = req.body;
+  const now = new Date().toISOString();
+  let depId = dependency_id ? Number(dependency_id) : null;
+
+  if (!depId && name && typeof name === 'string' && name.trim()) {
+    const info = db.prepare(`
+      INSERT INTO dependencies (owner_id, name, kind, status, expected_date, supplier, created_at)
+      VALUES (?, ?, 'part', 'needed', ?, ?, ?)
+    `).run(comm.owner_id || 1, name.trim(), expected_date || null, supplier || 'Supplier', now);
+    depId = Number(info.lastInsertRowid);
+  }
+
+  if (depId) {
+    const exists = db.prepare('SELECT id FROM dependency_links WHERE dependency_id = ? AND commitment_id = ?').get(depId, commitmentId);
+    if (!exists) {
+      db.prepare('INSERT INTO dependency_links (dependency_id, commitment_id) VALUES (?, ?)').run(depId, commitmentId);
+    }
+    broadcastDataChange('dependency.linked');
+    return res.json({ success: true, dependency_id: depId, commitment_id: commitmentId });
+  }
+
+  return res.status(400).json({ error: 'Missing part name or dependency_id' });
+});
+
+// Record a payment directly on a commitment
+apiRouter.post('/commitments/:id/payment', (req, res) => {
+  const commitmentId = Number(req.params.id);
+  const amount = Number(req.body.amount || 0);
+  if (!amount || amount <= 0) {
+    return res.status(400).json({ error: 'Valid payment amount required' });
+  }
+  const comm = db.prepare('SELECT * FROM commitments WHERE id = ?').get(commitmentId) as any;
+  if (!comm) return res.status(404).json({ error: 'Commitment not found' });
+
+  const now = new Date().toISOString();
+  const newBal = comm.balance - amount;
+  const newAdv = (comm.advance_paid || 0) + amount;
+  const newVer = (comm.current_version || 1) + 1;
+  const isOverpayment = newBal < 0;
+
+  db.prepare('UPDATE commitments SET balance = ?, advance_paid = ?, current_version = ?, updated_at = ? WHERE id = ?').run(
+    newBal,
+    newAdv,
+    newVer,
+    now,
+    commitmentId
+  );
+
+  const lastEvent = db.prepare('SELECT hash FROM events WHERE commitment_id = ? ORDER BY version DESC LIMIT 1').get(commitmentId) as { hash: string } | undefined;
+  const prevHash = lastEvent ? lastEvent.hash : 'GENESIS';
+
+  const eventPayload = {
+    action: 'payment.received',
+    amount,
+    new_balance: newBal,
+    overpayment: isOverpayment ? Math.abs(newBal) : 0,
+  };
+  const hash = computeHash(prevHash, eventPayload, '', now);
+
+  db.prepare(`
+    INSERT INTO events (commitment_id, version, type, actor, payload_json, prev_hash, hash, created_at)
+    VALUES (?, ?, 'payment', 'owner', ?, ?, ?, ?)
+  `).run(commitmentId, newVer, JSON.stringify(eventPayload), prevHash, hash, now);
+
+  broadcastDataChange('payment.received');
+  res.json({ success: true, commitment_id: commitmentId, new_balance: newBal, advance_paid: newAdv, hash });
 });
 
 apiRouter.get('/commitments/:id/token', (req, res) => {
@@ -749,19 +860,44 @@ apiRouter.get('/specs', (req, res) => {
 // FutureSight Risk
 apiRouter.get('/risk', (req, res) => {
   const ownerId = Number(req.query.owner_id || 1);
-  const delayedDeps = db.prepare("SELECT * FROM dependencies WHERE owner_id = ? AND status = 'delayed'").all(ownerId) as Array<{ name: string }>;
+  const delayedDeps = db.prepare("SELECT * FROM dependencies WHERE owner_id = ? AND status = 'delayed'").all(ownerId) as Array<{ id: number; name: string }>;
   const commitments = db.prepare("SELECT * FROM commitments WHERE owner_id = ? AND status != 'delivered'").all(ownerId) as Array<{ id: number; customer_name: string; delivery_date: string }>;
 
-  const risks = [];
+  const risks: any[] = [];
+  const handledCommitmentIds = new Set<number>();
+
   if (delayedDeps.length > 0) {
-    for (const c of commitments) {
+    // 1. Linked dependencies
+    const linked = db.prepare(`
+      SELECT dl.commitment_id, c.customer_name, c.delivery_date, d.name as dep_name
+      FROM dependency_links dl
+      JOIN dependencies d ON dl.dependency_id = d.id
+      JOIN commitments c ON dl.commitment_id = c.id
+      WHERE d.status = 'delayed' AND c.status != 'delivered' AND c.owner_id = ?
+    `).all(ownerId) as Array<{ commitment_id: number; customer_name: string; delivery_date: string; dep_name: string }>;
+
+    for (const l of linked) {
+      handledCommitmentIds.add(l.commitment_id);
       risks.push({
-        commitment_id: c.id,
-        customer_name: c.customer_name,
-        delivery_date: c.delivery_date,
-        reason: `Anumaan: ${c.customer_name} ka order risk mein ho sakta hai kyunki ${delayedDeps.map(d => d.name).join(', ')} delayed hai.`,
-        data_used: `Delayed part: ${delayedDeps.map(d => d.name).join(', ')}`,
+        commitment_id: l.commitment_id,
+        customer_name: l.customer_name,
+        delivery_date: l.delivery_date,
+        reason: `Anumaan: ${l.customer_name} ka order risk mein ho sakta hai kyunki part "${l.dep_name}" delayed hai.`,
+        data_used: `Delayed part: ${l.dep_name}`,
       });
+    }
+
+    // 2. Unlinked commitments
+    for (const c of commitments) {
+      if (!handledCommitmentIds.has(c.id)) {
+        risks.push({
+          commitment_id: c.id,
+          customer_name: c.customer_name,
+          delivery_date: c.delivery_date,
+          reason: `Anumaan: ${c.customer_name} ka order risk mein ho sakta hai kyunki ${delayedDeps.map(d => d.name).join(', ')} delayed hai.`,
+          data_used: `Delayed part: ${delayedDeps.map(d => d.name).join(', ')}`,
+        });
+      }
     }
   }
 
@@ -845,10 +981,10 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioU
       });
     }
 
-    // Check oversized base64 audio (5 MB limit)
+    // Check oversized base64 audio (5 MB limit: string length or decoded byte size)
     if (req.body.audio_base64) {
       const cleanBase64 = String(req.body.audio_base64).replace(/^data:audio\/[^;]+;base64,/, '');
-      if (Buffer.byteLength(cleanBase64, 'base64') > 5 * 1024 * 1024) {
+      if (cleanBase64.length > 5 * 1024 * 1024 || Buffer.byteLength(cleanBase64, 'base64') > 5 * 1024 * 1024) {
         return res.status(413).json({
           code: 'AUDIO_TOO_LARGE',
           message: 'Audio bahut lamba hai (5 MB se zyada)',
@@ -956,6 +1092,34 @@ apiRouter.post(['/guest/:token/respond', '/guest/:token/decision'], handleAudioU
       INSERT INTO events (commitment_id, version, type, actor, payload_json, audio_id, prev_hash, hash, created_at)
       VALUES (?, ?, ?, 'customer', ?, ?, ?, ?, ?)
     `).run(commitmentId, newVer, isHaan ? 'acknowledged' : 'disputed', JSON.stringify(eventPayload), audioId, prevHash, hash, now);
+
+    // Sync disputes table for DisputeTwin
+    if (!isHaan) {
+      const ownerVersion = {
+        item: comm.item,
+        total_amount: comm.total_amount,
+        advance_paid: comm.advance_paid,
+        balance: comm.balance,
+        delivery_date: comm.delivery_date,
+      };
+      const customerVersion = {
+        dispute_note: note || 'Customer ne mana kiya / vivaran alag bataya',
+        timestamp: now,
+      };
+      const existingDispute = db.prepare('SELECT id FROM disputes WHERE commitment_id = ?').get(commitmentId);
+      if (!existingDispute) {
+        db.prepare(`
+          INSERT INTO disputes (commitment_id, status, owner_version_json, customer_version_json, created_at)
+          VALUES (?, 'open', ?, ?, ?)
+        `).run(commitmentId, JSON.stringify(ownerVersion), JSON.stringify(customerVersion), now);
+      } else {
+        db.prepare(`
+          UPDATE disputes SET status = 'open', customer_version_json = ?, created_at = ? WHERE commitment_id = ?
+        `).run(JSON.stringify(customerVersion), now, commitmentId);
+      }
+    } else {
+      db.prepare("UPDATE disputes SET status = 'resolved', resolved_at = ? WHERE commitment_id = ?").run(now, commitmentId);
+    }
 
     broadcastDataChange(eventAction);
 

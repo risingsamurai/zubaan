@@ -123,6 +123,48 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     category: 'screen', screen: 'promise-ledger', consequential: true,
     dataVoiceId: 'pl-date',
   },
+  {
+    id: 'promise-ledger.open-spec',
+    labels: { en: 'Open Spec', hi: 'डिज़ाइन स्पेक खोलो' },
+    aliases: ['spec dekho', 'design spec kholo', 'spec kholo', 'open spec'],
+    category: 'screen', screen: 'promise-ledger', consequential: false,
+    dataVoiceId: 'pl-open-spec',
+  },
+  {
+    id: 'promise-ledger.open-dependencies',
+    labels: { en: 'Open Dependencies', hi: 'डिपेंडेंसी और पार्ट्स खोलो' },
+    aliases: ['dependencies dekho', 'parts dekho', 'chainmind kholo', 'open dependencies'],
+    category: 'screen', screen: 'promise-ledger', consequential: false,
+    dataVoiceId: 'pl-open-dependencies',
+  },
+  {
+    id: 'promise-ledger.open-dispute',
+    labels: { en: 'Open Dispute', hi: 'विवाद और मतभेद खोलो' },
+    aliases: ['dispute dekho', 'dispute twin kholo', 'matbhed dekho', 'open dispute'],
+    category: 'screen', screen: 'promise-ledger', consequential: false,
+    dataVoiceId: 'pl-open-dispute',
+  },
+  {
+    id: 'promise-ledger.open-service',
+    labels: { en: 'Open Service History', hi: 'सर्विस इतिहास खोlo' },
+    aliases: ['service record dekho', 'service dna kholo', 'purani service', 'open service'],
+    category: 'screen', screen: 'promise-ledger', consequential: false,
+    dataVoiceId: 'pl-open-service',
+  },
+  {
+    id: 'promise-ledger.input-part',
+    labels: { en: 'Part Name Input', hi: 'पार्ट का नाम लिखो' },
+    aliases: ['part name', 'material name', 'part likho'],
+    category: 'screen', screen: 'promise-ledger', consequential: false,
+    dataVoiceId: 'pl-input-part',
+  },
+  {
+    id: 'promise-ledger.link-part',
+    labels: { en: 'Link Part', hi: 'पार्ट जोड़ो' },
+    aliases: ['part jodo', 'link part', 'dependency jodo'],
+    category: 'screen', screen: 'promise-ledger', consequential: true,
+    dataVoiceId: 'pl-link-part',
+  },
 
   // ═══ ChainMind ═══
   {
