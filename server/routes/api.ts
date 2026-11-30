@@ -1066,3 +1066,41 @@ apiRouter.post('/brain/plan', async (req, res) => {
     });
   }
 });
+
+// POST /api/eval/golden — Export trace as golden case into eval/golden.json
+apiRouter.post('/eval/golden', (req: Request, res: Response) => {
+  try {
+    const { utterance, language, category, expected_steps, needs_clarification, notes } = req.body;
+    if (!utterance || typeof utterance !== 'string') {
+      return res.status(400).json({ error: 'utterance is required' });
+    }
+
+    const goldenPath = path.resolve(__dirname, '../../eval/golden.json');
+    let cases: any[] = [];
+    if (fs.existsSync(goldenPath)) {
+      cases = JSON.parse(fs.readFileSync(goldenPath, 'utf8'));
+    }
+
+    const newCase = {
+      id: `trace-${Date.now()}`,
+      utterance: utterance.trim(),
+      language: language || 'hi',
+      category: category || 'write',
+      expected_steps: Array.isArray(expected_steps) && expected_steps.length > 0 ? expected_steps : [{ tool: 'nav_screen', args: { screen: 'promises' } }],
+      needs_clarification: Boolean(needs_clarification),
+      notes: notes || `Exported from Voice Trace on ${new Date().toISOString()}`,
+    };
+
+    cases.push(newCase);
+    fs.writeFileSync(goldenPath, JSON.stringify(cases, null, 2), 'utf8');
+
+    return res.json({
+      ok: true,
+      case: newCase,
+      totalCases: cases.length,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: `Failed to export golden case: ${err.message}` });
+  }
+});
+

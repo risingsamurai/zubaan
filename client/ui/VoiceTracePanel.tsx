@@ -39,6 +39,7 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [typedInput, setTypedInput] = useState('');
+  const [goldenSavedMsg, setGoldenSavedMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -47,6 +48,51 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
     if (typedInput.trim() && onSendTypedCommand) {
       onSendTypedCommand(typedInput.trim());
       setTypedInput('');
+    }
+  };
+
+  const handleExportGolden = async (targetTrace?: VoiceTraceEntry) => {
+    const trace = targetTrace || (traces.length > 0 ? traces[traces.length - 1] : null);
+    if (!trace) return;
+
+    const utterance = trace.finalTranscript || trace.normalizedText;
+    if (!utterance) return;
+
+    let expected_steps = trace.planJson?.steps;
+    if (!expected_steps || !Array.isArray(expected_steps) || expected_steps.length === 0) {
+      if (trace.executedAction) {
+        expected_steps = [{ tool: trace.executedAction, args: trace.routerJson || {} }];
+      } else {
+        expected_steps = [{ tool: 'nav_screen', args: { screen: 'promises' } }];
+      }
+    }
+
+    let category = 'write';
+    const firstTool = expected_steps[0]?.tool || '';
+    if (firstTool.startsWith('nav_')) category = 'nav';
+    else if (firstTool.startsWith('read_')) category = 'read';
+    else if (firstTool.startsWith('ui_') || firstTool.startsWith('settings_') || firstTool.startsWith('session_')) category = 'ui';
+    else if (expected_steps.length > 1) category = 'compound';
+
+    try {
+      const res = await fetch('/api/eval/golden', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          utterance,
+          language: trace.routerJson?.language || 'hi',
+          category,
+          expected_steps,
+          needs_clarification: Boolean(trace.planJson?.needs_clarification),
+          notes: `Exported from Voice Trace on ${new Date().toISOString()}`,
+        }),
+      });
+      if (res.ok) {
+        setGoldenSavedMsg('✓ Exported to golden.json');
+        setTimeout(() => setGoldenSavedMsg(null), 3000);
+      }
+    } catch (e) {
+      console.error('Failed to export trace as golden case', e);
     }
   };
 
@@ -60,7 +106,7 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
   };
 
   return (
-    <div className="fixed top-14 right-4 z-50 w-[440px] max-w-[95vw] max-h-[85vh] bg-[#121214] text-[#E5E5E5] border border-[#27272A] rounded-md shadow-2xl flex flex-col font-mono text-xs overflow-hidden backdrop-blur-md">
+    <div className="fixed top-14 right-4 z-50 w-[460px] max-w-[95vw] max-h-[85vh] bg-[#121214] text-[#E5E5E5] border border-[#27272A] rounded-md shadow-2xl flex flex-col font-mono text-xs overflow-hidden backdrop-blur-md">
       {/* Header */}
       <div className="p-3 bg-[#18181B] border-b border-[#27272A] flex justify-between items-center">
         <div className="flex items-center gap-2">
@@ -70,13 +116,21 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
           </span>
           <span className="text-[10px] text-zinc-500">({traces.length} events)</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => handleExportGolden()}
+            disabled={traces.length === 0}
+            data-voice="trace-export-golden"
+            className="px-2 py-1 bg-blue-950 hover:bg-blue-900 border border-blue-800 text-blue-200 text-[10px] rounded transition disabled:opacity-40"
+          >
+            {goldenSavedMsg || 'Export trace as golden case'}
+          </button>
           <button
             onClick={handleCopy}
             data-voice="trace-export"
             className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] rounded transition"
           >
-            {copied ? '✓ Copied' : 'Copy as JSON'}
+            {copied ? '✓ Copied' : 'JSON'}
           </button>
           <button
             onClick={onClear}
@@ -209,6 +263,16 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
                     {JSON.stringify(trace.routerJson, null, 2)}
                   </pre>
                 </details>
+
+                <div className="pt-1 flex justify-end">
+                  <button
+                    onClick={() => handleExportGolden(trace)}
+                    data-voice="trace-export-golden"
+                    className="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-800 text-blue-300 border border-zinc-700 hover:border-blue-700 rounded text-[9px] transition"
+                  >
+                    + Export as golden case
+                  </button>
+                </div>
               </div>
             );
           })

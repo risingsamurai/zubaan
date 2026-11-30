@@ -10,7 +10,7 @@ interface TopNavProps {
   onOpenChecklist: () => void;
   onToggleVoiceTrace?: () => void;
   brainMode?: 'ai' | 'classic' | 'auto';
-  llmProvider?: string;
+  lastRealProvider?: string | null;
   fallbackReason?: string | null;
   onOpenSettings?: () => void;
 }
@@ -24,10 +24,15 @@ export const TopNav: React.FC<TopNavProps> = ({
   onOpenChecklist,
   onToggleVoiceTrace,
   brainMode = 'classic',
-  llmProvider,
+  lastRealProvider,
   fallbackReason,
   onOpenSettings,
 }) => {
+  // Requirement 1: Show "AI: <provider>" only when a real provider answered the last request.
+  // When no key is set or the adapter is fake, show "Classic" and NEVER "AI: Fake".
+  const isRealAi = Boolean(lastRealProvider && lastRealProvider !== 'fake' && lastRealProvider !== 'fast_path');
+  const chipLabel = isRealAi ? `AI: ${lastRealProvider}` : 'Classic';
+
   return (
     <header className="sticky top-0 z-40 h-16 bg-[#0A0A0A] border-b border-[#1F1F1F] px-6 md:px-12 flex items-center justify-between">
       {/* Wordmark in light weight */}
@@ -37,20 +42,20 @@ export const TopNav: React.FC<TopNavProps> = ({
           <span className="w-2 h-2 rounded-full bg-[#F5A524] animate-pulse" title="Voice Session Active" />
         )}
 
-        {/* Brain Chip (Section 10) */}
+        {/* Brain Chip (Section 10 & Requirement 1) */}
         <button
           onClick={onOpenSettings}
           data-voice="nav-brain-chip"
           title={
             fallbackReason
               ? `Fell back to Classic: ${fallbackReason}`
-              : `Brain mode: ${brainMode}. Click to open settings.`
+              : isRealAi
+              ? `Active AI Provider: ${lastRealProvider}. Click to open settings.`
+              : `Classic mode (Zero network / rule based). Click to open settings.`
           }
           className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono transition cursor-pointer ${
-            brainMode === 'ai'
+            isRealAi
               ? 'bg-blue-950/40 border-blue-800 text-blue-300 hover:border-blue-600'
-              : brainMode === 'auto'
-              ? 'bg-purple-950/40 border-purple-800 text-purple-300 hover:border-purple-600'
               : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
           }`}
         >
@@ -58,20 +63,12 @@ export const TopNav: React.FC<TopNavProps> = ({
             className={`w-1.5 h-1.5 rounded-full ${
               fallbackReason
                 ? 'bg-amber-400 animate-pulse'
-                : brainMode === 'ai'
+                : isRealAi
                 ? 'bg-blue-400'
-                : brainMode === 'auto'
-                ? 'bg-purple-400'
                 : 'bg-zinc-500'
             }`}
           />
-          <span>
-            {brainMode === 'ai'
-              ? `AI: ${llmProvider || 'Controller'}`
-              : brainMode === 'auto'
-              ? `Auto: ${llmProvider || 'Brain'}`
-              : 'Classic'}
-          </span>
+          <span>{chipLabel}</span>
           {fallbackReason && (
             <span className="text-amber-400 text-[10px]" title={fallbackReason}>
               ⚠

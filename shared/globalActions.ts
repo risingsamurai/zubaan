@@ -218,6 +218,14 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'global-trace',
   },
   {
+    id: 'global.trace-export-golden',
+    labels: { en: 'Export Trace as Golden Case', hi: 'ट्रेस को गोल्डन केस बनाओ' },
+    aliases: ['export trace as golden case', 'export trace', 'trace export golden', 'golden case banao'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'trace-export-golden',
+  },
+  {
     id: 'global.lang',
     labels: { en: 'Select Language', hi: 'भाषा बदलो' },
     aliases: ['bhasha badlo', 'change language', 'language'],

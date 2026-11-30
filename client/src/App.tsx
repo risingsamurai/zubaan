@@ -97,6 +97,7 @@ export const App: React.FC = () => {
   const [brainMode, setBrainMode] = useState<string>('classic');
   const [serverConfig, setServerConfig] = useState<any>({});
   const [lastFallbackReason, setLastFallbackReason] = useState<string | null>(null);
+  const [lastRealProvider, setLastRealProvider] = useState<string | null>(null);
   const [showVoiceTrace, setShowVoiceTrace] = useState<boolean>(false);
   const [voiceTraces, setVoiceTraces] = useState<VoiceTraceEntry[]>([]);
   const [clarificationState, setClarificationState] = useState<{ question: string; options: string[] } | null>(null);
@@ -668,6 +669,16 @@ export const App: React.FC = () => {
         // Check if fast-path or AI execution succeeded
         if (brainData.mode === 'ai' || brainData.mode === 'fast_path') {
           setLastFallbackReason(null);
+          if (
+            brainData.mode === 'ai' &&
+            brainData.telemetry?.provider &&
+            brainData.telemetry.provider !== 'fake' &&
+            brainData.telemetry.provider !== 'fast_path'
+          ) {
+            setLastRealProvider(brainData.telemetry.provider);
+          } else {
+            setLastRealProvider(null);
+          }
           const tCaptionMs = Date.now() - ts;
 
           // Record trace
@@ -747,10 +758,12 @@ export const App: React.FC = () => {
         // If fallback was triggered
         if (brainData.fallback) {
           setLastFallbackReason(brainData.reason || 'AI unavailable');
+          setLastRealProvider(null);
           setPillCaption(`[Classic] Samajh rahe hain...`);
         }
       } catch (err: any) {
         setLastFallbackReason(err.message);
+        setLastRealProvider(null);
         setPillCaption(`[Classic] Samajh rahe hain...`);
       }
     } else {
@@ -912,7 +925,7 @@ export const App: React.FC = () => {
         onOpenChecklist={() => navigateTo('checklist')}
         onToggleVoiceTrace={() => setShowVoiceTrace((prev) => !prev)}
         brainMode={brainMode as any}
-        llmProvider={serverConfig.llm_provider || 'Brain'}
+        lastRealProvider={lastRealProvider}
         fallbackReason={lastFallbackReason}
         onOpenSettings={() => navigateTo('settings')}
       />

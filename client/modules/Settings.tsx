@@ -138,7 +138,9 @@ export const Settings: React.FC = () => {
           <span className="text-gray-300 font-medium">LLM Provider Status:</span>
           <div className="flex items-center gap-2">
             <span className="text-gray-400 font-mono text-[11px]">
-              Provider: {config.llm_provider || 'rules'} ({config.llm_model || 'none'})
+              {config.has_llm_key
+                ? `Provider: ${config.llm_provider || 'openai'} (${config.llm_model || 'gpt-4o-mini'})`
+                : 'Provider: Classic (Rule-based)'}
             </span>
             <span className={`px-2.5 py-0.5 rounded font-mono text-[11px] ${config.has_llm_key ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
               {config.has_llm_key ? 'Key set' : 'Key not set'}

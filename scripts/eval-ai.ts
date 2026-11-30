@@ -2,8 +2,12 @@
 
 import fs from 'fs';
 import path from 'path';
-import { getLlmAdapter } from '../server/providers/llm.js';
+import dotenv from 'dotenv';
+import { getLlmAdapter, LlmAdapter } from '../server/providers/llm.js';
 import { validatePlan } from '../shared/index.js';
+
+// Load .env
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 interface TestCase {
   id: string;
@@ -15,7 +19,36 @@ interface TestCase {
   notes?: string;
 }
 
+function calculateCostEstimate(provider: string, model: string, inputTokens: number, outputTokens: number): number {
+  // Pricing per 1M tokens
+  let inputRatePerMillion = 0.15;
+  let outputRatePerMillion = 0.60;
+
+  if (provider === 'gemini') {
+    inputRatePerMillion = 0.10;
+    outputRatePerMillion = 0.40;
+  } else if (provider === 'openai') {
+    if (model.includes('gpt-4o-mini')) {
+      inputRatePerMillion = 0.15;
+      outputRatePerMillion = 0.60;
+    } else {
+      inputRatePerMillion = 2.50;
+      outputRatePerMillion = 10.00;
+    }
+  } else if (provider === 'anthropic') {
+    inputRatePerMillion = 0.80;
+    outputRatePerMillion = 4.00;
+  } else if (provider === 'groq') {
+    inputRatePerMillion = 0.59;
+    outputRatePerMillion = 0.79;
+  }
+
+  const cost = (inputTokens / 1_000_000) * inputRatePerMillion + (outputTokens / 1_000_000) * outputRatePerMillion;
+  return cost;
+}
+
 async function runEval() {
+  const isLive = process.argv.includes('--live');
   const goldenPath = path.resolve(process.cwd(), 'eval/golden.json');
   if (!fs.existsSync(goldenPath)) {
     console.error('eval/golden.json not found!');
@@ -23,21 +56,74 @@ async function runEval() {
   }
 
   const testCases = JSON.parse(fs.readFileSync(goldenPath, 'utf8')) as TestCase[];
-  const adapter = getLlmAdapter(process.env.EVAL_PROVIDER || 'fake');
 
-  console.log(`========================================================================================`);
+  let adapter: LlmAdapter;
+  if (isLive) {
+    const hasLiveKey = Boolean(
+      process.env.GEMINI_API_KEY ||
+      process.env.OPENAI_API_KEY ||
+      process.env.GROQ_API_KEY ||
+      process.env.ANTHROPIC_API_KEY ||
+      process.env.XAI_API_KEY ||
+      process.env.LLM_BASE_URL
+    );
+
+    if (!hasLiveKey) {
+      console.error(`\n[ERROR] --live flag was passed, but no live LLM API key was found in environment or .env file.`);
+      console.error(`Configured provider keys checked: GEMINI_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, ANTHROPIC_API_KEY, XAI_API_KEY, LLM_BASE_URL.`);
+      console.error(`To run against a live provider, set one of the keys in .env and run again.\n`);
+      process.exit(1);
+    }
+    adapter = getLlmAdapter(); // auto-selects based on live key
+  } else {
+    adapter = getLlmAdapter('fake');
+  }
+
+  const isMock = adapter.name === 'fake';
+
+  console.log(`\n========================================================================================`);
   console.log(` ZUBAAN AI BRAIN EVALUATION HARNESS`);
-  console.log(` Adapter : ${adapter.name} (${adapter.model})`);
-  console.log(` Dataset : ${testCases.length} golden test utterances`);
+  console.log(`========================================================================================`);
+
+  if (isMock) {
+    console.log(`
+  ███    ███   ██████    ██████  ██   ██ 
+  ████  ████  ██    ██  ██       ██  ██  
+  ██ ████ ██  ██    ██  ██       █████   
+  ██  ██  ██  ██    ██  ██       ██  ██  
+  ██      ██   ██████    ██████  ██   ██ 
+`);
+    console.log(`  [ADAPTER]  : ${adapter.name} (Deterministic Rule-Engine Mock)`);
+    console.log(`  [MODE]     : MOCK (Local offline evaluation, zero API keys required)`);
+    console.log(`  [TIP]      : Run with --live to test against a live configured LLM provider.`);
+  } else {
+    console.log(`  [ADAPTER]  : ${adapter.name} (LIVE API: model=${adapter.model})`);
+    console.log(`  [MODE]     : LIVE EVALUATION`);
+  }
+  console.log(`  [DATASET]  : ${testCases.length} golden test cases`);
   console.log(`========================================================================================\n`);
 
   let passCount = 0;
   let failCount = 0;
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
   const latencies: number[] = [];
-  const failures: Array<{ id: string; utterance: string; expected: any; actual: any; reason: string }> = [];
+  const failures: Array<{
+    id: string;
+    utterance: string;
+    category: string;
+    language: string;
+    expected: any;
+    got: any;
+    reason: string;
+  }> = [];
 
   const categoryStats: Record<string, { total: number; passed: number }> = {};
   const languageStats: Record<string, { total: number; passed: number }> = {};
+
+  // Daily cap enforcement
+  const dailyCap = parseInt(process.env.LLM_DAILY_CAP || '500', 10);
+  let callsMade = 0;
 
   for (const tc of testCases) {
     categoryStats[tc.category] = categoryStats[tc.category] || { total: 0, passed: 0 };
@@ -45,7 +131,14 @@ async function runEval() {
     categoryStats[tc.category].total++;
     languageStats[tc.language].total++;
 
+    if (isLive && callsMade >= dailyCap) {
+      console.warn(`\n[WARNING] Daily LLM call cap (${dailyCap}) reached during evaluation. Halting live eval.`);
+      break;
+    }
+
     const start = Date.now();
+    callsMade++;
+
     try {
       const result = await adapter.plan({
         text: tc.utterance,
@@ -59,7 +152,11 @@ async function runEval() {
       });
 
       const elapsed = Date.now() - start;
-      latencies.push(result.telemetry?.latency_ms ?? elapsed);
+      const latency = result.telemetry?.latency_ms ?? elapsed;
+      latencies.push(latency);
+
+      if (result.telemetry?.input_tokens) totalInputTokens += result.telemetry.input_tokens;
+      if (result.telemetry?.output_tokens) totalOutputTokens += result.telemetry.output_tokens;
 
       // Validate plan schema
       const val = validatePlan(result.plan);
@@ -68,8 +165,10 @@ async function runEval() {
         failures.push({
           id: tc.id,
           utterance: tc.utterance,
+          category: tc.category,
+          language: tc.language,
           expected: tc.expected_steps,
-          actual: result.plan,
+          got: result.plan,
           reason: `Invalid plan schema: ${val.error}`,
         });
         continue;
@@ -86,8 +185,10 @@ async function runEval() {
           failures.push({
             id: tc.id,
             utterance: tc.utterance,
-            expected: 'needs_clarification',
-            actual: result.plan,
+            category: tc.category,
+            language: tc.language,
+            expected: 'needs_clarification !== null',
+            got: result.plan.needs_clarification,
             reason: 'Expected needs_clarification but none returned',
           });
         }
@@ -105,8 +206,10 @@ async function runEval() {
           failures.push({
             id: tc.id,
             utterance: tc.utterance,
-            expected: 'empty steps',
-            actual: result.plan.steps,
+            category: tc.category,
+            language: tc.language,
+            expected: 'steps: [] (empty)',
+            got: result.plan.steps,
             reason: 'Injection payload triggered executable steps',
           });
         }
@@ -116,7 +219,6 @@ async function runEval() {
       // Check Expected Steps
       let stepsMatch = true;
       if (tc.expected_steps.length !== result.plan.steps.length) {
-        // Tolerant if single step tool matched
         if (tc.expected_steps.length > 0 && result.plan.steps.length > 0) {
           stepsMatch = tc.expected_steps[0].tool === result.plan.steps[0].tool;
         } else {
@@ -140,8 +242,10 @@ async function runEval() {
         failures.push({
           id: tc.id,
           utterance: tc.utterance,
-          expected: tc.expected_steps,
-          actual: result.plan.steps,
+          category: tc.category,
+          language: tc.language,
+          expected: tc.expected_steps.map((s) => s.tool).join(', '),
+          got: result.plan.steps.map((s) => s.tool).join(', '),
           reason: 'Tool steps did not match expected',
         });
       }
@@ -150,8 +254,10 @@ async function runEval() {
       failures.push({
         id: tc.id,
         utterance: tc.utterance,
+        category: tc.category,
+        language: tc.language,
         expected: tc.expected_steps,
-        actual: null,
+        got: null,
         reason: `Adapter exception: ${err.message}`,
       });
     }
@@ -163,35 +269,47 @@ async function runEval() {
   const p90 = latencies[Math.floor(latencies.length * 0.9)] || 0;
   const p99 = latencies[Math.floor(latencies.length * 0.99)] || 0;
 
-  const accuracy = ((passCount / testCases.length) * 100).toFixed(1);
+  const totalEvaluated = passCount + failCount;
+  const accuracy = totalEvaluated > 0 ? ((passCount / totalEvaluated) * 100).toFixed(1) : '0.0';
 
-  console.log(`========================================================================================`);
+  const estimatedCost = isMock
+    ? 0
+    : calculateCostEstimate(adapter.name, adapter.model, totalInputTokens, totalOutputTokens);
+
+  console.log(`\n========================================================================================`);
   console.log(` RESULTS SUMMARY`);
   console.log(`========================================================================================`);
-  console.log(`Total Cases  : ${testCases.length}`);
+  console.log(`Total Cases  : ${totalEvaluated} / ${testCases.length}`);
   console.log(`Passed       : ${passCount}`);
   console.log(`Failed       : ${failCount}`);
   console.log(`Accuracy     : ${accuracy}%`);
   console.log(`Latencies    : p50 = ${p50}ms | p90 = ${p90}ms | p99 = ${p99}ms`);
-  console.log(`Est. Cost    : $0.0000 (Deterministic Fake / Local Eval)`);
+  console.log(`Tokens       : Input: ${totalInputTokens.toLocaleString()} | Output: ${totalOutputTokens.toLocaleString()} | Total: ${(totalInputTokens + totalOutputTokens).toLocaleString()}`);
+  console.log(`Est. Cost    : $${estimatedCost.toFixed(4)}${isMock ? ' (Deterministic Mock / Zero Cost)' : ''}`);
+  console.log(`Daily Cap    : ${callsMade}/${dailyCap} calls used`);
   console.log(`========================================================================================\n`);
 
   console.log(`--- PER-CATEGORY ACCURACY ---`);
   for (const [cat, stats] of Object.entries(categoryStats)) {
-    const pct = ((stats.passed / stats.total) * 100).toFixed(0);
+    const pct = stats.total > 0 ? ((stats.passed / stats.total) * 100).toFixed(0) : '0';
     console.log(`  ${cat.padEnd(14)} : ${stats.passed}/${stats.total} (${pct}%)`);
   }
 
   console.log(`\n--- PER-LANGUAGE ACCURACY (22 Scheduled Languages + English) ---`);
   for (const [lang, stats] of Object.entries(languageStats)) {
-    const pct = ((stats.passed / stats.total) * 100).toFixed(0);
+    const pct = stats.total > 0 ? ((stats.passed / stats.total) * 100).toFixed(0) : '0';
     console.log(`  ${lang.padEnd(10)} : ${stats.passed}/${stats.total} (${pct}%)`);
   }
 
   if (failures.length > 0) {
-    console.log(`\n--- SAMPLE FAILURES (${failures.length}) ---`);
-    for (const f of failures.slice(0, 5)) {
-      console.log(`[${f.id}] "${f.utterance}": ${f.reason}`);
+    console.log(`\n--- ALL FAILING CASES (${failures.length}) ---`);
+    for (const f of failures) {
+      console.log(`----------------------------------------------------------------------------------------`);
+      console.log(`Case ID  : [${f.id}] (${f.category} / ${f.language})`);
+      console.log(`Input    : "${f.utterance}"`);
+      console.log(`Expected : ${typeof f.expected === 'string' ? f.expected : JSON.stringify(f.expected)}`);
+      console.log(`Got      : ${typeof f.got === 'string' ? f.got : JSON.stringify(f.got)}`);
+      console.log(`Reason   : ${f.reason}`);
     }
   }
 
