@@ -440,6 +440,34 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     category: 'screen', screen: 'settings', consequential: false,
     dataVoiceId: 'st-test-ai',
   },
+  {
+    id: 'settings.test-voice-hi',
+    labels: { en: 'Test Hindi Voice', hi: 'हिन्दी आवाज़ टेस्ट' },
+    aliases: ['hindi awaaz test', 'test hindi voice'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-test-voice-hi',
+  },
+  {
+    id: 'settings.test-voice-kn',
+    labels: { en: 'Test Kannada Voice', hi: 'कन्नड़ आवाज़ टेस्ट' },
+    aliases: ['kannada awaaz test', 'test kannada voice'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-test-voice-kn',
+  },
+  {
+    id: 'settings.test-voice-mr',
+    labels: { en: 'Test Marathi Voice', hi: 'मराठी आवाज़ टेस्ट' },
+    aliases: ['marathi awaaz test', 'test marathi voice'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-test-voice-mr',
+  },
+  {
+    id: 'settings.test-voice-en',
+    labels: { en: 'Test English Voice', hi: 'अंग्रेज़ी आवाज़ टेस्ट' },
+    aliases: ['english awaaz test', 'test english voice'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-test-voice-en',
+  },
 
   // ═══ Checklist ═══
   {

@@ -1,6 +1,6 @@
 // shared/index.ts — Public API
 export { normalize, convertDigits, replaceAliases, DEVANAGARI_ALIASES, FILLERS } from './normalize.js';
-export { parseNumbers, extractNumber, numberToHindiWords, parseDigitToken } from './numbers.js';
+export { parseNumbers, extractNumber, numberToHindiWords, numberToWords, parseDigitToken } from './numbers.js';
 export type { ParsedNumber } from './numbers.js';
 export { parseDates, extractDate, formatDate, addDays, getToday } from './dates.js';
 export type { ParsedDate } from './dates.js';

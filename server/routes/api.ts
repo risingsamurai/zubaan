@@ -36,7 +36,7 @@ const handleAudioUpload = (req: Request, res: Response, next: any) => {
   });
 };
 import { computeHash, verifyChain, type StoredEvent } from '../hashchain.js';
-import { createProposal, getPendingProposal, generateReadbackText } from '../assistant.js';
+import { createProposal, getPendingProposal, generateReadbackText, routeMessage } from '../assistant.js';
 import { seedData } from '../seed.js';
 import { route as sharedRoute, validatePlan, checkFastPath } from '@zubaan/shared';
 import {
@@ -289,7 +289,7 @@ apiRouter.post('/demo-reset', (req, res) => {
 
 // POST /api/route (Voice / typed-command router endpoint)
 apiRouter.post('/route', (req, res) => {
-  const { text, owner_id = 1 } = req.body;
+  const { text, owner_id = 1, language } = req.body;
   if (!text || typeof text !== 'string') {
     return res.status(400).json({ error: 'Text required' });
   }
@@ -304,14 +304,14 @@ apiRouter.post('/route', (req, res) => {
         route: result,
         executed_proposal: confirmed,
         auto_send: result.intent === 'confirm.yes_and_send',
-        message: 'Ho gaya aur tamper-evident record ban gaya.',
+        message: routeMessage('done', language),
       });
     } else if (result.intent === 'confirm.ask_first') {
       return res.json({
         route: result,
         pending_proposal: pending,
         ask_confirmation_first: true,
-        message: 'Pehle confirm karein, haan?',
+        message: routeMessage('ask_confirm', language),
       });
     } else if (result.intent === 'confirm.no') {
       db.prepare("UPDATE proposals SET status = 'rejected', resolved_at = ? WHERE id = ?").run(
@@ -321,7 +321,7 @@ apiRouter.post('/route', (req, res) => {
       return res.json({
         route: result,
         cancelled_proposal: pending,
-        message: 'Radd kiya gaya.',
+        message: routeMessage('cancelled', language),
       });
     } else if (result.intent === 'confirm.edit') {
       const payload = pending.payload;
@@ -340,7 +340,7 @@ apiRouter.post('/route', (req, res) => {
       if (result.entities.delivery_date) {
         payload.delivery_date = result.entities.delivery_date;
       }
-      const newReadback = generateReadbackText(pending.kind, payload);
+      const newReadback = generateReadbackText(pending.kind, payload, language);
       db.prepare("UPDATE proposals SET payload_json = ?, readback_text = ? WHERE id = ?").run(
         JSON.stringify(payload),
         newReadback,
@@ -374,7 +374,7 @@ apiRouter.post('/route', (req, res) => {
       }
     }
 
-    proposal = createProposal(owner_id, actionClause.intent, entities);
+    proposal = createProposal(owner_id, actionClause.intent, entities, language);
   }
 
   // Handle replay query: "Sharma ji ne kya bola tha" (item 5)
@@ -414,7 +414,7 @@ apiRouter.post('/route', (req, res) => {
           audio_sha256: audioSha,
           audio_url: audioUrl,
         },
-        message: `Customer ${comm.customer_name} ki clip aur hash ${comm.event_hash.slice(0, 8)} mil gayi.`,
+        message: routeMessage('replay_found', language, { name: comm.customer_name, hash: comm.event_hash.slice(0, 8) }),
       });
     }
   }

@@ -1,17 +1,22 @@
 import React, { useEffect, useState } from 'react';
+import type { Language } from '@zubaan/shared';
+import { t } from '@zubaan/shared';
 
 interface EditorialActionCardProps {
   proposal: any | null;
   onConfirm: () => void;
   onReject: () => void;
+  language?: Language;
 }
 
 export const EditorialActionCard: React.FC<EditorialActionCardProps> = ({
   proposal,
   onConfirm,
   onReject,
+  language = 'hi-IN',
 }) => {
   const [timeLeft, setTimeLeft] = useState(60);
+  const strings = t(language);
 
   useEffect(() => {
     if (!proposal) return;
@@ -112,14 +117,14 @@ export const EditorialActionCard: React.FC<EditorialActionCardProps> = ({
           data-voice="confirm-no"
           className="px-5 py-2 rounded-[2px] bg-gray-100 hover:bg-gray-200 text-xs font-medium text-[#0A0A0A] transition"
         >
-          Nahi (Cancel)
+          {strings.confirmNo}
         </button>
         <button
           onClick={onConfirm}
           data-voice="confirm-yes"
           className="px-6 py-2 rounded-[2px] bg-[#0A0A0A] hover:bg-[#222] text-xs font-medium text-white transition"
         >
-          Haan (Confirm)
+          {strings.confirmYes}
         </button>
       </div>
     </div>

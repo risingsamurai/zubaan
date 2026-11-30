@@ -100,6 +100,26 @@ export interface I18nStrings {
   error: string;
   syncPending: string;
   connectionLost: string;
+
+  // Spoken & Action Feedback
+  notUnderstood: string;
+  suggestionsPrompt: string;
+  navigatedBack: string;
+  orderAdded: string;
+  cancelled: string;
+  errorOccurred: string;
+  confirmYes: string;
+  confirmNo: string;
+  interimWait: string;
+  noVoiceNotice: string;
+  helpPrompt: string;
+  aiModeOn: string;
+  classicModeOn: string;
+  autoModeOn: string;
+  aiSlowNotice: string;
+  deviceVoiceCheck: string;
+  testVoice: string;
+  testPhrase: string;
 }
 
 const hi: I18nStrings = {
@@ -187,6 +207,25 @@ const hi: I18nStrings = {
   error: 'कुछ गड़बड़ हुई',
   syncPending: 'सिंक बाकी है',
   connectionLost: 'कनेक्शन नहीं है, रिकॉर्डिंग सेव हो रही है',
+
+  notUnderstood: 'समझ नहीं आया',
+  suggestionsPrompt: 'समझ नहीं आया। क्या बोलना चाहते हैं?',
+  navigatedBack: 'वापस किया',
+  orderAdded: 'नया ऑर्डर जुड़ गया',
+  cancelled: 'रद्द कर दिया',
+  errorOccurred: 'त्रुटि हुई',
+  confirmYes: 'हाँ (पुष्टि)',
+  confirmNo: 'नहीं (रद्द)',
+  interimWait: 'एक सेकंड...',
+  noVoiceNotice: 'इस डिवाइस पर {lang} आवाज़ उपलब्ध नहीं है',
+  helpPrompt: 'आप नया ऑर्डर, पेमेंट, हिस्ट्री, या कोई भी मॉड्यूल खोलने के लिए बोल सकते हैं',
+  aiModeOn: 'एआई मोड चालू किया',
+  classicModeOn: 'क्लासिक मोड चालू किया',
+  autoModeOn: 'ऑटो मोड चालू किया',
+  aiSlowNotice: 'एआई धीमा है, क्लासिक मोड इस्तेमाल हुआ',
+  deviceVoiceCheck: 'डिवाइस वॉइस चेक',
+  testVoice: 'टेस्ट वॉइस',
+  testPhrase: 'नमस्ते, यह आवाज़ परीक्षण है',
 };
 
 const en: I18nStrings = {
@@ -274,34 +313,239 @@ const en: I18nStrings = {
   error: 'Something went wrong',
   syncPending: 'Sync pending',
   connectionLost: 'No connection. Recording is being saved locally.',
+
+  notUnderstood: "I didn't understand",
+  suggestionsPrompt: "I didn't understand. What would you like to do?",
+  navigatedBack: 'Went back',
+  orderAdded: 'New order added',
+  cancelled: 'Cancelled',
+  errorOccurred: 'An error occurred',
+  confirmYes: 'Yes (Confirm)',
+  confirmNo: 'No (Cancel)',
+  interimWait: 'One moment...',
+  noVoiceNotice: 'No voice available for {lang} on this device',
+  helpPrompt: 'You can say new order, payment, history, or open any module',
+  aiModeOn: 'AI mode activated',
+  classicModeOn: 'Classic mode activated',
+  autoModeOn: 'Auto mode activated',
+  aiSlowNotice: 'AI response slow, classic mode used',
+  deviceVoiceCheck: 'Device Voice Check',
+  testVoice: 'Test Voice',
+  testPhrase: 'Hello, voice working',
 };
 
 const kn: I18nStrings = {
-  ...en,
+  /* unreviewed by native speaker */
   listening: 'ಕೇಳುತ್ತಿದ್ದೇನೆ',
   thinking: 'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ',
   speaking: 'ಹೇಳುತ್ತಿದ್ದೇನೆ',
   idle: 'ಸಿದ್ಧ',
+  sessionStarted: 'ಪ್ರಾರಂಭವಾಯಿತು',
+  sessionStopped: 'ನಿಲ್ಲಿಸಲಾಗಿದೆ',
+  silencePrompt: 'ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ',
+  silenceTimeout: 'ಯಾವುದೇ ಇನ್‌ಪುಟ್ ಬಂದಿಲ್ಲ. ಮುಂದುವರಿಸಲು ಮಾತನಾಡಿ.',
+  retryPrompt: 'ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ',
+  micDenied: 'ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ',
+  micDeniedDetail: 'ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ, ನಂತರ ರಿಫ್ರೆಶ್ ಮಾಡಿ.',
+  speechUnsupported: 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.',
+  offline: 'ಸಂಪರ್ಕವಿಲ್ಲ, ರೆಕಾರ್ಡಿಂಗ್ ಉಳಿಸಲಾಗುತ್ತಿದೆ',
+  providerFailed: 'ಧ್ವನಿ ಸೇವೆ ವಿಫಲವಾಗಿದೆ, ಬ್ರೌಸರ್ ಬಳಸಲಾಗುತ್ತಿದೆ',
+  noTtsVoice: 'ಈ ಭಾಷೆಗೆ ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ',
+
   confirmPrompt: 'ಸರಿ ಇದೆಯೇ?',
   confirmed: 'ಆಯಿತು',
-  rejected: 'ರದ್ದು',
+  rejected: 'ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ',
+  expired: 'ಸಮಯ ಮುಗಿದಿದೆ',
+  unclear: 'ಅರ್ಥವಾಗಲಿಲ್ಲ. ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
+  whatWrong: 'ಏನು ತಪ್ಪಾಗಿದೆ?',
+
   home: 'ಮುಖಪುಟ',
+  back: 'ಹಿಂದೆ',
   help: 'ಸಹಾಯ',
+  helpIntro: 'ನೀವು ಹೀಗೆ ಹೇಳಬಹುದು:',
+
+  newOrder: 'ಹೊಸ ಆದೇಶ',
+  payment: 'ಪಾವತಿ',
+  dateChange: 'ದಿನಾಂಕ ಬದಲಾವಣೆ',
+  history: 'ಇತಿಹಾಸ',
+  verify: 'ಪರಿಶೀಲಿಸಿ',
+  verifyValid: 'ದಾಖಲೆ ಸರಿಯಾಗಿದೆ — ಎಲ್ಲಾ ಹ್ಯಾಶ್‌ಗಳು ಹೊಂದಿಕೆಯಾಗುತ್ತವೆ',
+  verifyInvalid: 'ದಾಖಲೆಯಲ್ಲಿ ದೋಷವಿದೆ — ಆವೃತ್ತಿ {version} ನಲ್ಲಿ',
+  replay: 'ಮರುಪ್ಲೇ',
+
+  statusPrivateNote: 'ನಿಮ್ಮ ಟಿಪ್ಪಣಿ ಮಾತ್ರ',
+  statusShared: 'ಕಳುಹಿಸಲಾಗಿದೆ, ಉತ್ತರವಿಲ್ಲ',
+  statusAcknowledged: 'ಇಬ್ಬರೂ ಒಪ್ಪಿಕೊಂಡಿದ್ದಾರೆ',
+  statusDisputed: 'ವಿವಾದ: ಎರಡು ಆವೃತ್ತಿಗಳು',
+  statusNotDelivered: 'ತಲುಪಿಲ್ಲ',
+
+  askCustomer: 'ಯಾವ ಗ್ರಾಹಕರು?',
+  askAmount: 'ಎಷ್ಟು ಮೊತ್ತ?',
+  askDelivery: 'ವಿತರಣೆ ಯಾವಾಗ?',
+  askWho: 'ಯಾರಿಗೆ ಕಳುಹಿಸಬೇಕು?',
+  whichCustomer: 'ಯಾವ {name}?',
+
+  sendPrompt: 'WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಲು ಒಂದು ಟ್ಯಾಪ್ ಮಾಡಿ',
+  linkCopied: 'ಲಿಂಕ್ ನಕಲಿಸಲಾಗಿದೆ',
+  sendFailed: 'ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ',
+
   consentLine: 'ನಿಮ್ಮ ಧ್ವನಿ ಈ ದಾಖಲೆಯಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ',
+  customerSummary: 'ನಿಮ್ಮ ಸಾರಾಂಶ',
+  customerApproved: 'ನೀವು ಅನುಮೋದಿಸಿದ್ದೀರಿ',
+  customerRejected: 'ನೀವು ನಿರಾಕರಿಸಿದ್ದೀರಿ',
+
+  promiseLedger: 'Promise Ledger',
+  chainMind: 'ChainMind',
+  futureSight: 'FutureSight',
+  visualPromise: 'VisualPromise',
+  disputeTwin: 'DisputeTwin',
+  serviceDna: 'ServiceDNA',
+  jobCard: 'Job Card',
+  dailyHisaab: 'Daily Hisaab',
+  stockParts: 'Stock & Parts',
+  reminders: 'Reminders',
+  quote: 'Quote',
+  broadcast: 'Broadcast',
+
+  riskLabel: 'ಅಂದಾಜು',
+  briefingTitle: 'ಬೆಳಗಿನ ವಿವರಣೆ',
+
+  debugPanel: 'ಡೀಬಗ್ ಪ್ಯಾನೆಲ್',
+
+  cancel: 'ರದ್ದು',
+  save: 'ಉಳಿಸಿ',
+  send: 'ಕಳುಹಿಸಿ',
+  close: 'ಮುಚ್ಚಿ',
+  loading: 'ಲೋಡ್ ಆಗುತ್ತಿದೆ...',
+  error: 'ದೋಷ ಸಂಭವಿಸಿದೆ',
+  syncPending: 'ಸಿಂಕ್ ಬಾಕಿ ಇದೆ',
+  connectionLost: 'ಸಂಪರ್ಕವಿಲ್ಲ, ರೆಕಾರ್ಡಿಂಗ್ ಉಳಿಸಲಾಗುತ್ತಿದೆ',
+
+  notUnderstood: 'ಅರ್ಥವಾಗಲಿಲ್ಲ',
+  suggestionsPrompt: 'ಅರ್ಥವಾಗಲಿಲ್ಲ. ನೀವು ಏನು ಹೇಳಲು ಬಯಸುತ್ತೀರಿ?',
+  navigatedBack: 'ಹಿಂದೆ ಹೋಯಿತು',
+  orderAdded: 'ಹೊಸ ಆದೇಶ ಸೇರಿಸಲಾಗಿದೆ',
+  cancelled: 'ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ',
+  errorOccurred: 'ದೋಷ ಸಂಭವಿಸಿದೆ',
+  confirmYes: 'ಹೌದು (ದೃಢೀಕರಿಸಿ)',
+  confirmNo: 'ಇಲ್ಲ (ರದ್ದು)',
+  interimWait: 'ಒಂದು ಕ್ಷಣ...',
+  noVoiceNotice: 'ಈ ಸಾಧನದಲ್ಲಿ {lang} ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ',
+  helpPrompt: 'ನೀವು ಹೊಸ ಆದೇಶ, ಪಾವತಿ, ಇತಿಹಾಸ ಅಥವಾ ಯಾವುದೇ ಮಾಡ್ಯೂಲ್ ತೆರೆಯಲು ಹೇಳಬಹುದು',
+  aiModeOn: 'ಎಐ ಮೋಡ್ ಸಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ',
+  classicModeOn: 'ಕ್ಲಾಸಿಕ್ ಮೋಡ್ ಸಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ',
+  autoModeOn: 'ಆಟೋ ಮೋಡ್ ಸಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ',
+  aiSlowNotice: 'ಎಐ ಪ್ರತಿಕ್ರಿಯೆ ನಿಧಾನವಾಗಿದೆ, ಕ್ಲಾಸಿಕ್ ಮೋಡ್ ಬಳಸಲಾಗಿದೆ',
+  deviceVoiceCheck: 'ಸಾಧನ ಧ್ವನಿ ಪರಿಶೀಲನೆ',
+  testVoice: 'ಧ್ವನಿ ಪರೀಕ್ಷಿಸಿ',
+  testPhrase: 'ನಮಸ್ಕಾರ, ಧ್ವನಿ ಕೆಲಸಮಾಡುತ್ತಿದೆ',
 };
 
 const mr: I18nStrings = {
-  ...en,
+  /* unreviewed by native speaker */
   listening: 'ऐकत आहे',
   thinking: 'विचार करत आहे',
   speaking: 'बोलत आहे',
   idle: 'तयार',
+  sessionStarted: 'सुरू झाले',
+  sessionStopped: 'थांबवले',
+  silencePrompt: 'मी ऐकत आहे',
+  silenceTimeout: 'कोणताही आवाज आला नाही. पुन्हा सुरू करण्यासाठी बोला.',
+  retryPrompt: 'कृपया पुन्हा बोला',
+  micDenied: 'मायक्रोफोन परवानगी नाकारली',
+  micDeniedDetail: 'ब्राउझर सेटिंग्जमध्ये जाऊन मायक्रोफोन परवानगी द्या, नंतर पेज रिफ्रेश करा.',
+  speechUnsupported: 'या ब्राउझरमध्ये आवाज ओळख कार्य करत नाही.',
+  offline: 'कनेक्शन नाही, रेकॉर्डिंग जतन केले जात आहे',
+  providerFailed: 'आवाज सेवा अयशस्वी, ब्राउझर वापरत आहे',
+  noTtsVoice: 'या भाषेसाठी आवाज उपलब्ध नाही',
+
   confirmPrompt: 'बरोबर आहे का?',
-  confirmed: 'झालं',
-  rejected: 'रद्द',
+  confirmed: 'झाले',
+  rejected: 'रद्द केले',
+  expired: 'वेळ संपली',
+  unclear: 'समजले नाही. कृपया होय किंवा नाही बोला.',
+  whatWrong: 'काय चुकले आहे?',
+
   home: 'मुख्यपृष्ठ',
+  back: 'मागे',
   help: 'मदत',
+  helpIntro: 'तुम्ही हे बोलू शकता:',
+
+  newOrder: 'नवीन ऑर्डर',
+  payment: 'पेमेंट',
+  dateChange: 'तारीख बदल',
+  history: 'इतिहास',
+  verify: 'पडताळणी',
+  verifyValid: 'नोंद बरोबर आहे — सर्व हॅश जुळत आहेत',
+  verifyInvalid: 'नोंदीमध्ये त्रुटी आढळली — आवृत्ती {version} वर',
+  replay: 'पुन्हा ऐका',
+
+  statusPrivateNote: 'केवळ तुमची नोंद',
+  statusShared: 'पाठवले, अद्याप उत्तर नाही',
+  statusAcknowledged: 'दोघांनी मान्य केले',
+  statusDisputed: 'विवाद: दोन आवृत्त्या',
+  statusNotDelivered: 'पोहोचले नाही',
+
+  askCustomer: 'कोणत्या ग्राहकाचे?',
+  askAmount: 'किती रक्कम?',
+  askDelivery: 'डिलिव्हरी कधी?',
+  askWho: 'कोणाला पाठवू?',
+  whichCustomer: 'कोणते {name}?',
+
+  sendPrompt: 'व्हॉट्सॲपवर पाठवण्यासाठी एक टॅप करा',
+  linkCopied: 'लिंक कॉपी झाली',
+  sendFailed: 'पाठवण्यात त्रुटी आली',
+
   consentLine: 'तुमचा आवाज या रेकॉर्डमध्ये जतन केला जाईल',
+  customerSummary: 'तुमचा सारांश',
+  customerApproved: 'तुम्ही मंजूर केले',
+  customerRejected: 'तुम्ही नकार दिला',
+
+  promiseLedger: 'Promise Ledger',
+  chainMind: 'ChainMind',
+  futureSight: 'FutureSight',
+  visualPromise: 'VisualPromise',
+  disputeTwin: 'DisputeTwin',
+  serviceDna: 'ServiceDNA',
+  jobCard: 'Job Card',
+  dailyHisaab: 'Daily Hisaab',
+  stockParts: 'Stock & Parts',
+  reminders: 'Reminders',
+  quote: 'Quote',
+  broadcast: 'Broadcast',
+
+  riskLabel: 'अंदाज',
+  briefingTitle: 'सकाळची माहिती',
+
+  debugPanel: 'डीबग पॅनेल',
+
+  cancel: 'रद्द करा',
+  save: 'जतन करा',
+  send: 'पाठवा',
+  close: 'बंद करा',
+  loading: 'लोड होत आहे...',
+  error: 'काहीतरी चूक झाली',
+  syncPending: 'सिंक प्रलंबित',
+  connectionLost: 'कनेक्शन नाही, रेकॉर्डिंग जतन केले जात आहे',
+
+  notUnderstood: 'समजले नाही',
+  suggestionsPrompt: 'समजले नाही. आपल्याला काय बोलायचे आहे?',
+  navigatedBack: 'मागे गेले',
+  orderAdded: 'नवीन ऑर्डर जोडली गेली',
+  cancelled: 'रद्द केले',
+  errorOccurred: 'त्रुटी आढळली',
+  confirmYes: 'होय (निश्चित करा)',
+  confirmNo: 'नाही (रद्द)',
+  interimWait: 'एक सेकंद...',
+  noVoiceNotice: 'या डिव्हाइसवर {lang} आवाज उपलब्ध नाही',
+  helpPrompt: 'तुम्ही नवीन ऑर्डर, पेमेंट, इतिहास किंवा कोणतेही मॉड्यूल उघडण्यासाठी सांगू शकता',
+  aiModeOn: 'एआय मोड सुरू केला',
+  classicModeOn: 'क्लासिक मोड सुरू केला',
+  autoModeOn: 'ऑटो मोड सुरू केला',
+  aiSlowNotice: 'एआय प्रतिसाद सावकाश आहे, क्लासिक मोड वापरला गेला',
+  deviceVoiceCheck: 'डिव्हाइस आवाज पडताळणी',
+  testVoice: 'आवाज तपासा',
+  testPhrase: 'नमस्कार, आवाज चालू आहे',
 };
 
 const strings: Record<Language, I18nStrings> = {

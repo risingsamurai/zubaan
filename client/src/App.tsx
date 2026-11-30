@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { SessionState, Language, RouterResult, PartialDraftResult } from '@zubaan/shared';
 import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
-  actionRegistry, getAllGlobalActions, SCREEN_ACTIONS,
+  actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey,
 } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
 import { Speaker } from '../voice/speaker.js';
@@ -112,6 +112,7 @@ export const App: React.FC = () => {
   // Suggestions overlay
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [noVoiceBanner, setNoVoiceBanner] = useState<{ text: string; lang: string } | null>(null);
 
   const recognizerRef = useRef<RobustRecognizer | null>(null);
   const speakerRef = useRef<Speaker | null>(null);
@@ -144,7 +145,7 @@ export const App: React.FC = () => {
   const resumeListening = useCallback(() => {
     if (!sessionActiveRef.current) return;
     setSessionState('LISTENING');
-    setPillCaption('Sun rahe hain...');
+    setPillCaption(t(language).listening + '...');
     setShowSuggestions(false);
     // Small delay to let TTS finish and avoid echo
     setTimeout(() => {
@@ -161,9 +162,28 @@ export const App: React.FC = () => {
     setLastAction(`nav:${screen}`);
   }, [currentScreen]);
 
+  // ── Language change handler ──
+  const handleLanguageChange = useCallback((newLang: Language) => {
+    setLanguage(newLang);
+    speakerRef.current?.setLang(newLang);
+    if (sessionActiveRef.current) {
+      recognizerRef.current?.start(newLang);
+    }
+  }, []);
+
   // ── Initialize voice engine ──
   useEffect(() => {
-    speakerRef.current = new Speaker(language);
+    const spk = new Speaker(language);
+    spk.setCallbacks(
+      () => setSessionState('SPEAKING'),
+      () => resumeListening(),
+      (lang, text) => {
+        setNoVoiceBanner({ text, lang });
+        setPillCaption(text);
+        setTimeout(() => setNoVoiceBanner(null), 5000);
+      }
+    );
+    speakerRef.current = spk;
 
     const rec = new RobustRecognizer({
       onInterim: (text) => {
@@ -232,7 +252,7 @@ export const App: React.FC = () => {
       sessionActiveRef.current = true;
       recognizerRef.current?.start(language);
       setSessionState('LISTENING');
-      setPillCaption('Sun rahe hain...');
+      setPillCaption(t(language).listening + '...');
     } else {
       // STOP session
       sessionActiveRef.current = false;
@@ -263,11 +283,11 @@ export const App: React.FC = () => {
 
     // ── Session stop ──
     if (routeResult.intent === 'session.stop') {
-      setPillCaption('Band kar diya');
+      setPillCaption(t(language).sessionStopped);
       sessionActiveRef.current = false;
       recognizerRef.current?.stop('Voice: "band karo"');
       setSessionState('IDLE');
-      speakerRef.current?.speak('Band kar diya');
+      speakerRef.current?.speak(t(language).sessionStopped);
       return;
     }
 
@@ -305,8 +325,8 @@ export const App: React.FC = () => {
       flashVoiceControl('global-back');
       const target = previousScreen || 'home';
       navigateTo(target);
-      setPillCaption('Wapas');
-      await speakAndResume('Wapas');
+      setPillCaption(t(language).navigatedBack);
+      await speakAndResume(t(language).navigatedBack);
       return;
     }
 
@@ -315,8 +335,8 @@ export const App: React.FC = () => {
       const newLang = routeResult.entities.language as Language;
       setLanguage(newLang);
       speakerRef.current?.setLang(newLang);
-      setPillCaption(`Bhasha: ${newLang}`);
-      await speakAndResume('Bhasha badal di');
+      setPillCaption(`Language: ${newLang}`);
+      await speakAndResume(t(newLang).confirmed);
       return;
     }
 
@@ -330,16 +350,16 @@ export const App: React.FC = () => {
 
     // ── Help ──
     if (routeResult.intent === 'help') {
-      setPillCaption('Order, payment, history, navigate, scroll...');
-      await speakAndResume('Aap bol sakte hain naya order, payment, history, ya koi bhi module kholo');
+      setPillCaption(t(language).help);
+      await speakAndResume(t(language).helpPrompt);
       return;
     }
 
     // ── Hisaab ──
     if (routeResult.intent === 'hisaab') {
       navigateTo('daily-hisaab');
-      setPillCaption('Daily Hisaab');
-      await speakAndResume('Hisaab khul gaya');
+      setPillCaption(t(language).dailyHisaab);
+      await speakAndResume(t(language).dailyHisaab);
       return;
     }
 
@@ -349,14 +369,14 @@ export const App: React.FC = () => {
       setPillCaption(`[${hash_badge}] ${customer_name}: "${transcript}"`);
       if (customer_name) setSelectedCustomer(customer_name);
       setReplayAudio(data.replay);
-      await speakAndResume(`${customer_name} ki clip. ${transcript}`);
+      await speakAndResume(`${customer_name} — ${t(language).replay}`);
       return;
     }
 
     // ── Pending proposal (consequential action) ──
     if (data.pending_proposal) {
       setPendingProposal(data.pending_proposal);
-      const readback = data.pending_proposal.readback_text || 'Sahi hai?';
+      const readback = data.pending_proposal.readback_text || t(language).confirmPrompt;
       setPillCaption(readback.slice(0, 60));
       setSessionState('SPEAKING');
       recognizerRef.current?.abort(true);
@@ -369,7 +389,7 @@ export const App: React.FC = () => {
     // ── Executed proposal (confirmed) ──
     if (data.executed_proposal) {
       setPendingProposal(null);
-      setPillCaption('Ho gaya ✓');
+      setPillCaption(t(language).confirmed);
       fetchStats();
       if (data.executed_proposal.token) {
         const baseUrl = publicBaseUrl || window.location.origin;
@@ -380,39 +400,39 @@ export const App: React.FC = () => {
         setLastCreatedSendLink({ link: guestUrl, waLink: waUrl });
         try { navigator.clipboard?.writeText(guestUrl); } catch { }
       }
-      await speakAndResume('Ho gaya');
+      await speakAndResume(t(language).confirmed);
       return;
     }
 
     // ── Cancelled proposal ──
     if (data.cancelled_proposal) {
       setPendingProposal(null);
-      setPillCaption('Radd kiya');
-      await speakAndResume('Radd kiya gaya');
+      setPillCaption(t(language).cancelled);
+      await speakAndResume(t(language).cancelled);
       return;
     }
 
     // ── Risk query → navigate to FutureSight ──
     if (routeResult.intent === 'risk.query') {
       navigateTo('futuresight');
-      setPillCaption('Risk items');
-      await speakAndResume('Risk wale dikhaye');
+      setPillCaption(t(language).futureSight);
+      await speakAndResume(t(language).futureSight);
       return;
     }
 
     // ── Order verify ──
     if (routeResult.intent === 'order.verify') {
-      setPillCaption('Verify ho gaya');
+      setPillCaption(t(language).verify);
       if (routeResult.entities?.customer_name) setSelectedCustomer(routeResult.entities.customer_name as string);
-      await speakAndResume('Verify ho gaya');
+      await speakAndResume(t(language).verify);
       return;
     }
 
     // ── Order history ──
     if (routeResult.intent === 'order.history') {
-      setPillCaption('History dikhaye');
+      setPillCaption(t(language).history);
       if (routeResult.entities?.customer_name) setSelectedCustomer(routeResult.entities.customer_name as string);
-      await speakAndResume('History dikhaye');
+      await speakAndResume(t(language).history);
       return;
     }
 
@@ -420,8 +440,8 @@ export const App: React.FC = () => {
     if (routeResult.intent === 'confirm.yes_and_send') {
       if (pendingProposal) {
         await confirmProposal();
-        setPillCaption('Confirm aur bhej diya');
-        await speakAndResume('Bhej diya');
+        setPillCaption(t(language).sendPrompt);
+        await speakAndResume(t(language).sendPrompt);
       } else {
         resumeListening();
       }
@@ -485,11 +505,11 @@ export const App: React.FC = () => {
       }
       if (previousScreen) {
         navigateTo(previousScreen);
-        setPillCaption('Undo: wapas');
-        await speakAndResume('Wapas kiya');
+        setPillCaption(t(language).navigatedBack);
+        await speakAndResume(t(language).navigatedBack);
         return;
       }
-      setPillCaption('Kuch undo karne ko nahi');
+      setPillCaption(t(language).idle);
       resumeListening();
       return;
     }
@@ -502,8 +522,8 @@ export const App: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brain_mode: 'classic' }),
       }).catch(() => {});
-      setPillCaption('Classic mode सक्रिय');
-      await speakAndResume('Classic mode on kiya');
+      setPillCaption(t(language).classicModeOn);
+      await speakAndResume(t(language).classicModeOn);
       return;
     }
     if (/\b(ai mode karo|ai mode on karo|ai mode)\b/i.test(normText)) {
@@ -513,8 +533,8 @@ export const App: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brain_mode: 'ai' }),
       }).catch(() => {});
-      setPillCaption('AI mode सक्रिय');
-      await speakAndResume('AI mode on kiya');
+      setPillCaption(t(language).aiModeOn);
+      await speakAndResume(t(language).aiModeOn);
       return;
     }
     if (/\b(auto mode karo|auto mode on karo|auto mode)\b/i.test(normText)) {
@@ -524,8 +544,8 @@ export const App: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brain_mode: 'auto' }),
       }).catch(() => {});
-      setPillCaption('Auto mode सक्रिय');
-      await speakAndResume('Auto mode on kiya');
+      setPillCaption(t(language).autoModeOn);
+      await speakAndResume(t(language).autoModeOn);
       return;
     }
 
@@ -534,14 +554,14 @@ export const App: React.FC = () => {
       if (currentScreen === 'commitment-detail') {
         setCurrentScreen('promise-ledger');
         setSelectedCommitmentId(null);
-        setPillCaption('Promise Ledger');
-        await speakAndResume('Promise Ledger');
+        setPillCaption(t(language).promiseLedger);
+        await speakAndResume(t(language).promiseLedger);
         return;
       }
       if (currentScreen !== 'home') {
         navigateTo('home');
-        setPillCaption('Wapas Home');
-        await speakAndResume('Home par wapas');
+        setPillCaption(t(language).home);
+        await speakAndResume(t(language).home);
         return;
       }
     }
@@ -574,8 +594,8 @@ export const App: React.FC = () => {
             setSelectedCommitmentId(chosen.id);
             setPreviousScreen(currentScreen);
             setCurrentScreen('commitment-detail');
-            setPillCaption(`${chosen.customer_name} ka order khola`);
-            await speakAndResume(`${chosen.customer_name} ka order khola`);
+            setPillCaption(`${chosen.customer_name}: ${t(language).newOrder}`);
+            await speakAndResume(`${chosen.customer_name}: ${t(language).newOrder}`);
             return;
           }
         }
@@ -586,8 +606,8 @@ export const App: React.FC = () => {
 
     // Check for link voice commands:
     if (normText.includes('link dikhao')) {
-      setPillCaption('Customer link yeh raha');
-      await speakAndResume('Customer link yeh raha');
+      setPillCaption(t(language).sendPrompt);
+      await speakAndResume(t(language).sendPrompt);
       return;
     }
 
@@ -597,11 +617,11 @@ export const App: React.FC = () => {
         try {
           await navigator.clipboard.writeText(targetLink);
           setLinkStatusSent(true);
-          setPillCaption('Link copy ho gaya');
-          await speakAndResume('Link copy ho gaya');
+          setPillCaption(t(language).linkCopied);
+          await speakAndResume(t(language).linkCopied);
         } catch {
-          setPillCaption('Pulsing button par tap karein');
-          await speakAndResume('Pulsing button par tap karein');
+          setPillCaption(t(language).sendPrompt);
+          await speakAndResume(t(language).sendPrompt);
         }
         return;
       }
@@ -613,11 +633,11 @@ export const App: React.FC = () => {
         try {
           window.open(targetWa, '_blank', 'noopener,noreferrer');
           setLinkStatusSent(true);
-          setPillCaption('WhatsApp khola');
-          await speakAndResume('WhatsApp khol diya');
+          setPillCaption(t(language).sendPrompt);
+          await speakAndResume(t(language).sendPrompt);
         } catch {
-          setPillCaption('Pulsing button par tap karein');
-          await speakAndResume('Pulsing button par tap karein');
+          setPillCaption(t(language).sendPrompt);
+          await speakAndResume(t(language).sendPrompt);
         }
         return;
       }
@@ -650,7 +670,7 @@ export const App: React.FC = () => {
 
     const isAiMode = brainMode === 'ai' || brainMode === 'auto';
     if (isAiMode) {
-      setPillCaption('● ● ● Soch rahe hain...');
+      setPillCaption(`● ● ● ${t(language).thinking}...`);
       try {
         const brainRes = await fetch('/api/brain/plan', {
           method: 'POST',
@@ -716,8 +736,9 @@ export const App: React.FC = () => {
             const proposalResult = brainData.execution.results.find((r: any) => r.proposal);
             if (proposalResult?.proposal) {
               setPendingProposal(proposalResult.proposal);
-              setPillCaption(proposalResult.spoken_reply || 'Sahi hai?');
-              await speakAndResume(proposalResult.spoken_reply || 'Sahi hai?');
+              const readback = proposalResult.spoken_reply || t(language).confirmPrompt;
+              setPillCaption(readback);
+              await speakAndResume(readback);
               return;
             }
           }
@@ -749,7 +770,7 @@ export const App: React.FC = () => {
           }
 
           // Spoken acknowledgement / reply
-          const spoken = brainData.execution?.overall_reply || brainData.plan?.reply_hint || 'Ho gaya';
+          const spoken = brainData.execution?.overall_reply || brainData.plan?.reply_hint || t(language).confirmed;
           setPillCaption(spoken);
           await speakAndResume(spoken);
           return;
@@ -759,22 +780,22 @@ export const App: React.FC = () => {
         if (brainData.fallback) {
           setLastFallbackReason(brainData.reason || 'AI unavailable');
           setLastRealProvider(null);
-          setPillCaption(`[Classic] Samajh rahe hain...`);
+          setPillCaption(`[Classic] ${t(language).thinking}...`);
         }
       } catch (err: any) {
         setLastFallbackReason(err.message);
         setLastRealProvider(null);
-        setPillCaption(`[Classic] Samajh rahe hain...`);
+        setPillCaption(`[Classic] ${t(language).thinking}...`);
       }
     } else {
-      setPillCaption('Samajh rahe hain...');
+      setPillCaption(`${t(language).thinking}...`);
     }
 
     try {
       const res = await fetch('/api/route', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, language }),
       });
       const data = await res.json();
       const routeResult: RouterResult = data.route;
@@ -791,23 +812,23 @@ export const App: React.FC = () => {
 
       // ── Unknown intent → "Samjha nahi" with suggestions ──
       if (routeResult.intent === 'unknown') {
-        setPillCaption('Samjha nahi');
+        setPillCaption(t(language).notUnderstood);
         const screenSugs = SCREEN_SUGGESTIONS[currentScreen] || SCREEN_SUGGESTIONS['home'];
         setSuggestions(screenSugs);
         setShowSuggestions(true);
-        await speakAndResume('Samjha nahi');
+        await speakAndResume(t(language).notUnderstood);
         voiceBus.emit('voice.unknown', { text, currentScreen });
         return;
       }
 
       await executeRouteResult(routeResult, data, ts);
     } catch (e) {
-      setPillCaption('Error aayi');
+      setPillCaption(t(language).errorOccurred);
       voiceBus.emit('voice.error', { error: String(e) });
       resumeListening();
     }
   }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions,
-    navigateTo, speakAndResume, resumeListening, executeRouteResult]);
+    navigateTo, speakAndResume, resumeListening, executeRouteResult, language]);
 
   // ── Confirm / Reject proposals ──
   const confirmProposal = async () => {
@@ -821,7 +842,7 @@ export const App: React.FC = () => {
       const data = await res.json();
       setPendingProposal(null);
       navigateTo('promise-ledger');
-      setPillCaption('Naya order jud gaya');
+      setPillCaption(t(language).orderAdded);
       fetchStats();
       setLedgerRefreshTrigger(prev => prev + 1);
       window.dispatchEvent(new CustomEvent('data.changed', { detail: { action: 'order.created' } }));
@@ -840,7 +861,7 @@ export const App: React.FC = () => {
           }
         } catch {}
       }
-      await speakAndResume('Naya order jud gaya');
+      await speakAndResume(t(language).orderAdded);
     } catch {
       resumeListening();
     }
@@ -852,10 +873,11 @@ export const App: React.FC = () => {
       await fetch(`/api/proposals/${pendingProposal.id}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ owner_id: 1 }),
       });
       setPendingProposal(null);
-      setPillCaption('Radd kiya');
-      await speakAndResume('Radd kiya gaya');
+      setPillCaption(t(language).cancelled);
+      await speakAndResume(t(language).cancelled);
     } catch {
       resumeListening();
     }
@@ -919,7 +941,7 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-sans antialiased selection:bg-white selection:text-black">
       <TopNav
         language={language}
-        onLanguageChange={(l) => setLanguage(l)}
+        onLanguageChange={handleLanguageChange}
         activeProvider={activeProvider}
         isSessionActive={sessionState !== 'IDLE'}
         onOpenVoiceTest={() => navigateTo('voice-test')}
@@ -1109,7 +1131,18 @@ export const App: React.FC = () => {
         proposal={pendingProposal}
         onConfirm={handleConfirm}
         onReject={handleCancel}
+        language={language}
       />
+
+      {/* Missing Local Voice Text Banner (Part 2) */}
+      {noVoiceBanner && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#161616] border border-amber-500/80 px-6 py-4 rounded-xl shadow-2xl max-w-lg text-center animate-fadeIn">
+          <div className="text-base font-medium text-white mb-1.5">{noVoiceBanner.text}</div>
+          <div className="text-xs text-amber-400 font-mono">
+            {tKey(language, 'noVoiceNotice', { lang: noVoiceBanner.lang })}
+          </div>
+        </div>
+      )}
 
       {/* WhatsApp / Guest Link Result Card (Step 5) */}
       {lastCreatedSendLink && (
@@ -1177,7 +1210,7 @@ export const App: React.FC = () => {
       {/* "Samjha nahi" Suggestions Overlay */}
       {showSuggestions && (
         <div className="fixed z-50 bottom-20 left-1/2 -translate-x-1/2 bg-[#1A1A1A] border border-[#333] rounded-lg p-3 shadow-2xl max-w-xs w-72 animate-fadeIn">
-          <p className="text-xs text-gray-400 mb-2 text-center">Samjha nahi. Kya bolna chahte hain?</p>
+          <p className="text-xs text-gray-400 mb-2 text-center">{t(language).suggestionsPrompt}</p>
           {suggestions.map((s, i) => (
             <button
               key={i}

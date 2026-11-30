@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getAllLanguages, type LanguageInfo } from '@zubaan/shared';
+import { checkSupportedVoices, type VoiceCheckResult, Speaker } from '../voice/speaker.js';
 
 export const Settings: React.FC = () => {
   const [config, setConfig] = useState<any>({});
@@ -32,6 +33,27 @@ export const Settings: React.FC = () => {
   const [clearStatus, setClearStatus] = useState('');
   const [seedLoading, setSeedLoading] = useState(false);
   const [seedStatus, setSeedStatus] = useState('');
+
+  // Voice check state
+  const [deviceVoices, setDeviceVoices] = useState<VoiceCheckResult[]>([]);
+  const [voiceTestFeedback, setVoiceTestFeedback] = useState<string>('');
+
+  const updateVoices = () => {
+    setDeviceVoices(checkSupportedVoices());
+  };
+
+  const handleTestVoice = (code: string) => {
+    const speaker = new Speaker(code);
+    let sampleText = 'नमस्ते, यह परीक्षण है';
+    if (code.startsWith('kn')) sampleText = 'ನಮಸ್ಕಾರ, ಧ್ವನಿ ಪರೀಕ್ಷೆ';
+    else if (code.startsWith('mr')) sampleText = 'नमस्कार, आवाज चाचणी';
+    else if (code.startsWith('en')) sampleText = 'Hello, voice testing';
+
+    setVoiceTestFeedback(`Testing ${code}: "${sampleText}"`);
+    speaker.speak(sampleText).then(() => {
+      setTimeout(() => setVoiceTestFeedback(''), 4000);
+    });
+  };
 
   const runTestAi = async () => {
     setTestAiLoading(true);
@@ -83,6 +105,10 @@ export const Settings: React.FC = () => {
 
   useEffect(() => {
     fetchDemoPreview();
+    updateVoices();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = updateVoices;
+    }
     fetch('/api/config')
       .then((r) => r.json())
       .then((c) => {
@@ -399,6 +425,59 @@ export const Settings: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
+
+        {/* Voice Check Section */}
+        <div className="py-3 border-b border-[#262626] space-y-3">
+          <div>
+            <span className="text-gray-200 font-medium text-sm block">Device TTS Voice Check:</span>
+            <span className="text-gray-400 text-[11px]">
+              Aapke is device par Hindi, Kannada, Marathi, English ke local voices uplabdh hain ya nahi.
+            </span>
+          </div>
+
+          {voiceTestFeedback && (
+            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-emerald-400 text-[11px] font-mono">
+              {voiceTestFeedback}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              { code: 'hi-IN', key: 'hi', name: 'Hindi (हिन्दी)' },
+              { code: 'kn-IN', key: 'kn', name: 'Kannada (ಕನ್ನಡ)' },
+              { code: 'mr-IN', key: 'mr', name: 'Marathi (मराठी)' },
+              { code: 'en-IN', key: 'en', name: 'English (Indian)' },
+            ].map((langItem) => {
+              const v = deviceVoices.find((dv) => dv.code === langItem.code);
+              return (
+                <div key={langItem.code} className="p-3 bg-[#171717] border border-[#2b2b2b] rounded-lg flex items-center justify-between">
+                  <div>
+                    <div className="font-medium text-white text-xs">{langItem.name}</div>
+                    <div className="text-[11px] text-gray-400 font-mono mt-0.5">
+                      {v?.hasVoice ? (
+                        <span className="text-emerald-400">✓ {v.voiceName || 'Local voice uplabdh'}</span>
+                      ) : (
+                        <span className="text-amber-400">⚠ Is device par awaaz nahi hai</span>
+                      )}
+                    </div>
+                  </div>
+                  {langItem.key === 'hi' && (
+                    <button onClick={() => handleTestVoice('hi-IN')} data-voice="st-test-voice-hi" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                  )}
+                  {langItem.key === 'kn' && (
+                    <button onClick={() => handleTestVoice('kn-IN')} data-voice="st-test-voice-kn" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                  )}
+                  {langItem.key === 'mr' && (
+                    <button onClick={() => handleTestVoice('mr-IN')} data-voice="st-test-voice-mr" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                  )}
+                  {langItem.key === 'en' && (
+                    <button onClick={() => handleTestVoice('en-IN')} data-voice="st-test-voice-en" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* 22-Language Support Matrix (Section 9) */}

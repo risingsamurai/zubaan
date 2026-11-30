@@ -391,4 +391,86 @@ export function numberToHindiWords(n: number): string {
   return parts.join(' ') + ' रुपये';
 }
 
+export function numberToWords(n: number, lang = 'hi-IN'): string {
+  if (lang.startsWith('kn')) {
+    if (n === 0) return 'ಸೊನ್ನೆ ರೂಪಾಯಿ';
+    const knDigits = ['', 'ಒಂದು', 'ಎರಡು', 'ಮೂರು', 'ನಾಲ್ಕು', 'ಐದು', 'ಆರು', 'ಏಳು', 'ಎಂಟು', 'ಒಂಬತ್ತು'];
+    const parts: string[] = [];
+    if (n >= 100000) {
+      const lakhs = Math.floor(n / 100000);
+      parts.push(`${knDigits[lakhs] || lakhs} ಲಕ್ಷ`);
+      n %= 100000;
+    }
+    if (n >= 1000) {
+      const thousands = Math.floor(n / 1000);
+      parts.push(`${knDigits[thousands] || thousands} ಸಾವಿರ`);
+      n %= 1000;
+    }
+    if (n >= 100) {
+      const hundreds = Math.floor(n / 100);
+      parts.push(`${knDigits[hundreds] || hundreds} ನೂರು`);
+      n %= 100;
+    }
+    if (n > 0) {
+      if (n <= 9) parts.push(knDigits[n]);
+      else parts.push(String(n));
+    }
+    return parts.join(' ') + ' ರೂಪಾಯಿ';
+  }
+
+  if (lang.startsWith('mr')) {
+    if (n === 0) return 'शून्य रुपये';
+    const mrDigits = ['', 'एक', 'दोन', 'तीन', 'चार', 'पाच', 'सहा', 'सात', 'आठ', 'नऊ'];
+    const parts: string[] = [];
+    if (n >= 100000) {
+      const lakhs = Math.floor(n / 100000);
+      parts.push(`${mrDigits[lakhs] || lakhs} लाख`);
+      n %= 100000;
+    }
+    if (n >= 1000) {
+      const thousands = Math.floor(n / 1000);
+      parts.push(`${mrDigits[thousands] || thousands} हजार`);
+      n %= 1000;
+    }
+    if (n >= 100) {
+      const hundreds = Math.floor(n / 100);
+      parts.push(`${mrDigits[hundreds] || hundreds} शे`);
+      n %= 100;
+    }
+    if (n > 0) {
+      if (n <= 9) parts.push(mrDigits[n]);
+      else parts.push(String(n));
+    }
+    return parts.join(' ') + ' रुपये';
+  }
+
+  if (lang.startsWith('en')) {
+    if (n === 0) return 'zero rupees';
+    const enDigits = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+    const parts: string[] = [];
+    if (n >= 100000) {
+      const lakhs = Math.floor(n / 100000);
+      parts.push(`${enDigits[lakhs] || lakhs} lakh`);
+      n %= 100000;
+    }
+    if (n >= 1000) {
+      const thousands = Math.floor(n / 1000);
+      parts.push(`${enDigits[thousands] || thousands} thousand`);
+      n %= 1000;
+    }
+    if (n >= 100) {
+      const hundreds = Math.floor(n / 100);
+      parts.push(`${enDigits[hundreds] || hundreds} hundred`);
+      n %= 100;
+    }
+    if (n > 0) {
+      if (n <= 9) parts.push(enDigits[n]);
+      else parts.push(String(n));
+    }
+    return parts.join(' ') + ' rupees';
+  }
+
+  return numberToHindiWords(n);
+}
+
 export { parseHindiWords, parseDigitToken, HINDI_ONES, HINDI_MULTIPLIERS, HINDI_SPECIALS };
