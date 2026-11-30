@@ -6,8 +6,8 @@ export { parseDates, extractDate, formatDate, addDays, getToday } from './dates.
 export type { ParsedDate } from './dates.js';
 export { route, extractCustomerName, extractLanguageTarget, extractNavTarget, parsePartial, splitCompoundClauses } from './router.js';
 export type { PartialField, PartialParseResult, PartialDraftResult } from './router.js';
-export { t, tKey, strings } from './i18n.js';
-export type { I18nStrings } from './i18n.js';
+export { t, tKey, strings, guestT } from './i18n.js';
+export type { I18nStrings, GuestStrings } from './i18n.js';
 export * from './errands.js';
 export * from './modules.js';
 export * from './types.js';

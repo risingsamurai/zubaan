@@ -570,3 +570,127 @@ export function tKey(lang: Language, key: keyof I18nStrings, vars?: Record<strin
 }
 
 export { strings };
+
+// ── Guest page (Apni Bhasha): hi + en only ──────────────────────────────────
+export interface GuestStrings {
+  title: string;
+  linkNotFound: string;
+  linkExpired: string;
+  linkLoadFailed: string;
+  askOwner: string;
+  retry: string;
+  item: string;
+  total: string;
+  advance: string;
+  balance: string;
+  deliveryDate: string;
+  voiceStart: string;
+  speakingSummary: string;
+  listening: string;
+  sayYesNo: string;
+  submitting: string;
+  yesBtn: string;
+  noBtn: string;
+  prevAnswer: string;
+  changeAnswer: string;
+  consent: string;
+  micDenied: string;
+  saveFailed: string;
+  saveFailedRetry: string;
+  thanksYes: string;
+  thanksNo: string;
+  doneYes: string;
+  doneNo: string;
+  statusBoth: string;
+  statusDispute: string;
+  noAudioSaved: string;
+  auditHash: string;
+  loading: string;
+  noVoiceForLang: string;
+  translationUnavailable: string;
+  automaticTranslation: string;
+}
+
+const guestHi: GuestStrings = {
+  title: 'ग्राहक लिंक',
+  linkNotFound: 'लिंक नहीं मिला',
+  linkExpired: 'लिंक पुराना हो गया',
+  linkLoadFailed: 'लिंक लोड नहीं हुआ',
+  askOwner: 'मालिक से नया लिंक मांगिए।',
+  retry: 'फिर कोशिश करें',
+  item: 'वस्तु:',
+  total: 'कुल रकम (Total):',
+  advance: 'एडवांस जमा:',
+  balance: 'बाकी (Balance):',
+  deliveryDate: 'डिलीवरी / देय तारीख:',
+  voiceStart: 'आवाज़ से सुनें और जवाब दें',
+  speakingSummary: 'सारांश बोल रहे हैं... कृपया सुनें।',
+  listening: 'आपकी आवाज़ सुन रहे हैं...',
+  sayYesNo: 'बोलिए: "हाँ" (सही है) या "नहीं" (गलत है)',
+  submitting: 'जवाब दर्ज हो रहा है...',
+  yesBtn: 'हाँ, सही है',
+  noBtn: 'नहीं, गलत है',
+  prevAnswer: 'आपका पिछला जवाब:',
+  changeAnswer: 'बदलना हो तो dubara चुन सकते हैं',
+  consent: 'आपकी आवाज़ या पुष्टि इस रिकॉर्ड में दर्ज होगी (timestamped record that supports a claim).',
+  micDenied: 'माइक्रोफ़ोन की अनुमति नहीं मिली। आप नीचे दिए गए बटन से सीधा जवाब दे सकते हैं।',
+  saveFailed: 'जवाब सेव नहीं हो पाया',
+  saveFailedRetry: 'फिर कोशिश करें',
+  thanksYes: 'धन्यवाद! आपकी पुष्टि रिकॉर्ड में दर्ज हो गई है।',
+  thanksNo: 'धन्यवाद! आपका आपत्तिजनक विवरण नोट कर लिया गया है।',
+  doneYes: 'पुष्टि दर्ज हो गई',
+  doneNo: 'आपत्तिजनक विवरण नोट कर लिया गया',
+  statusBoth: 'स्थिति: दोनों ने माना (ग्राहक ने माना)',
+  statusDispute: 'स्थिति: विवाद (ग्राहक ने मना किया)',
+  noAudioSaved: 'आवाज़ सेव नहीं हुई (बिना audio clip के जवाब सेव हुआ)',
+  auditHash: 'ऑडिट हैश:',
+  loading: 'ऑर्डर का विवरण लोड हो रहा है...',
+  noVoiceForLang: 'इस डिवाइस पर {lang} आवाज़ नहीं है — निचे टेक्स्ट पढ़ें',
+  translationUnavailable: 'अनुवाद उपलब्ध नहीं',
+  automaticTranslation: 'अनुवाद (automatic)',
+};
+
+const guestEn: GuestStrings = {
+  title: 'Customer Link',
+  linkNotFound: 'Link not found',
+  linkExpired: 'This link has expired',
+  linkLoadFailed: 'Link failed to load',
+  askOwner: 'Please ask the owner for a new link.',
+  retry: 'Try again',
+  item: 'Item:',
+  total: 'Total:',
+  advance: 'Advance paid:',
+  balance: 'Balance:',
+  deliveryDate: 'Delivery / due date:',
+  voiceStart: 'Listen and reply by voice',
+  speakingSummary: 'Reading the summary... please listen.',
+  listening: 'Listening to you...',
+  sayYesNo: 'Say: "yes" (correct) or "no" (wrong)',
+  submitting: 'Saving your reply...',
+  yesBtn: 'Yes, that is correct',
+  noBtn: 'No, that is wrong',
+  prevAnswer: 'Your previous reply:',
+  changeAnswer: 'You can choose again to change it',
+  consent: 'Your voice or confirmation will be recorded (timestamped record that supports a claim).',
+  micDenied: 'Microphone permission was not granted. You can reply using the buttons below.',
+  saveFailed: 'Could not save your reply',
+  saveFailedRetry: 'Try again',
+  thanksYes: 'Thank you! Your confirmation was recorded.',
+  thanksNo: 'Thank you! Your objection was noted.',
+  doneYes: 'Confirmation recorded',
+  doneNo: 'Objection noted',
+  statusBoth: 'Status: both parties agree (customer confirmed)',
+  statusDispute: 'Status: dispute (customer objected)',
+  noAudioSaved: 'Voice was not saved (reply saved without audio clip)',
+  auditHash: 'Audit hash:',
+  loading: 'Loading order details...',
+  noVoiceForLang: 'No {lang} voice on this device — please read the text below',
+  translationUnavailable: 'Translation not available',
+  automaticTranslation: 'Translation (automatic)',
+};
+
+const guestStrings: Record<'hi' | 'en', GuestStrings> = { hi: guestHi, en: guestEn };
+
+export function guestT(lang: string | null | undefined): GuestStrings {
+  return lang && lang.toLowerCase().startsWith('en') ? guestEn : guestHi;
+}

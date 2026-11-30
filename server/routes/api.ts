@@ -1488,6 +1488,37 @@ apiRouter.post('/guest/:token/classify', async (req, res) => {
   }
 });
 
+// POST /api/tts — server TTS fallback. Sarvam bulbul when SARVAM_API_KEY is set,
+// otherwise 404 so the client shows large on-screen text instead of wrong-language voice.
+apiRouter.post('/tts', async (req, res) => {
+  const { text, lang } = req.body || {};
+  const key = process.env.SARVAM_API_KEY || '';
+  if (!key || !text || typeof text !== 'string') {
+    return res.status(404).json({ error: 'tts_unavailable' });
+  }
+  try {
+    const target = String(lang || '').toLowerCase().startsWith('en') ? 'en-IN' : 'hi-IN';
+    const r = await fetch('https://api.sarvam.ai/text-to-speech', {
+      method: 'POST',
+      headers: { 'api-subscription-key': key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: text.slice(0, 1000),
+        target_language_code: target,
+        speaker: 'anushka',
+        model: 'bulbul:v2',
+      }),
+    });
+    if (!r.ok) return res.status(502).json({ error: 'tts_upstream' });
+    const j = (await r.json()) as any;
+    const b64 = j.audios?.[0];
+    if (!b64) return res.status(502).json({ error: 'tts_empty' });
+    res.set('Content-Type', 'audio/wav');
+    res.send(Buffer.from(b64, 'base64'));
+  } catch {
+    res.status(502).json({ error: 'tts_failed' });
+  }
+});
+
 // Audio streaming endpoint
 apiRouter.get('/audio/:hash', (req, res) => {
   const hash = req.params.hash;
