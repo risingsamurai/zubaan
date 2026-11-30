@@ -391,6 +391,24 @@ export class FakeLlmProvider implements LlmAdapter {
       plan = { language: 'hi', steps: [{ tool: 'session_help', args: {}, confidence: 1 }], needs_clarification: null, reply_hint: 'Help dikha rahe hain' };
     }
 
+    // ── BAATCHEET SLIP QUERIES (Apni Bhasha) ──
+    else if (
+      t.includes('baatchet') || t.includes('बातचीत') || t.includes('slip kholo') ||
+      (t.includes('slip') && (t.includes('khol') || t.includes('open') || t.includes('dikhao') || t.includes('show')))
+    ) {
+      if (t.includes('kya hua') || t.includes('summary') || t.includes('kya kya')) {
+        plan = { language: 'hi', steps: [{ tool: 'get_slip_summary', args: {}, confidence: 1 }], needs_clarification: null, reply_hint: 'Slip summary' };
+      } else if (t.includes('kya jawab') || t.includes('jawab diya') || t.includes('latest reply') || t.includes('reply')) {
+        plan = { language: 'hi', steps: [{ tool: 'latest_customer_reply', args: {}, confidence: 1 }], needs_clarification: null, reply_hint: 'Latest reply' };
+      } else if (t.includes('kaha') || t.includes('search') || t.includes('khoj')) {
+        plan = { language: 'hi', steps: [{ tool: 'search_slips', args: { query: extractSlipQuery(t, contextPack) }, confidence: 1 }], needs_clarification: null, reply_hint: 'Slip search' };
+      } else if (t.includes('kitni') || t.includes('all slips') || t.includes('list')) {
+        plan = { language: 'hi', steps: [{ tool: 'list_slips', args: {}, confidence: 1 }], needs_clarification: null, reply_hint: 'Slips list' };
+      } else {
+        plan = { language: 'hi', steps: [{ tool: 'nav_screen', args: { screen: 'baatchet' }, confidence: 1 }], needs_clarification: null, reply_hint: 'Baatcheet khol rahe hain' };
+      }
+    }
+
     // Business Queries / Reads (Category: read)
     else if (t.includes('is hafte') || t.includes('due this week') || t.includes('aaj kaun sa') || t.includes('kal ki delivery') || t.includes('friday tak')) {
       plan = { language: 'hi', steps: [{ tool: 'read_due_this_week', args: {}, confidence: 1 }], needs_clarification: null, reply_hint: 'Delivery list dikha rahe hain' };
@@ -542,6 +560,11 @@ export class FakeLlmProvider implements LlmAdapter {
       };
     }
 
+    // Reply language follows the user's selected language
+    if (contextPack.language) {
+      plan.language = contextPack.language;
+    }
+
     return {
       plan,
       telemetry: {
@@ -553,6 +576,17 @@ export class FakeLlmProvider implements LlmAdapter {
       },
     };
   }
+}
+
+// Extract a search query from a slip-search utterance ("Sharma ji ne kya kaha tha")
+function extractSlipQuery(text: string, contextPack?: ContextPack): string {
+  const stop = /\b(kya|kaha|tha|thi|ne|ka|ki|ke|slip|mein|me|mein|batao|dikhao|search|khoj|find|look|for|please|kripya|baat|cheet|baatchet|उबीन|की|ने|था|थी|में|बताओ|देखो|खोजो|के|का)\b/gi;
+  let q = text.replace(stop, ' ').replace(/\s+/g, ' ').trim();
+  // Prefer a candidate entity name when the packer found one
+  const cand = contextPack?.candidate_entities?.[0]?.name;
+  if (cand) return cand;
+  if (q.length < 2) return text.slice(0, 40);
+  return q.slice(0, 60);
 }
 
 // -------------------------------------------------------------

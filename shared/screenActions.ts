@@ -597,4 +597,64 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     category: 'screen', screen: 'trace', consequential: false,
     dataVoiceId: 'trace-pause',
   },
+
+  // ═══ Guest Page language switch ═══
+  {
+    id: 'guest.lang-hi',
+    labels: { en: 'Hindi', hi: 'हिन्दी' },
+    aliases: ['hindi', 'hindi mein', 'हिन्दी', 'हिंदी में'],
+    category: 'screen', screen: 'guest', consequential: false,
+    dataVoiceId: 'guest-lang-hi',
+  },
+  {
+    id: 'guest.lang-en',
+    labels: { en: 'English', hi: 'English' },
+    aliases: ['english', 'english mein', 'इंग्लिश', 'English में'],
+    category: 'screen', screen: 'guest', consequential: false,
+    dataVoiceId: 'guest-lang-en',
+  },
+
+  // ═══ Baatcheet (Apni Bhasha slips) ═══
+  {
+    id: 'baatchet.search',
+    labels: { en: 'Search Slips', hi: 'स्लिप खोजो' },
+    aliases: ['slip search', 'baatchet search', 'kya kaha tha', ' Slip खोजो'],
+    category: 'screen', screen: 'baatchet', consequential: false,
+    dataVoiceId: 'bc-search',
+  },
+  {
+    id: 'baatchet.open-slip',
+    labels: { en: 'Open Slip', hi: 'स्लिप खोलो' },
+    aliases: ['slip kholo', 'open slip', 'is slip mein kya hua', 'स्लिप खोलो'],
+    category: 'screen', screen: 'baatchet', consequential: false,
+    dataVoiceId: 'bc-open-slip',
+  },
+  {
+    id: 'baatchet.latest-reply',
+    labels: { en: 'Latest Customer Reply', hi: 'ग्राहक का जवाब' },
+    aliases: ['customer ne kya jawab diya', 'latest reply', 'kya jawab diya', 'ग्राहक का जवाब'],
+    category: 'screen', screen: 'baatchet', consequential: false,
+    dataVoiceId: 'bc-latest-reply',
+  },
+  {
+    id: 'baatchet.play-audio',
+    labels: { en: 'Play Clip', hi: 'क्लिप चलाओ' },
+    aliases: ['clip chalao', 'audio chalao', 'play recording', 'क्लिप चलाओ'],
+    category: 'screen', screen: 'baatchet', consequential: false,
+    dataVoiceId: 'bc-play-audio',
+  },
+  {
+    id: 'baatchet.msg-lang',
+    labels: { en: 'Toggle Message Language', hi: 'मैसेज की भाषा बदलो' },
+    aliases: ['message language', 'original dikhao', 'dusri bhasha', 'मैसेज की भाषा'],
+    category: 'screen', screen: 'baatchet', consequential: false,
+    dataVoiceId: 'bc-msg-lang',
+  },
+  {
+    id: 'baatchet.back',
+    labels: { en: 'Back to List', hi: 'लिस्ट पर वापस' },
+    aliases: ['slip list', 'wapas list', 'back to slips', 'लिस्ट पर वापस'],
+    category: 'screen', screen: 'baatchet', consequential: false,
+    dataVoiceId: 'bc-back',
+  },
 ];

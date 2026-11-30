@@ -232,6 +232,26 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
     unitLabel: 'hisaab',
   },
   {
+    id: 'baatchet',
+    route: '/baatchet',
+    labels: {
+      en: 'Baatcheet',
+      hi: 'बातचीत',
+      kn: 'ಬಾತ್ಚೀಟ್',
+      mr: 'बातचीत',
+    },
+    aliases: ['baatchet', 'baat chet', 'slip', 'बातचीत', 'slip dikhao', 'chats'],
+    functionalKeywords: ['baatchet', 'slip', 'customer reply', 'kya kaha', 'search slip'],
+    voiceHints: {
+      en: 'say: open baatchet',
+      hi: 'बोलो: बातचीत खोलो',
+      hinglish: 'bolo: baatchet kholo',
+    },
+    description: 'One searchable record per order: every owner statement and customer reply, in Hindi and English.',
+    indexMarker: '/0.8',
+    unitLabel: 'slips',
+  },
+  {
     id: 'settings',
     route: '/settings',
     labels: {

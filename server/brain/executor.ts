@@ -2,7 +2,13 @@
 
 import { db } from '../db.js';
 import { parseNumbers, parseDates, type Plan, type PlanStep } from '@zubaan/shared';
-import { createProposal, generateReadbackText } from '../assistant.js';
+import { createProposal, generateReadbackText, normalizeReadbackLang } from '../assistant.js';
+import { executeSlipTool, SLIP_TOOLS } from './slipTools.js';
+
+export interface PlanExecContext {
+  language?: string | null;
+  selectedCommitmentId?: number | null;
+}
 
 export interface ExecutionResult {
   step: PlanStep;
@@ -31,7 +37,8 @@ export interface PlanExecutionReport {
 export function executePlan(
   plan: Plan,
   rawUtterance: string,
-  ownerId: number = 1
+  ownerId: number = 1,
+  execCtx?: PlanExecContext
 ): PlanExecutionReport {
   const report: PlanExecutionReport = {
     results: [],
@@ -54,9 +61,36 @@ export function executePlan(
   // Grounding Step 2: Deterministic date parsing from raw speech
   const parsedDates = parseDates(rawUtterance);
 
+  const planLang = normalizeReadbackLang(execCtx?.language || plan.language);
+  const ownerLang: 'hi' | 'en' = planLang === 'en' ? 'en' : 'hi';
+  const slipSpoken: string[] = [];
+
   for (const step of plan.steps) {
     const tool = step.tool.toLowerCase().trim();
     const args = (step.args || {}) as Record<string, any>;
+
+    // ── 0. BAATCHEET SLIP READ TOOLS (JSON from DB, spoken in owner language) ──
+    if (SLIP_TOOLS.has(tool)) {
+      const res = executeSlipTool(tool, args, {
+        ownerId,
+        ownerLang,
+        selectedCommitmentId: execCtx?.selectedCommitmentId ?? null,
+      });
+      if (res) {
+        report.results.push({
+          step,
+          success: true,
+          action_type: 'read',
+          executed_immediately: true,
+          result_data: res.result_data,
+          spoken_reply: res.spoken_reply,
+        });
+        if (res.spoken_reply) slipSpoken.push(res.spoken_reply);
+      } else {
+        report.results.push({ step, success: false, action_type: 'read', executed_immediately: false, error: `Unsupported slip tool "${tool}"` });
+      }
+      continue;
+    }
 
     // ── 1. WRITE ACTIONS (Always create proposals, never direct db write) ──
     if (tool === 'order_create') {
@@ -99,7 +133,7 @@ export function executePlan(
         item,
       };
 
-      const proposal = createProposal(ownerId, 'order.new', payload);
+      const proposal = createProposal(ownerId, 'order.new', payload, planLang);
       report.proposals_created++;
 
       report.results.push({
@@ -132,7 +166,7 @@ export function executePlan(
         amount,
       };
 
-      const proposal = createProposal(ownerId, 'order.payment', payload);
+      const proposal = createProposal(ownerId, 'order.payment', payload, planLang);
       report.proposals_created++;
 
       report.results.push({
@@ -158,7 +192,7 @@ export function executePlan(
         delay_days: args.delay_days ? Number(args.delay_days) : null,
       };
 
-      const proposal = createProposal(ownerId, 'dep.link', payload);
+      const proposal = createProposal(ownerId, 'dep.link', payload, planLang);
       report.proposals_created++;
 
       report.results.push({
@@ -257,6 +291,11 @@ export function executePlan(
       executed_immediately: false,
       error: `Unsupported tool "${tool}" in executor`,
     });
+  }
+
+  // Slip tools compose the spoken answer from DB JSON only
+  if (slipSpoken.length && report.proposals_created === 0) {
+    report.overall_reply = slipSpoken.join(' ').replace(/\s+/g, ' ').trim();
   }
 
   return report;

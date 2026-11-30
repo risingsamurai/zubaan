@@ -540,6 +540,76 @@ export const CORE_TOOLS: ToolDefinition[] = [
     },
     actionId: 'global.undo',
   },
+
+  // ─── BAATCHEET SLIP READ TOOLS ───
+  {
+    name: 'get_slip',
+    description: 'Get the Baatcheet slip for an order: every owner statement and customer reply with timestamps. order_ref may be a name, id, or "selected"/"uska"/"isme".',
+    kind: 'read',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        order_ref: { type: 'string', description: 'Customer name, order id, or pronoun/selected reference' },
+      },
+    },
+  },
+  {
+    name: 'get_slip_summary',
+    description: 'Spoken summary of what happened in an order\'s slip ("is slip mein kya hua").',
+    kind: 'read',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        order_ref: { type: 'string', description: 'Customer name, order id, or pronoun/selected reference' },
+      },
+    },
+  },
+  {
+    name: 'latest_customer_reply',
+    description: 'Read the latest customer reply on an order\'s slip ("customer ne kya jawab diya").',
+    kind: 'read',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        order_ref: { type: 'string', description: 'Customer name, order id, or pronoun/selected reference' },
+      },
+    },
+  },
+  {
+    name: 'list_slips',
+    description: 'List all Baatcheet slips (one per order) with last message.',
+    kind: 'read',
+    consequential: false,
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'search_slips',
+    description: 'Search slips across Hindi, English and original text plus customer name and item ("Sharma ji ne kya kaha tha").',
+    kind: 'read',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search words' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'open_slip',
+    description: 'Open the Baatcheet slip screen for an order by customer name or reference.',
+    kind: 'read',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        order_ref: { type: 'string', description: 'Customer name, order id, or pronoun/selected reference' },
+      },
+    },
+  },
 ];
 
 /**
@@ -589,7 +659,8 @@ export class ToolRegistry {
     }
 
     // Always include primary write tools (orders, payments, dependencies)
-    const alwaysWrite = ['order_create', 'order_record_payment', 'order_open', 'dependency_add', 'read_balance_summary', 'read_daily_hisaab'];
+    const alwaysWrite = ['order_create', 'order_record_payment', 'order_open', 'dependency_add', 'read_balance_summary', 'read_daily_hisaab',
+      'get_slip', 'get_slip_summary', 'latest_customer_reply', 'list_slips', 'search_slips', 'open_slip'];
     for (const name of alwaysWrite) {
       const t = this.tools.get(name);
       if (t) relevant.set(name, t);

@@ -25,6 +25,7 @@ import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Settings } from '../modules/Settings.js';
 import { ChecklistPage } from '../modules/ChecklistPage.js';
 import { CommitmentDetail } from '../modules/CommitmentDetail.js';
+import { Baatcheet } from '../modules/Baatcheet.js';
 import { ErrorBoundary } from '../ui/ErrorBoundary.js';
 import { VoiceTracePanel, type VoiceTraceEntry } from '../ui/VoiceTracePanel.js';
 
@@ -53,6 +54,7 @@ const SCREEN_SUGGESTIONS: Record<string, string[]> = {
   'dispute-twin': ['Dispute dikhao', 'Resolution propose karo', 'Peeche jao'],
   'service-dna': ['Service history', 'Record jodo', 'Peeche jao'],
   'daily-hisaab': ['Hisaab dikhao', 'Promise Ledger kholo', 'Peeche jao'],
+  'baatchet': ['Baatcheet kholo', 'Slip search karo', 'Peeche jao'],
   'settings': ['Demo reset karo', 'Peeche jao', 'Home'],
 };
 
@@ -88,6 +90,7 @@ export const App: React.FC = () => {
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
   const [linkStatusSent, setLinkStatusSent] = useState(false);
   const [selectedCommitmentId, setSelectedCommitmentId] = useState<number | null>(null);
+  const [slipFocusId, setSlipFocusId] = useState<number | null>(null);
   const [ledgerRefreshTrigger, setLedgerRefreshTrigger] = useState<number>(0);
   const [typedCommand, setTypedCommand] = useState<string>('');
   const [replayAudio, setReplayAudio] = useState<{ customer_name: string; audio_url?: string; audio_sha256?: string; transcript?: string } | null>(null);
@@ -681,6 +684,7 @@ export const App: React.FC = () => {
             context: {
               current_screen: currentScreen,
               language,
+              selected_commitment_id: selectedCommitmentId,
             },
           }),
         });
@@ -723,6 +727,44 @@ export const App: React.FC = () => {
           };
           setVoiceTraces((prev) => [...prev.slice(-9), traceEntry]);
 
+          // Fast-path local controls: yes/no/stop/scroll execute instantly
+          if (brainData.mode === 'fast_path' && brainData.fast_path?.actionId) {
+            const fpAction = brainData.fast_path.actionId;
+            const fpType = brainData.fast_path.type;
+            if (fpAction === 'confirm.yes' || fpAction === 'confirm.yes_and_send') {
+              flashVoiceControl('confirm-yes');
+              if (pendingProposal) {
+                await confirmProposal();
+                return;
+              }
+            } else if (fpAction === 'confirm.no') {
+              flashVoiceControl('confirm-no');
+              if (pendingProposal) {
+                await rejectProposal();
+                return;
+              }
+            } else if (fpType === 'scroll') {
+              const dir = brainData.fast_path.scrollDirection;
+              if (dir === 'down') window.scrollBy({ top: 400, behavior: 'smooth' });
+              else if (dir === 'up') window.scrollBy({ top: -400, behavior: 'smooth' });
+              else window.scrollTo({ top: 0, behavior: 'smooth' });
+              setPillCaption(brainData.fast_path.replyText || '');
+              resumeListening();
+              return;
+            } else if (fpType === 'stop') {
+              speakerRef.current?.stop();
+              recognizerRef.current?.stop();
+              setSessionState('IDLE');
+              resumeListening();
+              return;
+            } else if (fpType === 'undo' && pendingProposal) {
+              await rejectProposal();
+              return;
+            }
+            resumeListening();
+            return;
+          }
+
           // Handle Clarification
           if (brainData.execution?.has_clarification && brainData.execution.clarification) {
             setClarificationState(brainData.execution.clarification);
@@ -746,15 +788,22 @@ export const App: React.FC = () => {
           // Handle navigation and read steps in plan
           if (brainData.plan?.steps && brainData.plan.steps.length > 0) {
             for (const step of brainData.plan.steps) {
-              if (step.tool === 'nav_screen' || step.tool === 'nav_open') {
+              if (step.tool === 'nav_screen' || step.tool === 'nav_open' || step.tool === 'open_screen') {
                 const screen = step.args?.screen || step.args?.target;
                 if (screen) {
                   navigateTo(screen === 'promises' ? 'promise-ledger' : screen);
                 }
-              } else if (step.tool === 'nav_back') {
+              } else if (step.tool === 'nav_back' || step.tool === 'go_back') {
                 navigateTo(previousScreen || 'home');
               } else if (step.tool === 'nav_home') {
                 navigateTo('home');
+              } else if (step.tool === 'set_language' && step.args?.language) {
+                const nl = step.args.language;
+                if (['hi-IN', 'kn-IN', 'mr-IN', 'en-IN'].includes(nl)) {
+                  setLanguage(nl as Language);
+                }
+              } else if (step.tool === 'scroll' && step.args?.direction) {
+                window.scrollBy({ top: step.args.direction === 'down' ? 400 : -400, behavior: 'smooth' });
               } else if (step.tool === 'nav_row' || step.tool === 'order_open') {
                 try {
                   const commsRes = await fetch('/api/commitments');
@@ -767,6 +816,18 @@ export const App: React.FC = () => {
                 } catch {}
               }
             }
+          }
+
+          // Slip read results: open a Baatcheet slip by commitment id
+          const slipResult = (brainData.execution?.results || []).find(
+            (r: any) => r?.result_data?.open_slip || r?.result_data?.commitment_id != null && r?.action_type === 'read'
+          );
+          if (slipResult?.result_data?.open_slip) {
+            setSlipFocusId(slipResult.result_data.open_slip.commitment_id);
+            navigateTo('baatchet');
+          } else if (slipResult?.result_data?.commitment_id != null && slipResult.result_data?.navigate_to === 'baatchet') {
+            setSlipFocusId(slipResult.result_data.commitment_id);
+            navigateTo('baatchet');
           }
 
           // Spoken acknowledgement / reply
@@ -935,6 +996,11 @@ export const App: React.FC = () => {
       description: 'Real-time accounting ledger totaling advances collected, receivables and bookings.',
       giantValue: stats.toCollect, unitLabel: '₹ to collect'
     },
+    {
+      id: 'baatchet', indexMarker: '/0.8', name: 'Baatcheet',
+      description: 'One searchable slip per order — every owner statement and customer reply, in Hindi and English.',
+      giantValue: stats.openPromises, unitLabel: 'slips'
+    },
   ];
 
   return (
@@ -1089,6 +1155,13 @@ export const App: React.FC = () => {
             {currentScreen === 'dispute-twin' && <DisputeTwin />}
             {currentScreen === 'visual-promise' && <VisualPromise />}
             {currentScreen === 'daily-hisaab' && <DailyHisaab />}
+            {currentScreen === 'baatchet' && (
+              <Baatcheet
+                language={language}
+                focusCommitmentId={slipFocusId}
+                onFocusHandled={() => setSlipFocusId(null)}
+              />
+            )}
             {currentScreen === 'settings' && <Settings />}
             {currentScreen === 'checklist' && <ChecklistPage />}
           </div>

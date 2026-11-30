@@ -1677,7 +1677,10 @@ apiRouter.post('/brain/plan', async (req, res) => {
   // 5. Check LRU cache
   const cached = getCachedPlan(contextPack);
   if (cached) {
-    const execution = executePlan(cached.plan, text, ownerId);
+    const execution = executePlan(cached.plan, text, ownerId, {
+      language: context?.language,
+      selectedCommitmentId: context?.selected_commitment_id ?? null,
+    });
     return res.json({
       mode: 'ai',
       plan: cached.plan,
@@ -1710,7 +1713,10 @@ apiRouter.post('/brain/plan', async (req, res) => {
     }
 
     // 8. Execute validated plan with grounding & safety
-    const execution = executePlan(validation.plan!, text, ownerId);
+    const execution = executePlan(validation.plan!, text, ownerId, {
+      language: context?.language,
+      selectedCommitmentId: context?.selected_commitment_id ?? null,
+    });
 
     // Cache valid plan
     setCachedPlan(contextPack, result);

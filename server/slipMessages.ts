@@ -87,11 +87,11 @@ function tmpl(kind: SlipKind, lang: SlipLang, data: Record<string, any>): string
   switch (kind) {
     case 'order_summary':
       if (lang === 'hi') {
-        return `${cust} जी, ${item ? `${item}, ` : ''}कुल ${total} रुपये, एडवांस ${advance}, बाकी ${balance}, डिलीवरी ${date}. क्या यह सही है?`;
+        return `${cust} जी, ${item ? `${item}, ` : ''}कुल ${total}, एडवांस ${advance}, बाकी ${balance}, डिलीवरी ${date}. क्या यह सही है?`;
       }
       return `${cust}, ${item ? `${item}, ` : ''}total ${total}, advance ${advance}, balance ${balance}, delivery ${date}. Is this correct?`;
     case 'payment':
-      if (lang === 'hi') return `${cust} जी, ${amount} रुपये की पेमेंट मिली. बाकी ${balance} रुपये.`;
+      if (lang === 'hi') return `${cust} जी, ${amount} की पेमेंट मिली. बाकी ${balance}.`;
       return `${cust}, payment of ${amount} received. Balance ${balance} remaining.`;
     case 'date_change':
       if (lang === 'hi') return `${cust} जी, डिलीवरी तारीख ${date} कर दी गई.`;
