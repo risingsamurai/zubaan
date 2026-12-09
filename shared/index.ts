@@ -32,3 +32,8 @@ export { ANUVAAD_LANGS, ANUVAAD_LOCALE, checkTranslation, numbersIn, toAsciiDigi
 export type { AnuvaadLang, AnuvaadCheck } from './anuvaad.js';
 export { detectShopQuestion, istRange, istDate, nameCore, SHOP_TOOL_SCREEN } from './shopAsk.js';
 export type { ShopTool, ShopRange, ShopQuestion } from './shopAsk.js';
+export {
+  detectSaakhCommand, parseSaakhMonths, saakhMonthKeys, istMonthStartUtc, istMonthOf, saakhText, allSaakhTemplates,
+  SAAKH_DEFAULT_MONTHS, SAAKH_MAX_MONTHS, SAAKH_SHARE_DAYS, SAAKH_UNREVIEWED,
+} from './saakh.js';
+export type { SaakhCommand, SaakhTextKey } from './saakh.js';

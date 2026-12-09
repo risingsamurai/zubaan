@@ -30,7 +30,10 @@
     "test:acceptance": "tsx scripts/test-acceptance.ts",
     "test:browser": "tsx scripts/test-browser-voice.ts",
     "eval:ai": "tsx scripts/eval-ai.ts",
-    "test:ask": "tsx scripts/test-ask.ts"
+    "test:ask": "tsx scripts/test-ask.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "start:demo": "tsx scripts/start-demo.ts",
+    "test:saakh": "tsx scripts/test-saakh.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

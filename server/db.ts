@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { migration001 } from './migrations/001-initial.js';
 import { migration002 } from './migrations/002-slip-messages.js';
 import { migration003 } from './migrations/003-apni-bhasha.js';
+import { migration004 } from './migrations/004-saakh.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,6 +16,9 @@ if (!fs.existsSync(dbDir)) {
 }
 
 const dbPath = path.join(dbDir, 'zubaan.db');
+/** A demo database (made by npm run seed:demo) carries a DEMO_DATA marker file; the UI shows a badge. */
+export const isDemoDb = fs.existsSync(path.join(dbDir, 'DEMO_DATA'));
+export const dataDir = dbDir;
 export const db: Database.Database = new Database(dbPath);
 db.exec('PRAGMA journal_mode = WAL');
 db.exec('PRAGMA foreign_keys = ON');
@@ -35,4 +39,5 @@ export function initDb() {
   migration001(db);
   migration002(db);
   migration003(db);
+  migration004(db);
 }

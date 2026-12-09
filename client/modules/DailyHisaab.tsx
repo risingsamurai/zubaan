@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useDataChanged } from '../voice/dataChanged.js';
 import { tx } from '@zubaan/shared';
 
-export const DailyHisaab: React.FC = () => {
+export const DailyHisaab: React.FC<{ onOpenSaakh?: () => void }> = ({ onOpenSaakh }) => {
   const [commitments, setCommitments] = useState<any[]>([]);
   // Same server function that answers "aaj kitna kamaya" by voice (advances + payments, IST ranges)
   const [byRange, setByRange] = useState<Record<string, number> | null>(null);
@@ -25,6 +25,9 @@ export const DailyHisaab: React.FC = () => {
         <p className="text-xs text-gray-400 mt-1">
           {tx("Kewal real data records se ganana kiya gaya hisaab.")}
         </p>
+        {onOpenSaakh && (
+          <button type="button" data-voice="dh-saakh" onClick={onOpenSaakh} className="mt-3 rounded-md border border-[#0f3460] px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-400">{tx('Saakh report')}</button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

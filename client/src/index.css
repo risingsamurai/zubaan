@@ -22,3 +22,13 @@ body {
   background: #0f3460;
   border-radius: 3px;
 }
+
+/* Saakh print view: only the report prints, black on white */
+@media print {
+  body * { visibility: hidden !important; }
+  #saakh-print, #saakh-print * { visibility: visible !important; color: #111 !important; background: transparent !important; border-color: #bbb !important; }
+  #saakh-print { position: absolute; left: 0; top: 0; width: 100%; padding: 16px; }
+  #saakh-print .saakh-bar { background: #333 !important; }
+  #saakh-print .saakh-muted { color: #555 !important; }
+  body { background: #fff !important; }
+}

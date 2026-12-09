@@ -738,4 +738,21 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
       },
     ];
   }),
+  // ── Saakh (loan record). Voice phrases are handled by detectSaakhCommand in App; these map the controls. ──
+  { id: 'saakh.m3', labels: { en: 'Last 3 months', hi: 'पिछले 3 महीने' }, aliases: ['pichle 3 mahine', 'last 3 months', 'पिछले 3 महीने'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-m3' },
+  { id: 'saakh.m6', labels: { en: 'Last 6 months', hi: 'पिछले 6 महीने' }, aliases: ['pichle 6 mahine', 'last 6 months', 'पिछले 6 महीने'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-m6' },
+  { id: 'saakh.m12', labels: { en: 'Last 12 months', hi: 'पिछले 12 महीने' }, aliases: ['pichle 12 mahine', 'last 12 months', 'पिछले 12 महीने'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-m12' },
+  { id: 'saakh.lang', labels: { en: 'Report language', hi: 'रिपोर्ट की भाषा' }, aliases: ['english mein dikhao', 'hindi mein dikhao', 'show in english'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-lang' },
+  { id: 'saakh.read', labels: { en: 'Read summary', hi: 'सार सुनाओ' }, aliases: ['sunao', 'summary sunao', 'read it'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-read' },
+  { id: 'saakh.print', labels: { en: 'Print', hi: 'प्रिंट करो' }, aliases: ['print karo', 'print', 'प्रिंट करो'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-print' },
+  { id: 'saakh.share', labels: { en: 'Share link', hi: 'शेयर करो' }, aliases: ['share karo', 'share link', 'शेयर करो'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-share' },
+  { id: 'saakh.share-yes', labels: { en: 'Yes, make the link', hi: 'हाँ, लिंक बनाओ' }, aliases: ['haan link banao'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-share-yes' },
+  { id: 'saakh.share-no', labels: { en: 'No link', hi: 'लिंक नहीं' }, aliases: ['link mat banao'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-share-no' },
+  { id: 'saakh.revoke', labels: { en: 'Close link', hi: 'लिंक बंद करो' }, aliases: ['link band karo', 'stop sharing', 'लिंक बंद करो'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-revoke' },
+  { id: 'saakh.whatsapp', labels: { en: 'Send on WhatsApp', hi: 'WhatsApp पर भेजो' }, aliases: ['whatsapp pe bhejo', 'send on whatsapp'], category: 'screen', screen: 'saakh', consequential: false, dataVoiceId: 'saakh-whatsapp' },
+  { id: 'daily-hisaab.saakh', labels: { en: 'Saakh report', hi: 'साख रिपोर्ट' }, aliases: ['saakh report banao', 'loan record'], category: 'screen', screen: 'daily-hisaab', consequential: false, dataVoiceId: 'dh-saakh' },
+  { id: 'saakh-public.hi', labels: { en: 'Show in हिंदी', hi: 'हिंदी में दिखाओ' }, aliases: ['हिंदी'], category: 'screen', screen: 'saakh-public', consequential: false, dataVoiceId: 'saakh-pub-hi' },
+  { id: 'saakh-public.en', labels: { en: 'Show in English', hi: 'English में दिखाओ' }, aliases: ['English'], category: 'screen', screen: 'saakh-public', consequential: false, dataVoiceId: 'saakh-pub-en' },
+  { id: 'saakh-public.kn', labels: { en: 'Show in ಕನ್ನಡ', hi: 'ಕನ್ನಡ में दिखाओ' }, aliases: ['ಕನ್ನಡ'], category: 'screen', screen: 'saakh-public', consequential: false, dataVoiceId: 'saakh-pub-kn' },
+  { id: 'saakh-public.mr', labels: { en: 'Show in मराठी', hi: 'मराठी में दिखाओ' }, aliases: ['मराठी'], category: 'screen', screen: 'saakh-public', consequential: false, dataVoiceId: 'saakh-pub-mr' },
 ];

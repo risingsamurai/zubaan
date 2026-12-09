@@ -10,7 +10,9 @@ import { geminiTranslate, ANUVAAD_ERRORS } from '../providers/geminiTranslate.js
 import { isAnuvaadLang } from '@zubaan/shared';
 import { computeRisks } from '../risk.js';
 import { answerShopQuestion, collectedInRange } from '../shopQueries.js';
-import { detectShopQuestion } from '@zubaan/shared';
+import { computeSaakh, shareSnapshot, clampMonths } from '../saakh.js';
+import { isDemoDb } from '../db.js';
+import { detectShopQuestion, SAAKH_SHARE_DAYS } from '@zubaan/shared';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -162,6 +164,7 @@ apiRouter.get('/config', (req, res) => {
     llm_provider: brain.provider,
     llm_model: brain.model,
     demo_mode: process.env.DEMO_MODE !== 'false',
+    demo_db: isDemoDb,
     tz: process.env.TZ || 'Asia/Kolkata',
     public_base_url: process.env.PUBLIC_BASE_URL || '',
   });
@@ -1575,6 +1578,52 @@ apiRouter.get('/hisaab', (req, res) => {
   const ownerId = Number(req.query.owner_id || 1);
   const ranges = ['today', 'this_week', 'this_month', 'all'] as const;
   res.json(Object.fromEntries(ranges.map((r) => [r, collectedInRange(ownerId, r)])));
+});
+
+// ── Saakh: the shop's record for a loan conversation. Read-only report; share links hold aggregates only. ──
+apiRouter.get('/saakh', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(computeSaakh(db, ownerId, req.query.months, new Date(), isDemoDb));
+});
+
+function publicLinkWarning(base: string): 'local' | 'tunnel' | null {
+  if (!process.env.PUBLIC_BASE_URL || /localhost|127\.0\.0\.1/.test(base)) return 'local';
+  if (/trycloudflare\.com/.test(base)) return 'tunnel';
+  return null;
+}
+
+// Called by the client only after the owner said "haan" to the share question.
+apiRouter.post('/saakh/share', (req, res) => {
+  const ownerId = Number(req.body?.owner_id || 1);
+  const months = clampMonths(req.body?.months);
+  const snap = shareSnapshot(computeSaakh(db, ownerId, months, new Date(), isDemoDb));
+  const token = crypto.randomBytes(16).toString('hex');
+  const now = new Date();
+  const expires = new Date(now.getTime() + SAAKH_SHARE_DAYS * 86400000);
+  db.prepare('INSERT INTO saakh_shares (token, owner_id, months, snapshot_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(token, ownerId, months, JSON.stringify(snap), now.toISOString(), expires.toISOString());
+  const base = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  res.json({ token, url: `${base}/saakh/${token}`, expires_at: expires.toISOString(), warning: publicLinkWarning(base) });
+});
+
+// "link band karo": close every open Saakh link of this owner.
+apiRouter.post('/saakh/revoke', (req, res) => {
+  const ownerId = Number(req.body?.owner_id || 1);
+  const r = db.prepare('UPDATE saakh_shares SET revoked_at = ? WHERE owner_id = ? AND revoked_at IS NULL AND expires_at > ?')
+    .run(new Date().toISOString(), ownerId, new Date().toISOString());
+  res.json({ revoked: r.changes });
+});
+
+apiRouter.get('/saakh/public/:token', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const row = db.prepare('SELECT snapshot_json, expires_at, revoked_at FROM saakh_shares WHERE token = ?').get(String(req.params.token)) as
+    { snapshot_json: string; expires_at: string; revoked_at: string | null } | undefined;
+  if (!row) return res.status(404).json({ error: 'SAAKH_NOT_FOUND', message: 'This link was not found.', next_step: 'Ask the shop owner for a new link.' });
+  if (row.revoked_at || row.expires_at <= new Date().toISOString()) {
+    return res.status(410).json({ error: 'SAAKH_EXPIRED', message: 'This link has expired or was closed.', next_step: 'Ask the shop owner for a new link.' });
+  }
+  res.json({ report: JSON.parse(row.snapshot_json), expires_at: row.expires_at });
 });
 
 // Anuvaad (live translator): one utterance in, one translation out. Nothing is stored.

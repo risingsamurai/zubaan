@@ -3,6 +3,7 @@
 // Every spoken line comes from an i18n template (askText) with slots filled by this code.
 import { db } from './db.js';
 import { computeRisks } from './risk.js';
+import { eventMoney } from './saakh.js';
 import { askText, istRange, istDate, nameCore, SHOP_TOOL_SCREEN, type ShopQuestion, type ShopRange, type ShopTool } from '@zubaan/shared';
 
 export interface AnswerRow { label: string; value: string; commitment_id?: number }
@@ -60,12 +61,7 @@ export function collectedInRange(ownerId: number, range: ShopRange, now: Date = 
     WHERE c.owner_id = ? AND e.type IN ('created', 'payment') AND e.created_at >= ? AND e.created_at < ?
   `).all(ownerId, fromUtc, toUtc) as Array<{ type: string; payload_json: string }>;
   let sum = 0;
-  for (const e of evs) {
-    try {
-      const p = JSON.parse(e.payload_json);
-      sum += Number(e.type === 'created' ? p.advance_paid : p.amount) || 0;
-    } catch { /* unreadable payload counts as 0 */ }
-  }
+  for (const e of evs) sum += eventMoney(e.type, e.payload_json);
   return sum;
 }
 

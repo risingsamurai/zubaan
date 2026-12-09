@@ -13,3 +13,4 @@ data/audio/*
 !data/.gitkeep
 .env
 *.tsbuildinfo
+server/data-demo/

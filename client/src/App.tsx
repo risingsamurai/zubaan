@@ -4,7 +4,7 @@ import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
   HELP_SCREENS, HELP_COMMANDS, helpSpoken, detectLanguageSwitch, APP_LANGUAGES, LANG_STORAGE_KEY, canonicalCommand,
-  detectShopQuestion, nameCore,
+  detectShopQuestion, nameCore, detectSaakhCommand, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -25,6 +25,8 @@ import { ServiceDNA } from '../modules/ServiceDNA.js';
 import { DisputeTwin } from '../modules/DisputeTwin.js';
 import { VisualPromise } from '../modules/VisualPromise.js';
 import { DailyHisaab } from '../modules/DailyHisaab.js';
+import { Saakh, type SaakhAction, type SaakhShareInfo } from '../modules/Saakh.js';
+import { saakhSummary, type SaakhReportData } from '../modules/SaakhReport.js';
 import { Settings } from '../modules/Settings.js';
 import { ChecklistPage } from '../modules/ChecklistPage.js';
 import { CommitmentDetail } from '../modules/CommitmentDetail.js';
@@ -102,6 +104,7 @@ export const App: React.FC = () => {
   // Every tx() string on screen follows the owner's language (set before children render).
   setUiLang(language);
   const [currentScreen, setCurrentScreen] = useState<string>(() => {
+    if (window.location.pathname === '/saakh') return 'saakh';
     return window.location.pathname === '/checklist' ? 'checklist' : 'home';
   });
   const [previousScreen, setPreviousScreen] = useState<string | null>(null);
@@ -150,6 +153,14 @@ export const App: React.FC = () => {
   const [askAnswer, setAskAnswerState] = useState<AskAnswerView | null>(null);
   const askRef = useRef<AskAnswerView | null>(null);
   const setAskAnswer = useCallback((a: AskAnswerView | null) => { askRef.current = a; setAskAnswerState(a); }, []);
+  // Saakh (loan record): App owns it so voice and taps share one handler
+  const [saakhReport, setSaakhReport] = useState<SaakhReportData | null>(null);
+  const [saakhError, setSaakhError] = useState<string | null>(null);
+  const [saakhShare, setSaakhShare] = useState<SaakhShareInfo | null>(null);
+  const [saakhPending, setSaakhPendingState] = useState(false);
+  const [saakhMonths, setSaakhMonthsState] = useState<number>(SAAKH_DEFAULT_MONTHS);
+  const [saakhLang, setSaakhLangState] = useState<string | null>(null);
+  const saakhRef = useRef({ months: SAAKH_DEFAULT_MONTHS, lang: null as string | null, pending: false });
   const [noVoiceBanner, setNoVoiceBanner] = useState<{ text: string; lang: string } | null>(null);
 
   const recognizerRef = useRef<RobustRecognizer | null>(null);
@@ -838,6 +849,81 @@ export const App: React.FC = () => {
   }, [language, navigateTo, openOrder, goBack, ackThen, resumeListening, handleLanguageChange, pendingProposal]);
 
   // ── Handle voice command ──
+  // ── Saakh: one handler for voice and taps. Returns the line to speak (templates; numbers from the server). ──
+  const saakhLangNow = () => saakhRef.current.lang || String(languageRef.current || 'hi').slice(0, 2);
+  const loadSaakh = useCallback(async (months: number): Promise<SaakhReportData | null> => {
+    try {
+      const r = await fetch(`/api/saakh?months=${months}`);
+      if (!r.ok) throw new Error(String(r.status));
+      const j = await r.json();
+      setSaakhReport(j);
+      setSaakhError(null);
+      return j;
+    } catch {
+      setSaakhError('SAAKH_LOAD_FAILED — the server did not answer. Check that it is running, then say "saakh report" again.');
+      return null;
+    }
+  }, []);
+  const setSaakhPending = (v: boolean) => { saakhRef.current.pending = v; setSaakhPendingState(v); };
+  const runSaakh = useCallback(async (a: SaakhAction | { kind: 'open'; months?: number }): Promise<string> => {
+    const L = saakhLangNow();
+    if (a.kind === 'open' || a.kind === 'months') {
+      const m = a.months || (a.kind === 'open' ? saakhRef.current.months : SAAKH_DEFAULT_MONTHS);
+      saakhRef.current.months = m;
+      setSaakhMonthsState(m);
+      if (a.kind === 'open' && currentScreenRef.current !== 'saakh') navigateTo('saakh');
+      const r = await loadSaakh(m);
+      if (!r) return saakhText(L, 'notFound');
+      return a.kind === 'months' ? `${saakhText(L, 'monthsSet', { months: m })} ${saakhSummary(r, L)}` : saakhSummary(r, L);
+    }
+    if (a.kind === 'lang') {
+      saakhRef.current.lang = a.lang;
+      setSaakhLangState(a.lang);
+      return saakhText(a.lang, 'langSet');
+    }
+    if (a.kind === 'read') {
+      const r = saakhReport || (await loadSaakh(saakhRef.current.months));
+      return r ? saakhSummary(r, L) : saakhText(L, 'notFound');
+    }
+    if (a.kind === 'print') {
+      setTimeout(() => window.print(), 400);
+      return saakhText(L, 'printing');
+    }
+    if (a.kind === 'share') {
+      setSaakhPending(true);
+      return saakhText(L, 'askShare', { days: SAAKH_SHARE_DAYS });
+    }
+    // revoke
+    try {
+      const j = await (await fetch('/api/saakh/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+      setSaakhShare(null);
+      return saakhText(L, j.revoked > 0 ? 'revoked' : 'noneToRevoke');
+    } catch {
+      return 'SAAKH_REVOKE_FAILED — the server did not answer. Try "link band karo" again.';
+    }
+  }, [navigateTo, loadSaakh, saakhReport]);
+  /** After the owner's "haan" (or "nahi") to the share question. Nothing is created before "haan". */
+  const confirmSaakhShare = useCallback(async (yes: boolean): Promise<string> => {
+    const L = saakhLangNow();
+    setSaakhPending(false);
+    if (!yes) return saakhText(L, 'cancelled');
+    try {
+      const r = await fetch('/api/saakh/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ months: saakhRef.current.months }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error();
+      setSaakhShare({ url: j.url, expires_at: j.expires_at, warning: j.warning });
+      const warn = j.warning ? ` ${saakhText(L, j.warning === 'local' ? 'localWarn' : 'tunnelWarn')}` : '';
+      return `${saakhText(L, 'shared', { days: SAAKH_SHARE_DAYS })}${warn}`;
+    } catch {
+      return 'SAAKH_SHARE_FAILED — the link was not made. Check the server and say "share karo" again.';
+    }
+  }, []);
+
+  // Opening the Saakh screen any way (voice, tap, /saakh) loads the report
+  useEffect(() => {
+    if (currentScreen === 'saakh' && !saakhReport) void loadSaakh(saakhRef.current.months);
+  }, [currentScreen, saakhReport, loadSaakh]);
+
   const handleVoiceCommand = useCallback(async (text: string, startTs?: number) => {
     const ts = startTs || Date.now();
     // Core phrases in en/hi/kn/mr ("ಹೌದು", "मागे", "ಕೆಳಗೆ" …) become the one canonical command the
@@ -912,6 +998,25 @@ export const App: React.FC = () => {
     }
     const shopQ = detectShopQuestion(text);
     if (shopQ) { await runAsk({ text }); return; }
+
+    // ── Saakh: the share question waits for "haan"/"nahi" (only when no order proposal is pending) ──
+    if (saakhRef.current.pending && !pendingProposal && (text === 'haan' || text === 'nahi')) {
+      const line = await confirmSaakhShare(text === 'haan');
+      voiceBus.emit('voice.action_done', { intent: `saakh:share:${text}`, latencyMs: Date.now() - ts });
+      await ackThen(line);
+      resumeListening();
+      return;
+    }
+    // Checked before the whole-app language switch, so "English mein dikhao" on Saakh changes only the report
+    const saakhCmd = detectSaakhCommand(text, here === 'saakh');
+    if (saakhCmd) {
+      if (saakhRef.current.pending && saakhCmd.kind !== 'share') setSaakhPending(false);
+      const line = await runSaakh(saakhCmd);
+      voiceBus.emit('voice.action_done', { intent: `saakh:${saakhCmd.kind}`, latencyMs: Date.now() - ts });
+      await ackThen(line);
+      resumeListening();
+      return;
+    }
 
     // Check action registry for control highlight
     // The order detail screen's controls are registered under the Promise Ledger module
@@ -1397,7 +1502,7 @@ export const App: React.FC = () => {
     }
   }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions, clarificationState, brainMode,
     selectedCommitmentId, navigateTo, openOrder, goBack, ackThen, runBrainSteps, readCurrentScreen,
-    speakAndResume, resumeListening, executeRouteResult, language, openAskAnswer, setAskAnswer]);
+    speakAndResume, resumeListening, executeRouteResult, language, openAskAnswer, setAskAnswer, runSaakh, confirmSaakhShare]);
 
   useEffect(() => {
     handleVoiceCommandRef.current = handleVoiceCommand;
@@ -1517,6 +1622,9 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-sans antialiased selection:bg-white selection:text-black">
+      {serverConfig?.demo_db && (
+        <div data-testid="demo-badge" className="fixed right-3 top-16 z-50 rounded-full border border-amber-500/60 bg-[#1b1608] px-2 py-0.5 text-[11px] text-amber-300 print:hidden">{tx('Demo data')}</div>
+      )}
       <TopNav
         language={language}
         onLanguageChange={handleLanguageChange}
@@ -1670,7 +1778,19 @@ export const App: React.FC = () => {
             {currentScreen === 'service-dna' && <ServiceDNA language={language} onOpenOrder={openOrder} />}
             {currentScreen === 'dispute-twin' && <DisputeTwin language={language} onOpenOrder={openOrder} />}
             {currentScreen === 'visual-promise' && <VisualPromise language={language} onOpenOrder={openOrder} />}
-            {currentScreen === 'daily-hisaab' && <DailyHisaab />}
+            {currentScreen === 'daily-hisaab' && <DailyHisaab onOpenSaakh={() => { void runSaakh({ kind: 'open' }).then((l) => ackThen(l)); }} />}
+            {currentScreen === 'saakh' && (
+              <Saakh
+                report={saakhReport}
+                error={saakhError}
+                reportLang={saakhLang || String(language || 'hi').slice(0, 2)}
+                months={saakhMonths}
+                share={saakhShare}
+                pendingShare={saakhPending}
+                onAction={(a) => { void runSaakh(a).then((l) => ackThen(l)); }}
+                onConfirmShare={(yes) => { void confirmSaakhShare(yes).then((l) => ackThen(l)); }}
+              />
+            )}
             {currentScreen === 'baatchet' && (
               <Baatcheet
                 language={language}
