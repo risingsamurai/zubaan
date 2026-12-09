@@ -6,7 +6,7 @@ import { checkTranslation, type AnuvaadLang, type AnuvaadCheck } from '@zubaan/s
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const NAMES: Record<AnuvaadLang, string> = { hi: 'Hindi (Devanagari script)', en: 'English', kn: 'Kannada (Kannada script)', mr: 'Marathi (Devanagari script)' };
-const TIMEOUT_MS = 6000;
+const TIMEOUT_MS = 12000; // live checks: 0.9 s to over 6 s; a spoken turn can wait
 
 export function translatePrompt(from: AnuvaadLang, to: AnuvaadLang): string {
   return [
