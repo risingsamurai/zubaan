@@ -20,6 +20,8 @@
     "test:server": "cd server && npm run test",
     "test:voice": "cd shared && npx vitest run --reporter=verbose",
     "test:voice-coverage": "tsx scripts/test-voice-coverage.ts",
+    "test:voice-reach": "tsx scripts/voice-reachability.ts",
+    "test:voice-control": "tsx scripts/test-voice-control.ts",
     "test:nav": "tsx scripts/test-nav.ts",
     "test:acceptance": "tsx scripts/test-acceptance.ts",
     "test:browser": "tsx scripts/test-browser-voice.ts",

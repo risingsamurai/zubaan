@@ -911,3 +911,37 @@ const BRAIN_UI: Record<VoiceAckLang, Record<BrainUiKey, string>> = {
 export function brainUi(lang: string | null | undefined, key: BrainUiKey): string {
   return BRAIN_UI[voiceAckLang(lang)][key] || BRAIN_UI.hi[key];
 }
+// ─────────────────────────────────────────────────────────────
+// "Read this out" templates. Values always come from the database.
+// Wording rule: forecasts say "anumaan"/"may". kn/mr unreviewed.
+// ─────────────────────────────────────────────────────────────
+export type ReadOutKind = 'order' | 'home' | 'screen';
+
+const READ_OUT: Record<VoiceAckLang, Record<ReadOutKind, string>> = {
+  hi: {
+    order: '{name}. Total {total}. Advance {advance}. Baaqi {balance}.',
+    home: '{open} khule order. {collect} rupaye baaqi. {risk} order risk mein, anumaan.',
+    screen: 'Yeh {name} hai.',
+  },
+  en: {
+    order: '{name}. Total {total}. Advance {advance}. Balance {balance}.',
+    home: '{open} open orders. {collect} rupees to collect. {risk} orders may slip.',
+    screen: 'This is {name}.',
+  },
+  kn: {
+    order: '{name}. ಒಟ್ಟು {total}. ಮುಂಗಡ {advance}. ಬಾಕಿ {balance}.',
+    home: '{open} ಆರ್ಡರ್. {collect} ರೂಪಾಯಿ ಬಾಕಿ. {risk} ಅಪಾಯದಲ್ಲಿ (ಅಂದಾಜು).',
+    screen: 'ಇದು {name}.',
+  },
+  mr: {
+    order: '{name}. एकूण {total}. आगाऊ {advance}. बाकी {balance}.',
+    home: '{open} ऑर्डर उघड्या. {collect} रुपये बाकी. {risk} धोक्यात (अंदाज).',
+    screen: 'हे {name} आहे.',
+  },
+};
+
+export function readOutText(lang: string | null | undefined, kind: ReadOutKind, vars: Record<string, string | number>): string {
+  let s = READ_OUT[voiceAckLang(lang)][kind] || READ_OUT.hi[kind];
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s.replace(/\{[a-z]+\}/g, '').replace(/\s+/g, ' ').trim();
+}

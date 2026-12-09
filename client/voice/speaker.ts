@@ -76,6 +76,8 @@ export class Speaker {
   }
 
   public async speak(text: string): Promise<void> {
+    // Test hook: tests set window.__zubaanSpokenLog = [] to capture every spoken line.
+    if (typeof window !== 'undefined') (window as any).__zubaanSpokenLog?.push(text);
     return new Promise(async (resolve) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         console.warn('speechSynthesis not supported.');

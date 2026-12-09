@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { SessionState, Language, RouterResult, PartialDraftResult } from '@zubaan/shared';
 import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
-  actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi,
+  actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
 } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
 import { Speaker } from '../voice/speaker.js';
@@ -28,6 +28,7 @@ import { CommitmentDetail } from '../modules/CommitmentDetail.js';
 import { Baatcheet } from '../modules/Baatcheet.js';
 import { ErrorBoundary } from '../ui/ErrorBoundary.js';
 import { VoiceTracePanel, type VoiceTraceEntry } from '../ui/VoiceTracePanel.js';
+import { normalizeScreen, screenLabel, actionLabel, findControl, pressControl, pressByDataVoice } from '../voice/voiceControl.js';
 
 // ── Initialize action registry with all actions ──
 function initRegistry() {
@@ -38,10 +39,10 @@ function initRegistry() {
 initRegistry();
 
 // ── Scroll commands (checked before router) ──
-const SCROLL_PATTERNS: Array<{ pattern: RegExp; action: () => void; caption: string }> = [
-  { pattern: /\b(neeche|scroll down|नीचे|niche)\b/i, action: () => window.scrollBy({ top: 400, behavior: 'smooth' }), caption: '↓ Neeche' },
-  { pattern: /\b(upar|scroll up|ऊपर)\b/i, action: () => window.scrollBy({ top: -400, behavior: 'smooth' }), caption: '↑ Upar' },
-  { pattern: /\b(top par jao|sabse upar|scroll to top|top pe jao)\b/i, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), caption: '⤒ Top' },
+const SCROLL_PATTERNS: Array<{ pattern: RegExp; action: () => void; caption: string; ack: 'scrollDown' | 'scrollUp' | 'scrollTop' }> = [
+  { pattern: /\b(top par jao|sabse upar|scroll to top|top pe jao)\b/i, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), caption: '⤒ Top', ack: 'scrollTop' },
+  { pattern: /\b(neeche|scroll down|नीचे|niche)\b/i, action: () => window.scrollBy({ top: 400, behavior: 'smooth' }), caption: '↓ Neeche', ack: 'scrollDown' },
+  { pattern: /\b(upar|scroll up|ऊपर)\b/i, action: () => window.scrollBy({ top: -400, behavior: 'smooth' }), caption: '↑ Upar', ack: 'scrollUp' },
 ];
 
 // ── Suggestion defaults per screen ──
@@ -125,6 +126,7 @@ export const App: React.FC = () => {
   const [noVoiceBanner, setNoVoiceBanner] = useState<{ text: string; lang: string } | null>(null);
 
   const recognizerRef = useRef<RobustRecognizer | null>(null);
+  const handleVoiceCommandRef = useRef<(text: string, startTs?: number) => Promise<void> | void>(() => {});
   const speakerRef = useRef<Speaker | null>(null);
   const sessionActiveRef = useRef(false);  // tracks if session should persist
 
@@ -151,9 +153,15 @@ export const App: React.FC = () => {
     return () => { es?.close(); clearInterval(poll); };
   }, [fetchStats]);
 
+  // A multi-step voice plan is running: don't reopen the mic between its steps.
+  const sequenceRunningRef = useRef(false);
+  // Bumped on every new command; a running sequence stops when its token is stale.
+  const commandTokenRef = useRef(0);
+
   // ── Resume listening after every action ──
   const resumeListening = useCallback(() => {
     if (!sessionActiveRef.current) return;
+    if (sequenceRunningRef.current) return;
     setSessionState('LISTENING');
     setPillCaption(t(language).listening + '...');
     setShowSuggestions(false);
@@ -165,12 +173,58 @@ export const App: React.FC = () => {
     }, 300);
   }, [language]);
 
-  // ── Navigate to screen ──
+  // ── Navigation with real history (back follows where you came from) ──
+  type HistoryEntry = { screen: string; commitmentId: number | null };
+  const historyRef = useRef<HistoryEntry[]>([]);
+  const currentScreenRef = useRef<string>(currentScreen);
+  const selectedCommitmentRef = useRef<number | null>(null);
+  useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
+  useEffect(() => { selectedCommitmentRef.current = selectedCommitmentId; }, [selectedCommitmentId]);
+
+  const pushHistory = useCallback(() => {
+    historyRef.current.push({ screen: currentScreenRef.current, commitmentId: selectedCommitmentRef.current });
+    if (historyRef.current.length > 30) historyRef.current.shift();
+    setPreviousScreen(currentScreenRef.current);
+  }, []);
+
   const navigateTo = useCallback((screen: string) => {
-    setPreviousScreen(currentScreen);
+    if (screen === currentScreenRef.current && screen !== 'commitment-detail') return;
+    pushHistory();
+    currentScreenRef.current = screen;
     setCurrentScreen(screen);
     setLastAction(`nav:${screen}`);
-  }, [currentScreen]);
+  }, [pushHistory]);
+
+  const openOrder = useCallback((commitmentId: number) => {
+    if (currentScreenRef.current === 'commitment-detail' && selectedCommitmentRef.current === commitmentId) return;
+    pushHistory();
+    selectedCommitmentRef.current = commitmentId;
+    currentScreenRef.current = 'commitment-detail';
+    setSelectedCommitmentId(commitmentId);
+    setCurrentScreen('commitment-detail');
+    setLastAction(`order:${commitmentId}`);
+  }, [pushHistory]);
+
+  /** Go to the previous screen in history. Returns false when there is nowhere to go. */
+  const goBack = useCallback((): boolean => {
+    const prev = historyRef.current.pop();
+    if (!prev) {
+      if (currentScreenRef.current === 'home') return false;
+      currentScreenRef.current = 'home';
+      setCurrentScreen('home');
+      setPreviousScreen(null);
+      return true;
+    }
+    if (prev.commitmentId != null) {
+      selectedCommitmentRef.current = prev.commitmentId;
+      setSelectedCommitmentId(prev.commitmentId);
+    }
+    currentScreenRef.current = prev.screen;
+    setCurrentScreen(prev.screen);
+    setPreviousScreen(historyRef.current[historyRef.current.length - 1]?.screen ?? null);
+    setLastAction(`back:${prev.screen}`);
+    return true;
+  }, []);
 
   // ── Language change handler ──
   const handleLanguageChange = useCallback((newLang: Language) => {
@@ -209,7 +263,9 @@ export const App: React.FC = () => {
         setLiveDraft(null);
         setPillCaption(text);
         voiceBus.emit('voice.final', { text, timestamp: startTs });
-        handleVoiceCommand(text, startTs);
+        // Always call the latest handler: this recognizer outlives renders, and a stale
+        // closure would see old state (e.g. no pending proposal when "haan" is spoken).
+        handleVoiceCommandRef.current(text, startTs);
       },
       onError: (code, message, nextStep) => {
         setPillError(`${message} ${nextStep}`);
@@ -286,6 +342,23 @@ export const App: React.FC = () => {
     resumeListening();
   }, [resumeListening]);
 
+  /**
+   * Say a short acknowledgment, and run the action while it is being said
+   * (the ack starts first, so the owner hears what is about to happen).
+   * A newer command cancels the speech: Speaker.speak() cancels any current utterance.
+   */
+  const ackThen = useCallback(async (ack: string, action?: () => unknown | Promise<unknown>) => {
+    setPillCaption(ack);
+    setSessionState('SPEAKING');
+    recognizerRef.current?.abort(true);
+    const speech = speakerRef.current?.speak(ack) ?? Promise.resolve();
+    try {
+      if (action) await action();
+    } finally {
+      await speech;
+    }
+  }, []);
+
   // ── Execute a single route result ──
   const executeRouteResult = useCallback(async (routeResult: RouterResult, data: any, startTs: number) => {
     const captionTs = Date.now();
@@ -309,34 +382,26 @@ export const App: React.FC = () => {
       return;
     }
 
-    // ── Navigation ──
+    // ── Navigation (ack first, then open) ──
     if (routeResult.intent === 'nav.open' && routeResult.module) {
       const targetMod = routeResult.module;
       setHighlightedRowId(targetMod);
       flashVoiceControl(`nav-${targetMod}`);
-      const modDef = MODULE_REGISTRY.find(m => m.id === targetMod);
-      const modName = modDef?.labels.en || targetMod;
-      const caption = `${modName} khol rahe hain...`;
-      setPillCaption(caption);
-
-      setTimeout(() => {
+      await ackThen(voiceAck(language, 'open', { name: screenLabel(targetMod, language) }), async () => {
+        await new Promise((r) => setTimeout(r, 350)); // let the row highlight show
         setHighlightedRowId(null);
         navigateTo(targetMod);
-        const done = language === 'en-IN' ? `${modName} opened` : `${modName} khul gaya`;
-        setPillCaption(done);
-        speakAndResume(done);
         voiceBus.emit('voice.action_done', { intent: 'nav.open', module: targetMod, latencyMs: Date.now() - startTs });
-      }, 600);
+      });
+      resumeListening();
       return;
     }
 
-    // ── Back / Home ──
+    // ── Back (real history) ──
     if (routeResult.intent === 'nav.back') {
       flashVoiceControl('global-back');
-      const target = previousScreen || 'home';
-      navigateTo(target);
-      setPillCaption(t(language).navigatedBack);
-      await speakAndResume(t(language).navigatedBack);
+      await ackThen(voiceAck(language, historyRef.current.length || currentScreenRef.current !== 'home' ? 'back' : 'noHistory'), () => goBack());
+      resumeListening();
       return;
     }
 
@@ -367,9 +432,8 @@ export const App: React.FC = () => {
 
     // ── Hisaab ──
     if (routeResult.intent === 'hisaab') {
-      navigateTo('daily-hisaab');
-      setPillCaption(t(language).dailyHisaab);
-      await speakAndResume(t(language).dailyHisaab);
+      await ackThen(voiceAck(language, 'open', { name: screenLabel('daily-hisaab', language) }), () => navigateTo('daily-hisaab'));
+      resumeListening();
       return;
     }
 
@@ -424,9 +488,8 @@ export const App: React.FC = () => {
 
     // ── Risk query → navigate to FutureSight ──
     if (routeResult.intent === 'risk.query') {
-      navigateTo('futuresight');
-      setPillCaption(t(language).futureSight);
-      await speakAndResume(t(language).futureSight);
+      await ackThen(voiceAck(language, 'open', { name: screenLabel('futuresight', language) }), () => navigateTo('futuresight'));
+      resumeListening();
       return;
     }
 
@@ -434,6 +497,11 @@ export const App: React.FC = () => {
     if (routeResult.intent === 'order.verify') {
       setPillCaption(t(language).verify);
       if (routeResult.entities?.customer_name) setSelectedCustomer(routeResult.entities.customer_name as string);
+      // On an open order, press the real Verify button (read-only chain check)
+      if (findControl('pl-verify')) {
+        await ackThen(t(language).verify, () => { void pressByDataVoice('pl-verify'); });
+        return;
+      }
       await speakAndResume(t(language).verify);
       return;
     }
@@ -482,15 +550,243 @@ export const App: React.FC = () => {
 
     // ── Default: resume listening ──
     resumeListening();
-  }, [language, previousScreen, navigateTo, speakAndResume, resumeListening, fetchStats, publicBaseUrl, pendingProposal]);
+  }, [language, previousScreen, navigateTo, goBack, ackThen, speakAndResume, resumeListening, fetchStats, publicBaseUrl, pendingProposal]);
+
+  // ── "Read this out": spoken from templates, numbers from the API ──
+  const readCurrentScreen = useCallback(async (): Promise<string> => {
+    const screen = currentScreenRef.current;
+    try {
+      if (screen === 'commitment-detail' && selectedCommitmentRef.current != null) {
+        const c = await (await fetch(`/api/commitments/${selectedCommitmentRef.current}`)).json();
+        return readOutText(language, 'order', {
+          name: c.customer_name || '',
+          total: Number(c.total_amount || 0),
+          advance: Number(c.advance_paid || 0),
+          balance: Number(c.balance || 0),
+        });
+      }
+      if (screen === 'home' || screen === 'daily-hisaab' || screen === 'futuresight') {
+        const s = await (await fetch('/api/stats')).json();
+        return readOutText(language, 'home', {
+          open: Number(s.openPromises || 0),
+          collect: Number(s.toCollect || 0),
+          risk: Number(s.itemsAtRisk || 0),
+        });
+      }
+    } catch { /* fall through to the screen name */ }
+    return readOutText(language, 'screen', { name: screenLabel(screen, language) });
+  }, [language]);
+
+  // ── Run the steps of an AI brain plan, in order, each with a spoken ack first ──
+  const runBrainSteps = useCallback(async (brainData: any, text: string, ts: number) => {
+    const token = commandTokenRef.current;
+    const results: any[] = brainData.execution?.results || [];
+    const stale = () => token !== commandTokenRef.current;
+    let proposalShown = false;
+    let skipped = 0;
+    let lastSpoken = '';
+
+    const ackOpen = (screen: string) => voiceAck(language, 'open', { name: screenLabel(screen, language) });
+    const pressAlias: Record<string, string> = {
+      ui_copy_link: 'pl-copy-link',
+      ui_open_whatsapp: 'pl-whatsapp',
+      ui_verify_record: 'pl-verify',
+      ui_play_voice: 'pl-play-voice',
+    };
+
+    sequenceRunningRef.current = true;
+    try {
+      for (const r of results) {
+        if (stale()) return;
+        const tool = String(r.step?.tool || '');
+        const args = r.step?.args || {};
+        const data = r.result_data || {};
+
+        if (r.skipped) { skipped++; continue; }
+
+        // Write → proposal card + readback (numbers from code). Never saved without "haan".
+        if (r.proposal) {
+          setPendingProposal(r.proposal);
+          proposalShown = true;
+          const readback = r.spoken_reply || t(language).confirmPrompt;
+          setPillCaption(`${voiceAck(language, 'draftReady')} — ${readback}`.slice(0, 120));
+          recognizerRef.current?.abort(true);
+          await speakerRef.current?.speak(readback);
+          continue;
+        }
+
+        if (!r.success) {
+          if (data.client_action === 'not_found') {
+            await ackThen(voiceAck(language, 'notFound', { name: data.name || '' }));
+          }
+          continue;
+        }
+
+        switch (data.client_action || tool) {
+          case 'nav_open':
+          case 'nav_screen':
+          case 'nav_home': {
+            const screen = tool === 'nav_home' ? 'home' : normalizeScreen(args.target || args.screen);
+            if (!screen) {
+              await ackThen(voiceAck(language, 'notFound', { name: String(args.target || args.screen || '') }));
+              break;
+            }
+            flashVoiceControl(`nav-${screen}`);
+            await ackThen(screen === 'home' ? voiceAck(language, 'home') : ackOpen(screen), () => navigateTo(screen));
+            break;
+          }
+          case 'nav_back':
+            await ackThen(voiceAck(language, historyRef.current.length || currentScreenRef.current !== 'home' ? 'back' : 'noHistory'), () => goBack());
+            break;
+          case 'open_order':
+            await ackThen(voiceAck(language, 'openOrder', { name: data.customer_name }), () => openOrder(Number(data.commitment_id)));
+            if (data.then_press) await pressByDataVoice(String(data.then_press), 2500);
+            break;
+          case 'navigate': {
+            const screen = normalizeScreen(data.screen);
+            if (screen) {
+              flashVoiceControl(`nav-${screen}`);
+              if (r.spoken_reply) {
+                navigateTo(screen);
+                await ackThen(r.spoken_reply);
+                lastSpoken = r.spoken_reply;
+              } else {
+                await ackThen(ackOpen(screen), () => navigateTo(screen));
+              }
+            }
+            break;
+          }
+          case 'replay': {
+            // Same server path as Classic: DB lookup + hash badge + audio URL
+            const name = String(data.customer_name || '');
+            const res = await fetch('/api/route', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text: name ? `${name} ne kya bola tha` : text, language }),
+            });
+            const rd = await res.json();
+            if (rd.replay) {
+              setPillCaption(`[${rd.replay.hash_badge}] ${rd.replay.customer_name}: "${rd.replay.transcript}"`);
+              if (rd.replay.customer_name) setSelectedCustomer(rd.replay.customer_name);
+              setReplayAudio(rd.replay);
+              await ackThen(`${rd.replay.customer_name} — ${t(language).replay}`);
+            } else {
+              await ackThen(voiceAck(language, 'notFound', { name }));
+            }
+            break;
+          }
+          case 'ui_press': {
+            const action = actionRegistry.getById(String(args.control));
+            if (!action) break;
+            // Open the control's own screen first if it is not on this one
+            if (action.dataVoiceId && !findControl(action.dataVoiceId) && action.screen && action.screen !== currentScreenRef.current) {
+              navigateTo(action.screen);
+            }
+            await ackThen(voiceAck(language, 'press', { name: actionLabel(action, language) }), async () => {
+              const ok = await pressControl(action.id, 2000);
+              if (!ok) await speakerRef.current?.speak(voiceAck(language, 'notFound', { name: actionLabel(action, language) }));
+            });
+            break;
+          }
+          case 'ui_copy_link':
+          case 'ui_open_whatsapp':
+          case 'ui_verify_record':
+          case 'ui_play_voice': {
+            const id = pressAlias[data.client_action || tool];
+            const action = actionRegistry.getAll().find((a) => a.dataVoiceId === id);
+            const label = action ? actionLabel(action, language) : id;
+            await ackThen(voiceAck(language, 'press', { name: label }), async () => {
+              const ok = await pressByDataVoice(id, 2000);
+              if (!ok) await speakerRef.current?.speak(voiceAck(language, 'notFound', { name: label }));
+            });
+            break;
+          }
+          case 'ui_scroll': {
+            const dir = String(args.direction || 'down');
+            const key = dir === 'top' ? 'scrollTop' : dir === 'up' ? 'scrollUp' : 'scrollDown';
+            await ackThen(voiceAck(language, key), () => {
+              if (dir === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+              else window.scrollBy({ top: dir === 'up' ? -400 : 400, behavior: 'smooth' });
+            });
+            break;
+          }
+          case 'settings_change_language': {
+            const raw = String(args.language || '').toLowerCase();
+            const map: Record<string, Language> = { hi: 'hi-IN', 'hi-in': 'hi-IN', en: 'en-IN', 'en-in': 'en-IN', kn: 'kn-IN', 'kn-in': 'kn-IN', mr: 'mr-IN', 'mr-in': 'mr-IN', hindi: 'hi-IN', english: 'en-IN', kannada: 'kn-IN', marathi: 'mr-IN' };
+            const nl = map[raw];
+            if (nl) {
+              handleLanguageChange(nl);
+              await ackThen(t(nl).confirmed);
+            }
+            break;
+          }
+          case 'settings_change_brain_mode': {
+            const mode = String(args.mode || '');
+            if (['ai', 'classic', 'auto', 'gemini'].includes(mode)) {
+              setBrainMode(mode);
+              fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brain_mode: mode }) }).catch(() => {});
+              await ackThen(mode === 'classic' ? t(language).classicModeOn : mode === 'auto' ? t(language).autoModeOn : mode === 'gemini' ? brainUi(language, 'geminiModeOn') : t(language).aiModeOn);
+            }
+            break;
+          }
+          case 'session_help':
+            await ackThen(t(language).helpPrompt);
+            break;
+          case 'session_undo':
+            if (pendingProposal) await rejectProposal();
+            else await ackThen(voiceAck(language, 'back'), () => goBack());
+            break;
+          case 'session_stop':
+            sessionActiveRef.current = false;
+            recognizerRef.current?.stop('Voice: stop');
+            speakerRef.current?.speak(t(language).sessionStopped);
+            setSessionState('IDLE');
+            return;
+          default: {
+            // Reads (balance, slips): open the slip screen if asked, speak the DB-backed answer
+            if (data.open_slip) {
+              setSlipFocusId(data.open_slip.commitment_id);
+              navigateTo('baatchet');
+            } else if (data.commitment_id != null && data.navigate_to === 'baatchet') {
+              setSlipFocusId(data.commitment_id);
+              navigateTo('baatchet');
+            }
+            if (r.spoken_reply) {
+              await ackThen(r.spoken_reply);
+              lastSpoken = r.spoken_reply;
+            }
+          }
+        }
+      }
+
+      if (stale()) return;
+      if (proposalShown && skipped > 0) {
+        await ackThen(voiceAck(language, 'stepsSkipped'));
+      }
+      if (!proposalShown && !lastSpoken && results.length === 0 && brainData.execution?.overall_reply) {
+        await ackThen(brainData.execution.overall_reply);
+      }
+      voiceBus.emit('voice.action_done', { intent: 'brain.plan', latencyMs: Date.now() - ts });
+    } finally {
+      if (!stale()) {
+        sequenceRunningRef.current = false;
+        resumeListening();
+      }
+    }
+  }, [language, navigateTo, openOrder, goBack, ackThen, resumeListening, handleLanguageChange, pendingProposal]);
 
   // ── Handle voice command ──
   const handleVoiceCommand = useCallback(async (text: string, startTs?: number) => {
     const ts = startTs || Date.now();
+    // A new command cancels any multi-step plan still running (its speech is cancelled by the next speak())
+    commandTokenRef.current++;
+    sequenceRunningRef.current = false;
     setShowSuggestions(false);
+    const here = currentScreenRef.current;
 
     // Check action registry for control highlight
-    const regMatch = actionRegistry.match(text, currentScreen);
+    // The order detail screen's controls are registered under the Promise Ledger module
+    const regMatch = actionRegistry.match(text, here === 'commitment-detail' ? 'promise-ledger' : here);
     if (regMatch.action?.dataVoiceId) {
       flashVoiceControl(regMatch.action.dataVoiceId);
     }
@@ -499,9 +795,8 @@ export const App: React.FC = () => {
     const normText = text.toLowerCase().trim();
     for (const sc of SCROLL_PATTERNS) {
       if (sc.pattern.test(normText)) {
-        sc.action();
-        setPillCaption(sc.caption);
         voiceBus.emit('voice.scroll', { direction: sc.caption, latencyMs: Date.now() - ts });
+        await ackThen(voiceAck(language, sc.ack), () => sc.action());
         resumeListening();
         return;
       }
@@ -513,13 +808,46 @@ export const App: React.FC = () => {
         await rejectProposal();
         return;
       }
-      if (previousScreen) {
-        navigateTo(previousScreen);
-        setPillCaption(t(language).navigatedBack);
-        await speakAndResume(t(language).navigatedBack);
-        return;
+      await ackThen(voiceAck(language, historyRef.current.length ? 'back' : 'noHistory'), () => goBack());
+      resumeListening();
+      return;
+    }
+
+    // Home
+    if (/^(home|home pe jao|home par jao|home kholo|go home|ghar|होम)$/i.test(normText)) {
+      await ackThen(voiceAck(language, 'home'), () => navigateTo('home'));
+      resumeListening();
+      return;
+    }
+
+    // Next / previous order (order detail), otherwise scroll
+    const isNext = /^(next|agla|agla order|next order|aage|अगला)$/i.test(normText);
+    const isPrev = /^(previous|pichla|pichhla|pichla order|previous order|पिछला)$/i.test(normText);
+    if (isNext || isPrev) {
+      if (here === 'commitment-detail' && selectedCommitmentRef.current != null) {
+        try {
+          const comms = await (await fetch('/api/commitments')).json();
+          const idx = Array.isArray(comms) ? comms.findIndex((c: any) => c.id === selectedCommitmentRef.current) : -1;
+          const target = idx >= 0 ? comms[idx + (isNext ? 1 : -1)] : null;
+          if (target) {
+            await ackThen(voiceAck(language, 'openOrder', { name: target.customer_name }), () => openOrder(target.id));
+          } else {
+            await ackThen(voiceAck(language, 'notFound', { name: isNext ? 'Next' : 'Previous' }));
+          }
+        } catch { /* fall through to resume */ }
+      } else {
+        await ackThen(voiceAck(language, isNext ? 'scrollDown' : 'scrollUp'), () =>
+          window.scrollBy({ top: isNext ? 400 : -400, behavior: 'smooth' })
+        );
       }
-      setPillCaption(t(language).idle);
+      resumeListening();
+      return;
+    }
+
+    // "Read this out" — numbers come from the database, words from templates
+    if (/\b(read this out|read it out|read out|padh ke sunao|padhkar sunao|sunao ye|yeh sunao|पढ़ के सुनाओ)\b/i.test(normText)) {
+      const spoken = await readCurrentScreen();
+      await ackThen(spoken);
       resumeListening();
       return;
     }
@@ -571,56 +899,53 @@ export const App: React.FC = () => {
       return;
     }
 
-    // Check for "peeche jao" / back
-    if (/\b(peeche jao|back|wapas|पीछे जाओ)\b/i.test(normText)) {
-      if (currentScreen === 'commitment-detail') {
-        setCurrentScreen('promise-ledger');
-        setSelectedCommitmentId(null);
-        setPillCaption(t(language).promiseLedger);
-        await speakAndResume(t(language).promiseLedger);
-        return;
-      }
-      if (currentScreen !== 'home') {
-        navigateTo('home');
-        setPillCaption(t(language).home);
-        await speakAndResume(t(language).home);
-        return;
-      }
+    // Back follows real history ("peeche jao", "go back", "wapas jao")
+    if (/\b(peeche jao|peeche|go back|back|wapas jao|wapas|पीछे जाओ|पीछे)\b/i.test(normText)) {
+      flashVoiceControl('global-back');
+      await ackThen(voiceAck(language, historyRef.current.length || here !== 'home' ? 'back' : 'noHistory'), () => goBack());
+      resumeListening();
+      return;
     }
 
-    // Check for opening an order detail:
-    // "Amit ji ka order kholo", "pehla order kholo", "yeh wala kholo", "Sharma ji wala kholo"
-    if (
-      /(?:([a-zA-Z\u0900-\u097F\s]+)\s+(?:ka|wala|ki)\s+order\s+kholo)|(?:pehla|pahla|first)\s+order(?:\s+kholo)?|(?:yeh|ye|is)\s+wala\s+kholo|(?:order\s+kholo)/i.test(normText) ||
-      normText.includes('order kholo') ||
-      normText === 'yeh wala kholo' ||
-      normText === 'isko kholo' ||
-      normText === 'pehla order kholo'
-    ) {
+    // Open an order: "Amit ji ka order kholo", "open Ravi's order", "pehla order kholo", "isko kholo"
+    const orderName =
+      normText.match(/^(?:open|show)\s+(.+?)(?:'s|s)?\s+order$/i)?.[1] ||
+      normText.match(/^(.+?)\s+(?:ka|ki|wala|wali)\s+order(?:\s+(?:kholo|dikhao|kholiye|dikhaiye))?$/i)?.[1] ||
+      normText.match(/^(.+?)\s+wala\s+kholo$/i)?.[1] ||
+      null;
+    const ordinalOpen = /^(?:(pehla|pahla|first|last|aakhri|doosra|second)\s+order(?:\s+kholo)?|open (?:the )?(first|last|second) order)$/i.exec(normText);
+    const pronounOpen = /^(?:isko|ise|yeh wala|ye wala|is wala|ye|yeh)\s+kholo$/i.test(normText);
+    if (orderName || ordinalOpen || pronounOpen) {
       try {
-        const commsRes = await fetch('/api/commitments');
-        const comms = await commsRes.json();
-        if (Array.isArray(comms) && comms.length > 0) {
-          let chosen = comms[0];
-          if (normText.includes('pehla') || normText.includes('first') || normText.includes('yeh wala') || normText.includes('ye wala') || normText.includes('isko')) {
-            chosen = comms[0];
-          } else {
-            for (const c of comms) {
-              if (c.customer_name && normText.includes(c.customer_name.toLowerCase())) {
-                chosen = c;
-                break;
-              }
-            }
-          }
-          if (chosen) {
-            setSelectedCommitmentId(chosen.id);
-            setPreviousScreen(currentScreen);
-            setCurrentScreen('commitment-detail');
-            setPillCaption(`${chosen.customer_name}: ${t(language).newOrder}`);
-            await speakAndResume(`${chosen.customer_name}: ${t(language).newOrder}`);
+        const comms: any[] = await (await fetch('/api/commitments')).json();
+        let chosen: any = null;
+        let candidates: any[] = [];
+        if (pronounOpen) {
+          chosen = comms.find((c) => c.id === selectedCommitmentRef.current) || null;
+        } else if (ordinalOpen) {
+          const o = (ordinalOpen[1] || ordinalOpen[2] || '').toLowerCase();
+          chosen = /last|aakhri/.test(o) ? comms[comms.length - 1] : /doosra|second/.test(o) ? comms[1] : comms[0];
+        } else if (orderName && !/^(pehla|pahla|first|naya|new)$/i.test(orderName.trim())) {
+          const key = orderName.toLowerCase().replace(/\b(ji|sir|madam|bhai|didi|saab|sahab)\b/g, '').trim();
+          candidates = key ? comms.filter((c) => String(c.customer_name || '').toLowerCase().includes(key)) : [];
+          const names = Array.from(new Set(candidates.map((c) => String(c.customer_name).trim())));
+          if (names.length === 1) chosen = candidates[0];
+          else if (names.length > 1) {
+            const q = voiceAck(language, 'whichOne', { name: orderName });
+            setClarificationState({ question: q, options: names.slice(0, 4) });
+            await ackThen(q);
+            resumeListening();
             return;
           }
         }
+        if (chosen) {
+          await ackThen(voiceAck(language, 'openOrder', { name: chosen.customer_name }), () => openOrder(chosen.id));
+        } else {
+          // Never open a different customer's order by guess
+          await ackThen(voiceAck(language, 'notFound', { name: orderName || '' }));
+        }
+        resumeListening();
+        return;
       } catch (err) {
         console.error('Failed to open order by voice:', err);
       }
@@ -661,6 +986,23 @@ export const App: React.FC = () => {
           setPillCaption(t(language).sendPrompt);
           await speakAndResume(t(language).sendPrompt);
         }
+        return;
+      }
+    }
+
+    // Answer to "Kaun sa X?" — say the option's name, a number, or pehla/doosra
+    if (clarificationState && clarificationState.options.length > 0) {
+      const opts = clarificationState.options;
+      const ord = /^(1|pehla|pahla|first|पहला)$/i.test(normText) ? 0
+        : /^(2|doosra|dusra|second|दूसरा)$/i.test(normText) ? 1
+        : /^(3|teesra|third|तीसरा)$/i.test(normText) ? 2
+        : /^(4|chautha|fourth)$/i.test(normText) ? 3 : -1;
+      const byName = opts.find((o) => normText.includes(o.toLowerCase()) || o.toLowerCase().includes(normText));
+      const picked = ord >= 0 ? opts[ord] : byName;
+      if (picked) {
+        setClarificationState(null);
+        // Clarifications only arise from ambiguous customer names: open that customer's order
+        await handleVoiceCommand(`${picked} ka order kholo`, ts);
         return;
       }
     }
@@ -797,75 +1139,14 @@ export const App: React.FC = () => {
             return;
           }
 
-          // Handle Clarification
+          // Run the plan's steps in order (spoken ack first, then the action).
+          // Reads/navigation run now; the first write shows its proposal and waits for "haan".
+          await runBrainSteps(brainData, text, ts);
           if (brainData.execution?.has_clarification && brainData.execution.clarification) {
             setClarificationState(brainData.execution.clarification);
             setPillCaption(brainData.execution.clarification.question);
             await speakAndResume(brainData.execution.clarification.question);
-            return;
           }
-
-          // Handle proposal creation (consequential write tools)
-          if (brainData.execution?.proposals_created > 0) {
-            const proposalResult = brainData.execution.results.find((r: any) => r.proposal);
-            if (proposalResult?.proposal) {
-              setPendingProposal(proposalResult.proposal);
-              const readback = proposalResult.spoken_reply || t(language).confirmPrompt;
-              setPillCaption(readback);
-              await speakAndResume(readback);
-              return;
-            }
-          }
-
-          // Handle navigation and read steps in plan
-          if (brainData.plan?.steps && brainData.plan.steps.length > 0) {
-            for (const step of brainData.plan.steps) {
-              if (step.tool === 'nav_screen' || step.tool === 'nav_open' || step.tool === 'open_screen') {
-                const screen = step.args?.screen || step.args?.target;
-                if (screen) {
-                  navigateTo(screen === 'promises' ? 'promise-ledger' : screen);
-                }
-              } else if (step.tool === 'nav_back' || step.tool === 'go_back') {
-                navigateTo(previousScreen || 'home');
-              } else if (step.tool === 'nav_home') {
-                navigateTo('home');
-              } else if (step.tool === 'set_language' && step.args?.language) {
-                const nl = step.args.language;
-                if (['hi-IN', 'kn-IN', 'mr-IN', 'en-IN'].includes(nl)) {
-                  setLanguage(nl as Language);
-                }
-              } else if (step.tool === 'scroll' && step.args?.direction) {
-                window.scrollBy({ top: step.args.direction === 'down' ? 400 : -400, behavior: 'smooth' });
-              } else if (step.tool === 'nav_row' || step.tool === 'order_open') {
-                try {
-                  const commsRes = await fetch('/api/commitments');
-                  const comms = await commsRes.json();
-                  if (Array.isArray(comms) && comms.length > 0) {
-                    setSelectedCommitmentId(comms[0].id);
-                    setPreviousScreen(currentScreen);
-                    setCurrentScreen('commitment-detail');
-                  }
-                } catch {}
-              }
-            }
-          }
-
-          // Slip read results: open a Baatcheet slip by commitment id
-          const slipResult = (brainData.execution?.results || []).find(
-            (r: any) => r?.result_data?.open_slip || r?.result_data?.commitment_id != null && r?.action_type === 'read'
-          );
-          if (slipResult?.result_data?.open_slip) {
-            setSlipFocusId(slipResult.result_data.open_slip.commitment_id);
-            navigateTo('baatchet');
-          } else if (slipResult?.result_data?.commitment_id != null && slipResult.result_data?.navigate_to === 'baatchet') {
-            setSlipFocusId(slipResult.result_data.commitment_id);
-            navigateTo('baatchet');
-          }
-
-          // Spoken acknowledgement / reply
-          const spoken = brainData.execution?.overall_reply || brainData.plan?.reply_hint || t(language).confirmed;
-          setPillCaption(spoken);
-          await speakAndResume(spoken);
           return;
         }
 
@@ -914,6 +1195,24 @@ export const App: React.FC = () => {
         return;
       }
 
+      // ── Unknown to the router, but it names a safe on-screen control → press it ──
+      // (Only non-consequential controls; writes always need a proposal and "haan".)
+      if (routeResult.intent === 'unknown' && regMatch.action && regMatch.confidence >= 0.8 && isPressableAction(regMatch.action)) {
+        const action = regMatch.action;
+        if (action.dataVoiceId && !findControl(action.dataVoiceId) && action.screen && action.screen !== currentScreenRef.current) {
+          navigateTo(action.screen);
+        }
+        let pressed = false;
+        await ackThen(voiceAck(language, 'press', { name: actionLabel(action, language) }), async () => {
+          pressed = await pressControl(action.id, 2000);
+        });
+        if (pressed) {
+          voiceBus.emit('voice.action_done', { intent: `press:${action.id}`, latencyMs: Date.now() - ts });
+          resumeListening();
+          return;
+        }
+      }
+
       // ── Unknown intent → "Samjha nahi" with suggestions ──
       if (routeResult.intent === 'unknown') {
         setPillCaption(t(language).notUnderstood);
@@ -931,8 +1230,13 @@ export const App: React.FC = () => {
       voiceBus.emit('voice.error', { error: String(e) });
       resumeListening();
     }
-  }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions,
-    navigateTo, speakAndResume, resumeListening, executeRouteResult, language]);
+  }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions, clarificationState, brainMode,
+    selectedCommitmentId, navigateTo, openOrder, goBack, ackThen, runBrainSteps, readCurrentScreen,
+    speakAndResume, resumeListening, executeRouteResult, language]);
+
+  useEffect(() => {
+    handleVoiceCommandRef.current = handleVoiceCommand;
+  }, [handleVoiceCommand]);
 
   // ── Confirm / Reject proposals ──
   const confirmProposal = async () => {
@@ -1155,14 +1459,7 @@ export const App: React.FC = () => {
         {currentScreen !== 'home' && (
           <div className="max-w-7xl mx-auto px-6 md:px-12 py-8">
             <button
-              onClick={() => {
-                if (currentScreen === 'commitment-detail') {
-                  setCurrentScreen('promise-ledger');
-                  setSelectedCommitmentId(null);
-                } else {
-                  navigateTo('home');
-                }
-              }}
+              onClick={() => { goBack(); }}
               className="mb-6 text-xs font-mono text-[#8A8A8A] hover:text-white flex items-center gap-1.5 transition"
               data-voice="global-back"
             >
@@ -1172,21 +1469,14 @@ export const App: React.FC = () => {
             {currentScreen === 'voice-test' && <VoiceTestPage />}
             {currentScreen === 'promise-ledger' && (
               <PromiseLedger
-                onSelectCommitment={(id) => {
-                  setSelectedCommitmentId(id);
-                  setPreviousScreen('promise-ledger');
-                  setCurrentScreen('commitment-detail');
-                }}
+                onSelectCommitment={(id) => openOrder(id)}
                 refreshTrigger={ledgerRefreshTrigger}
               />
             )}
             {currentScreen === 'commitment-detail' && selectedCommitmentId && (
               <CommitmentDetail
                 commitmentId={selectedCommitmentId}
-                onBack={() => {
-                  setCurrentScreen('promise-ledger');
-                  setSelectedCommitmentId(null);
-                }}
+                onBack={() => { goBack(); }}
                 publicBaseUrl={publicBaseUrl}
                 onOpenSettings={() => navigateTo('settings')}
                 onNavigate={(screen) => navigateTo(screen as any)}

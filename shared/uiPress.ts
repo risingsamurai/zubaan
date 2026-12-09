@@ -15,7 +15,7 @@ const DENY = [
   /regenerate-link/,       // invalidates the customer's existing link
   /export/,                // writes files
   /input/,                 // focusing a text box does nothing by voice
-  /set-base-url|change-provider|brain-mode|^global\.brain-/, // config changes go through their own tools
+  /set-base-url|change-provider|brain-mode|^global\.brain-(ai|classic|auto)$/, // config changes go through their own tools
   /clarification-option|pick-suggestion|^global\.mic$|^global\.stop$/,
 ];
 
