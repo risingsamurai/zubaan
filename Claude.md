@@ -74,6 +74,7 @@
 8. Merge Apni Bhasha only if tests and the build pass; then language fix and AI read tools.
 
 # Do NOT
+- Never add Co-Authored-By: Claude or 'Generated with Claude Code' to commits or PR descriptions.
 - Do not change the hash chain, order confirmation safety or order creation without asking.
 - Do not let the LLM confirm, or compute money or dates.
 - Do not put keys in the client, repo, git history or logs.
