@@ -4,9 +4,12 @@ import { tx } from '@zubaan/shared';
 
 export const DailyHisaab: React.FC = () => {
   const [commitments, setCommitments] = useState<any[]>([]);
+  // Same server function that answers "aaj kitna kamaya" by voice (advances + payments, IST ranges)
+  const [byRange, setByRange] = useState<Record<string, number> | null>(null);
 
   const refresh = useCallback(() => {
     fetch('/api/commitments').then((r) => r.json()).then(setCommitments).catch(() => {});
+    fetch('/api/hisaab').then((r) => r.json()).then(setByRange).catch(() => {});
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
   useDataChanged(refresh);
@@ -40,6 +43,20 @@ export const DailyHisaab: React.FC = () => {
           <h3 className="text-3xl font-black text-white mt-1">₹{totalBooked}</h3>
         </div>
       </div>
+
+      {byRange && (
+        <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl" data-testid="hisaab-ranges">
+          <span className="text-xs text-gray-400 uppercase">{tx("Jama hua — samay ke hisaab se (IST)")}</span>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
+            {([['today', 'Aaj'], ['this_week', 'Is hafte'], ['this_month', 'Is mahine'], ['all', 'Ab tak']] as const).map(([k, label]) => (
+              <div key={k} data-testid={`hisaab-${k}`}>
+                <div className="text-[11px] text-gray-400">{tx(label)}</div>
+                <div className="text-xl font-bold text-green-300 tabular-nums">₹{Math.round(byRange[k] || 0).toLocaleString('en-IN')}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

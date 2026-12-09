@@ -42,6 +42,8 @@ interface TestCase {
   expected_steps: Array<{ tool: string; args?: Record<string, any> }>;
   needs_clarification?: boolean;
   notes?: string;
+  /** Other plans that answer the same question (e.g. the read_business_query answer added by Ask your shop). */
+  also_accept?: Array<Array<{ tool: string; args?: Record<string, any> }>>;
 }
 
 function calculateCostEstimate(provider: string, model: string, inputTokens: number, outputTokens: number): number {
@@ -282,6 +284,12 @@ async function runEval() {
             break;
           }
         }
+      }
+
+      if (!stepsMatch && tc.also_accept?.length) {
+        const got = result.plan.steps;
+        stepsMatch = tc.also_accept.some((alt) => alt.length === got.length && alt.every((st, i) => same(st.tool, got[i]?.tool)
+          && Object.entries(st.args || {}).every(([k, v]) => (got[i]?.args as any)?.[k] === v)));
       }
 
       if (stepsMatch) {

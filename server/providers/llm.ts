@@ -1,7 +1,7 @@
 // server/providers/llm.ts — Provider-agnostic LLM adapter with caching, rate limits & fallback
 
 import crypto from 'crypto';
-import { Plan, validatePlan } from '@zubaan/shared';
+import { Plan, validatePlan, detectShopQuestion } from '@zubaan/shared';
 import { SYSTEM_PROMPT_V1 } from './brain-prompt.js';
 import { createGeminiFromEnv } from './gemini.js';
 
@@ -247,6 +247,18 @@ export class FakeLlmProvider implements LlmAdapter {
           input_tokens: 60,
           output_tokens: 35,
         },
+      };
+    }
+
+    // Ask your shop: the same local detector the app's fast path uses (mock only; the live model decides for itself)
+    const shopQ = detectShopQuestion(contextPack.text || '');
+    if (shopQ) {
+      const args: Record<string, unknown> = { query_type: shopQ.tool };
+      if (shopQ.name) args.customer_name = shopQ.name;
+      if (shopQ.range && shopQ.range !== 'all') args.range = shopQ.range;
+      return {
+        plan: { language: 'hi', steps: [{ tool: 'read_business_query', args, confidence: 0.95 }], needs_clarification: null, reply_hint: 'Dukaan ka jawab' },
+        telemetry: { provider: this.name, model: this.model, latency_ms: Date.now() - start, input_tokens: 40, output_tokens: 25 },
       };
     }
 

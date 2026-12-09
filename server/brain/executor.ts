@@ -4,6 +4,9 @@ import { db } from '../db.js';
 import { parseNumbers, parseDates, voiceAck, type Plan, type PlanStep } from '@zubaan/shared';
 import { createProposal, generateReadbackText, normalizeReadbackLang } from '../assistant.js';
 import { executeSlipTool, SLIP_TOOLS } from './slipTools.js';
+import { answerShopQuestion } from '../shopQueries.js';
+
+const SHOP_TOOLS = new Set(['customer_balance', 'order_status', 'orders_due', 'earnings', 'at_risk_orders', 'open_disputes']);
 
 export interface PlanExecContext {
   language?: string | null;
@@ -369,6 +372,23 @@ export function executePlan(
     if (tool === 'read_business_query' || tool === 'read_balance_summary') {
       const queryType = args.query_type || 'total_receivable';
       const customerName = args.customer_name;
+
+      // The six "Ask your shop" questions: code resolves the name and IST range and computes the
+      // answer; the spoken line comes from an i18n template (same as the fast path).
+      const shopTool = SHOP_TOOLS.has(queryType) ? queryType : (queryType === 'customer_balance' ? 'customer_balance' : null);
+      if (shopTool && (customerName || !['customer_balance', 'order_status'].includes(shopTool))) {
+        const answer = answerShopQuestion(ownerId, { tool: shopTool as any, name: customerName, range: args.range }, planLang);
+        report.results.push({
+          step,
+          success: true,
+          action_type: 'read',
+          executed_immediately: true,
+          result_data: { answer },
+          spoken_reply: answer.spoken,
+        });
+        report.overall_reply = answer.spoken;
+        continue;
+      }
 
       if (customerName) {
         // Query specific customer balance

@@ -115,14 +115,15 @@ export const CORE_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'read_business_query',
-    description: 'Query business metrics (total_receivable, customer_balance, etc.).',
+    description: 'Answer a shop question from the records. query_type: customer_balance (needs customer_name), order_status (needs customer_name), orders_due (range today|tomorrow|this_week), earnings (money collected; range today|this_week|this_month|all), at_risk_orders, open_disputes, total_receivable.',
     kind: 'read',
     consequential: false,
     parameters: {
       type: 'object',
       properties: {
         query_type: { type: 'string', description: 'Metric or query type' },
-        customer_name: { type: 'string', description: 'Customer name if querying specific balance' },
+        customer_name: { type: 'string', description: 'Customer name as spoken, for customer_balance and order_status' },
+        range: { type: 'string', description: 'today | tomorrow | this_week | this_month | all' },
       },
       required: ['query_type'],
     },

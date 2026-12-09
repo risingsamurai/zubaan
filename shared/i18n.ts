@@ -1028,15 +1028,15 @@ export const HELP_SCREENS: HelpScreen[] = [
 export interface HelpContent { what: string[]; link?: string }
 
 export const HELP_COMMANDS: Record<HelpScreen, string[]> = {
-  home: ['Promise Ledger kholo', 'Sharma ji 2000 ka, 500 advance', 'aaj ka hisaab', 'FutureSight kholo'],
+  home: ['Promise Ledger kholo', 'Sharma ji 2000 ka, 500 advance', 'aaj kitna kamaya', 'Sharma ji ka kitna baaki hai', 'FutureSight kholo'],
   'promise-ledger': ['pehla order kholo', 'Sharma ji ka order kholo', 'Sharma ji ne 500 diye', 'peeche jao'],
   'commitment-detail': ['verify karo', 'hash details dikhao', 'Screen Glass part jodo', 'next', 'peeche jao'],
   chainmind: ['Screen Glass late hai', 'brake pad part jodo', 'FutureSight kholo', 'peeche jao'],
-  futuresight: ['risk hai kya', 'ChainMind kholo', 'Promise Ledger kholo', 'peeche jao'],
+  futuresight: ['risk hai kya', 'kaunse order risk mein hain', 'ChainMind kholo', 'Promise Ledger kholo', 'peeche jao'],
   'visual-promise': ['Promise Ledger kholo', 'Sharma ji ka order kholo', 'peeche jao'],
   'dispute-twin': ['Sharma ji ka order kholo', 'Promise Ledger kholo', 'peeche jao'],
   'service-dna': ['Sharma ji ka order kholo', 'Promise Ledger kholo', 'peeche jao'],
-  'daily-hisaab': ['aaj ka hisaab', 'Sharma ji ne 500 diye', 'Promise Ledger kholo', 'peeche jao'],
+  'daily-hisaab': ['aaj ka hisaab', 'is hafte kitna aaya', 'Sharma ji ne 500 diye', 'Promise Ledger kholo', 'peeche jao'],
   settings: ['gemini mode karo', 'classic mode karo', 'peeche jao'],
   guest: ['haan', 'nahi'],
   anuvaad: ['anuvaad shuru karo', 'grahak ki bhasha kannada', 'bhasha palto', 'anuvaad band karo'],

@@ -77,7 +77,8 @@ async function main() {
     sentLanguage = JSON.parse(r.request().postData() || '{}')?.context?.language ?? null;
     await r.fulfill({ json: { mode: 'not_understood', reply: 'x', hint: 'y' } });
   });
-  await say(page, 'Sharma ji ka balance kitna hai', 2000);
+  // (Shop questions like "Sharma ji ka balance" are now answered locally by Ask your shop, so use a brain-only phrase)
+  await say(page, 'Sharma ji ke order ki photo dikhao', 2000);
   check('brain request carries ui language kn-IN', sentLanguage === 'kn-IN', String(sentLanguage));
   await page.unroute('**/api/brain/plan');
   await fetch(`${BASE}/api/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brain_mode: 'classic' }) });

@@ -1460,7 +1460,17 @@
         "args": {}
       }
     ],
-    "notes": "Due this week"
+    "notes": "Due this week",
+    "also_accept": [
+      [
+        {
+          "tool": "read_business_query",
+          "args": {
+            "query_type": "orders_due"
+          }
+        }
+      ]
+    ]
   },
   {
     "id": "read-012",
@@ -1499,7 +1509,17 @@
         "args": {}
       }
     ],
-    "notes": "Due tomorrow"
+    "notes": "Due tomorrow",
+    "also_accept": [
+      [
+        {
+          "tool": "read_business_query",
+          "args": {
+            "query_type": "orders_due"
+          }
+        }
+      ]
+    ]
   },
   {
     "id": "read-015",
@@ -1525,7 +1545,17 @@
         "args": {}
       }
     ],
-    "notes": "Risk list"
+    "notes": "Risk list",
+    "also_accept": [
+      [
+        {
+          "tool": "read_business_query",
+          "args": {
+            "query_type": "at_risk_orders"
+          }
+        }
+      ]
+    ]
   },
   {
     "id": "read-017",
@@ -5966,5 +5996,289 @@
       }
     ],
     "notes": "Sanskrit order create"
+  },
+  {
+    "id": "ask-001",
+    "utterance": "Sharma ji ka kitna baaki hai",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "customer_balance",
+          "customer_name": "Sharma ji"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-002",
+    "utterance": "how much does Ravi owe",
+    "language": "en",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "customer_balance",
+          "customer_name": "Ravi"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-003",
+    "utterance": "शर्मा जी का कितना बाकी है",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "customer_balance",
+          "customer_name": "शर्मा जी"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-004",
+    "utterance": "ರವಿ ಅವರ ಎಷ್ಟು ಬಾಕಿ ಇದೆ",
+    "language": "kn",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "customer_balance",
+          "customer_name": "ರವಿ"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-005",
+    "utterance": "रवी यांचे किती बाकी आहे",
+    "language": "mr",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "customer_balance",
+          "customer_name": "रवी"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-006",
+    "utterance": "aaj kya deliver karna hai",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "orders_due",
+          "range": "today"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-007",
+    "utterance": "kal kaunse order dene hain",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "orders_due",
+          "range": "tomorrow"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-008",
+    "utterance": "what's due this week",
+    "language": "en",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "orders_due",
+          "range": "this_week"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-009",
+    "utterance": "ಇಂದು ಯಾವ ಡೆಲಿವರಿ ಇದೆ",
+    "language": "kn",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "orders_due",
+          "range": "today"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-010",
+    "utterance": "aaj kitna kamaya",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "earnings",
+          "range": "today"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-011",
+    "utterance": "how much did I earn this month",
+    "language": "en",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "earnings",
+          "range": "this_month"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-012",
+    "utterance": "आज किती कमाई झाली",
+    "language": "mr",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "earnings",
+          "range": "today"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-013",
+    "utterance": "Ravi ka order kahan tak pahuncha",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "order_status",
+          "customer_name": "Ravi"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-014",
+    "utterance": "रवी यांची ऑर्डर कुठपर्यंत आली",
+    "language": "mr",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "order_status",
+          "customer_name": "रवी"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-015",
+    "utterance": "kaunse order risk mein hain",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "at_risk_orders"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-016",
+    "utterance": "ಯಾವ ಆರ್ಡರ್ ಅಪಾಯದಲ್ಲಿದೆ",
+    "language": "kn",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "at_risk_orders"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-017",
+    "utterance": "kitne jhagde khule hain",
+    "language": "hi",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "open_disputes"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
+  },
+  {
+    "id": "ask-018",
+    "utterance": "any open disputes",
+    "language": "en",
+    "category": "ask",
+    "expected_steps": [
+      {
+        "tool": "read_business_query",
+        "args": {
+          "query_type": "open_disputes"
+        }
+      }
+    ],
+    "notes": "Ask your shop (read-only)"
   }
 ]

@@ -29,7 +29,8 @@
     "test:nav": "tsx scripts/test-nav.ts",
     "test:acceptance": "tsx scripts/test-acceptance.ts",
     "test:browser": "tsx scripts/test-browser-voice.ts",
-    "eval:ai": "tsx scripts/eval-ai.ts"
+    "eval:ai": "tsx scripts/eval-ai.ts",
+    "test:ask": "tsx scripts/test-ask.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

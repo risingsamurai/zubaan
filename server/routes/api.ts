@@ -8,6 +8,9 @@ import { db } from '../db.js';
 import { geminiSpeak, GEMINI_TTS_VOICE } from '../providers/geminiTts.js';
 import { geminiTranslate, ANUVAAD_ERRORS } from '../providers/geminiTranslate.js';
 import { isAnuvaadLang } from '@zubaan/shared';
+import { computeRisks } from '../risk.js';
+import { answerShopQuestion, collectedInRange } from '../shopQueries.js';
+import { detectShopQuestion } from '@zubaan/shared';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1117,57 +1120,7 @@ apiRouter.get('/specs', (req, res) => {
 
 // FutureSight Risk
 apiRouter.get('/risk', (req, res) => {
-  const ownerId = Number(req.query.owner_id || 1);
-  const delayedDeps = db.prepare("SELECT * FROM dependencies WHERE owner_id = ? AND status = 'delayed'").all(ownerId) as Array<{ id: number; name: string }>;
-  const commitments = db.prepare("SELECT * FROM commitments WHERE owner_id = ? AND status != 'delivered'").all(ownerId) as Array<{ id: number; customer_name: string; delivery_date: string }>;
-
-  const risks: any[] = [];
-  const handledCommitmentIds = new Set<number>();
-
-  if (delayedDeps.length > 0) {
-    // 1. Linked dependencies
-    const linked = db.prepare(`
-      SELECT dl.commitment_id, c.customer_name, c.delivery_date, d.name as dep_name
-      FROM dependency_links dl
-      JOIN dependencies d ON dl.dependency_id = d.id
-      JOIN commitments c ON dl.commitment_id = c.id
-      WHERE d.status = 'delayed' AND c.status != 'delivered' AND c.owner_id = ?
-    `).all(ownerId) as Array<{ commitment_id: number; customer_name: string; delivery_date: string; dep_name: string }>;
-
-    for (const l of linked) {
-      handledCommitmentIds.add(l.commitment_id);
-      risks.push({
-        commitment_id: l.commitment_id,
-        customer_name: l.customer_name,
-        delivery_date: l.delivery_date,
-        reason: `Anumaan: ${l.customer_name} ka order risk mein ho sakta hai kyunki part "${l.dep_name}" delayed hai.`,
-        data_used: `Delayed part: ${l.dep_name}`,
-      });
-    }
-
-    // 2. Delayed parts not linked to any order: we cannot tell which order needs them,
-    //    so every other open order may be affected. A part linked to a specific order
-    //    only puts that order at risk (handled above), never all orders.
-    const orphanDelayed = delayedDeps.filter(
-      (d) => !db.prepare('SELECT 1 FROM dependency_links WHERE dependency_id = ? LIMIT 1').get(d.id),
-    );
-    if (orphanDelayed.length > 0) {
-      const names = orphanDelayed.map((d) => d.name).join(', ');
-      for (const c of commitments) {
-        if (!handledCommitmentIds.has(c.id)) {
-          risks.push({
-            commitment_id: c.id,
-            customer_name: c.customer_name,
-            delivery_date: c.delivery_date,
-            reason: `Anumaan: ${c.customer_name} ka order risk mein ho sakta hai kyunki ${names} delayed hai.`,
-            data_used: `Delayed part (not linked to an order): ${names}`,
-          });
-        }
-      }
-    }
-  }
-
-  res.json(risks);
+  res.json(computeRisks(Number(req.query.owner_id || 1)));
 });
 
 // Guest Token Access
@@ -1608,6 +1561,22 @@ apiRouter.post('/guest/:token/classify', async (req, res) => {
 
 // POST /api/tts — server TTS fallback. Sarvam bulbul when SARVAM_API_KEY is set,
 // otherwise 404 so the client shows large on-screen text instead of wrong-language voice.
+// Ask your shop: read-only answers computed by code. Body: { text } or { tool, name?, range? }.
+apiRouter.post('/ask', (req, res) => {
+  const { text, tool, name, range, language } = req.body || {};
+  const ownerId = Number(req.body?.owner_id || 1);
+  const q = tool ? { tool, name, range } : detectShopQuestion(String(text || ''));
+  if (!q) return res.status(400).json({ error: 'ASK_NOT_A_QUESTION', message: 'That is not a shop question I can answer.', next_step: 'Try: "Sharma ji ka kitna baaki hai" or "aaj kitna kamaya".' });
+  res.json(answerShopQuestion(ownerId, q as any, String(language || 'hi')));
+});
+
+// Money collected in an IST range — the same function "aaj kitna kamaya" uses.
+apiRouter.get('/hisaab', (req, res) => {
+  const ownerId = Number(req.query.owner_id || 1);
+  const ranges = ['today', 'this_week', 'this_month', 'all'] as const;
+  res.json(Object.fromEntries(ranges.map((r) => [r, collectedInRange(ownerId, r)])));
+});
+
 // Anuvaad (live translator): one utterance in, one translation out. Nothing is stored.
 apiRouter.post('/anuvaad', async (req, res) => {
   const { text, from, to } = req.body || {};

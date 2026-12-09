@@ -6,6 +6,8 @@ export { parseDates, extractDate, formatDate, addDays, getToday } from './dates.
 export type { ParsedDate } from './dates.js';
 export { route, extractCustomerName, extractLanguageTarget, extractNavTarget, parsePartial, splitCompoundClauses } from './router.js';
 export type { PartialField, PartialParseResult, PartialDraftResult } from './router.js';
+export { askText, allAskTemplates, ASK_UNREVIEWED } from './i18n.js';
+export type { AskKey } from './i18n.js';
 export { t, tKey, strings, guestT, voiceAck, voiceAckLang, allVoiceAckTemplates, VOICE_ACK_UNREVIEWED, brainUi, readOutText, linkUi, helpContent, helpLabel, helpSpoken, HELP_SCREENS, HELP_COMMANDS, HELP_UNREVIEWED } from './i18n.js';
 export type { I18nStrings, GuestStrings, VoiceAckKey, VoiceAckLang, BrainUiKey, ReadOutKind, HelpScreen, HelpContent, LinkUiKey } from './i18n.js';
 export * from './errands.js';
@@ -28,3 +30,5 @@ export { CORE_PHRASES, canonicalCommand, OPEN_VERBS } from './voicePhrases.js';
 export type { CoreCommand } from './voicePhrases.js';
 export { ANUVAAD_LANGS, ANUVAAD_LOCALE, checkTranslation, numbersIn, toAsciiDigits, isAnuvaadLang } from './anuvaad.js';
 export type { AnuvaadLang, AnuvaadCheck } from './anuvaad.js';
+export { detectShopQuestion, istRange, istDate, nameCore, SHOP_TOOL_SCREEN } from './shopAsk.js';
+export type { ShopTool, ShopRange, ShopQuestion } from './shopAsk.js';

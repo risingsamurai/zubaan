@@ -4,6 +4,7 @@ import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
   HELP_SCREENS, HELP_COMMANDS, helpSpoken, detectLanguageSwitch, APP_LANGUAGES, LANG_STORAGE_KEY, canonicalCommand,
+  detectShopQuestion, nameCore,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -33,6 +34,7 @@ import { VoiceTracePanel, type VoiceTraceEntry } from '../ui/VoiceTracePanel.js'
 import { normalizeScreen, screenLabel, actionLabel, findControl, pressControl, pressByDataVoice } from '../voice/voiceControl.js';
 import { emitDataChanged } from '../voice/dataChanged.js';
 import { HelpCard, toggleHelpCard } from '../ui/HelpCard.js';
+import { AnswerCard, type AskAnswerView } from '../ui/AnswerCard.js';
 import { Anuvaad, ANUVAAD_EVENT, ANUVAAD_HEARD_EVENT } from '../modules/Anuvaad.js';
 import { tx, setUiLang } from '@zubaan/shared';
 
@@ -144,6 +146,10 @@ export const App: React.FC = () => {
   // Suggestions overlay
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  // Ask your shop: the last answer card (and, when a name was ambiguous, the options to pick from)
+  const [askAnswer, setAskAnswerState] = useState<AskAnswerView | null>(null);
+  const askRef = useRef<AskAnswerView | null>(null);
+  const setAskAnswer = useCallback((a: AskAnswerView | null) => { askRef.current = a; setAskAnswerState(a); }, []);
   const [noVoiceBanner, setNoVoiceBanner] = useState<{ text: string; lang: string } | null>(null);
 
   const recognizerRef = useRef<RobustRecognizer | null>(null);
@@ -225,6 +231,16 @@ export const App: React.FC = () => {
     setCurrentScreen('commitment-detail');
     setLastAction(`order:${commitmentId}`);
   }, [pushHistory]);
+
+  /** "Kholo" / tap on an answer card: open the module (or the order) the answer came from. */
+  const openAskAnswer = useCallback((a: AskAnswerView) => {
+    setAskAnswer(null);
+    if (a.screen === 'commitment-detail') {
+      if (a.commitment_id) openOrder(a.commitment_id); else navigateTo('promise-ledger');
+      return;
+    }
+    navigateTo(a.screen);
+  }, [navigateTo, openOrder, setAskAnswer]);
 
   /** Go to the previous screen in history. Returns false when there is nowhere to go. */
   const goBack = useCallback((): boolean => {
@@ -862,6 +878,41 @@ export const App: React.FC = () => {
     setShowSuggestions(false);
     const here = currentScreenRef.current;
 
+    // ── Ask your shop (read-only): the answer comes from code over the database, spoken from templates ──
+    const askSaid = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\s+/g, ' ').trim();
+    const runAsk = async (body: Record<string, unknown>) => {
+      try {
+        const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, language }) });
+        const a = await r.json();
+        if (!r.ok) { await ackThen(`${a.message} ${a.next_step || ''}`.trim()); resumeListening(); return; }
+        setAskAnswer(a);
+        voiceBus.emit('voice.action_done', { intent: `ask:${a.tool}:${a.kind}`, latencyMs: Date.now() - ts });
+        await ackThen(a.spoken);
+      } catch {
+        await ackThen(voiceAck(language, 'notFound', { name: 'Ask' }));
+      }
+      resumeListening();
+    };
+    const shown = askRef.current;
+    if (shown) {
+      if (/^(kholo|kholiye|khol do|open|open it|खोलो|खोलिए|ತೆರೆಯಿರಿ|ತೆರೆ|उघडा|उघड)$/.test(askSaid) && shown.kind !== 'ambiguous') {
+        await ackThen(voiceAck(language, 'press', { name: shown.title || shown.screen }), () => openAskAnswer(shown));
+        resumeListening();
+        return;
+      }
+      if (shown.kind === 'ambiguous' && shown.options?.length) {
+        const FILL = /^(wala|wale|wali|vala|vale|vali|waala|वाला|वाले|वाली|the|one)$/;
+        const words = nameCore(askSaid).split(' ').filter((w) => w && !FILL.test(w));
+        const picks = shown.options.filter((o) => {
+          const ow = nameCore(o).split(' ');
+          return words.length > 0 && words.every((w) => ow.includes(w));
+        });
+        if (picks.length === 1) { await runAsk({ tool: shown.tool, name: picks[0] }); return; }
+      }
+    }
+    const shopQ = detectShopQuestion(text);
+    if (shopQ) { await runAsk({ text }); return; }
+
     // Check action registry for control highlight
     // The order detail screen's controls are registered under the Promise Ledger module
     const regMatch = actionRegistry.match(text, here === 'commitment-detail' ? 'promise-ledger' : here);
@@ -1346,7 +1397,7 @@ export const App: React.FC = () => {
     }
   }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions, clarificationState, brainMode,
     selectedCommitmentId, navigateTo, openOrder, goBack, ackThen, runBrainSteps, readCurrentScreen,
-    speakAndResume, resumeListening, executeRouteResult, language]);
+    speakAndResume, resumeListening, executeRouteResult, language, openAskAnswer, setAskAnswer]);
 
   useEffect(() => {
     handleVoiceCommandRef.current = handleVoiceCommand;
@@ -1522,6 +1573,17 @@ export const App: React.FC = () => {
 
       {/* Error Boundary wrapping screens to prevent any white screen */}
       <ErrorBoundary screen={currentScreen}>
+        {askAnswer && (
+          <div className="max-w-7xl mx-auto px-6 md:px-12 pt-4">
+            <AnswerCard
+              answer={askAnswer}
+              onOpen={() => openAskAnswer(askAnswer)}
+              onClose={() => setAskAnswer(null)}
+              onPick={(o) => { void handleVoiceCommandRef.current(o); }}
+              onOpenOrder={(id) => { setAskAnswer(null); openOrder(id); }}
+            />
+          </div>
+        )}
         {/* Main Home Screen */}
         {currentScreen === 'home' && (
           <main className="max-w-7xl mx-auto">

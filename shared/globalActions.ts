@@ -124,6 +124,12 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'global-help',
   },
 
+  // Ask your shop — the answer card (shown after "aaj kitna kamaya", "Ravi ka kitna baaki hai" …)
+  { id: 'global.ask-open', labels: { en: 'Open answer', hi: 'जवाब खोलो' }, aliases: ['jawab kholo', 'answer kholo', 'open answer', 'जवाब खोलो', 'ಉತ್ತರ ತೆರೆಯಿರಿ', 'उत्तर उघडा'], category: 'global', consequential: false, dataVoiceId: 'ask-open' },
+  { id: 'global.ask-close', labels: { en: 'Close answer', hi: 'जवाब बंद करो' }, aliases: ['jawab band karo', 'close answer', 'जवाब बंद करो', 'ಉತ್ತರ ಮುಚ್ಚಿ', 'उत्तर बंद करा'], category: 'global', consequential: false, dataVoiceId: 'ask-close' },
+  { id: 'global.ask-pick', labels: { en: 'Pick customer', hi: 'ग्राहक चुनो' }, aliases: ['grahak chuno', 'pick customer', 'ग्राहक चुनो'], category: 'global', consequential: false, dataVoiceId: 'ask-pick' },
+  { id: 'global.ask-row', labels: { en: 'Open order from answer', hi: 'जवाब वाला ऑर्डर खोलो' }, aliases: ['jawab wala order kholo', 'open order from answer'], category: 'global', consequential: false, dataVoiceId: 'ask-row' },
+
   // Language
   {
     id: 'global.lang-hindi',

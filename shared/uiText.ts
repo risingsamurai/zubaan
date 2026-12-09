@@ -9,6 +9,14 @@ export type UiLang = 'hi' | 'en' | 'kn' | 'mr';
 export const UI_TEXT_UNREVIEWED: UiLang[] = ['kn', 'mr'];
 
 export const UI_TEXT: Record<string, [en: string, kn: string, mr: string]> = {
+  'Aaj': ['Today', 'ಇಂದು', 'आज'],
+  'Is hafte': ['This week', 'ಈ ವಾರ', 'या आठवड्यात'],
+  'Is mahine': ['This month', 'ಈ ತಿಂಗಳು', 'या महिन्यात'],
+  'Ab tak': ['So far', 'ಇಲ್ಲಿಯವರೆಗೆ', 'आतापर्यंत'],
+  'Jama hua — samay ke hisaab se (IST)': ['Collected — by period (IST)', 'ಜಮಾ — ಅವಧಿ ಪ್ರಕಾರ (IST)', 'जमा — कालावधीनुसार (IST)'],
+  'Kholo': ['Open', 'ತೆರೆಯಿರಿ', 'उघडा'],
+  'Jawab': ['Answer', 'ಉತ್ತರ', 'उत्तर'],
+  'Kaunsa?': ['Which one?', 'ಯಾವುದು?', 'कोणता?'],
   '(Rev': ['(Rev', '(ಆವೃತ್ತಿ', '(आवृत्ती'],
   '(Schedule par)': ['(On schedule)', '(ಸಮಯಕ್ಕೆ ಸರಿ)', '(वेळेवर)'],
   '). Iske baad': ['). After that', '). ಅದರ ನಂತರ', '). त्यानंतर'],
