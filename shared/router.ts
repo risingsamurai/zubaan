@@ -628,12 +628,24 @@ function routeSingle(raw: string): RouterResult {
           case 'spec.create':
           case 'spec.revise': {
             // Extract spec fields
+            // Whose order the spec belongs to, and the spoken spec itself (VisualPromise <-> order)
+            const specCustomer = extractCustomerName(normalized);
+            if (specCustomer) entities.customer_name = specCustomer;
+            entities.specification = normalized;
             const colourMatch = normalized.match(/\b(?:colour|color)\s+(\w+)/);
             if (colourMatch) entities.colour = colourMatch[1];
             const collarMatch = normalized.match(/\b(?:collar)\s+(\w+)/);
             if (collarMatch) entities.collar = collarMatch[1];
             const sleeveMatch = normalized.match(/\b(?:sleeve)\s+(\w+)/);
             if (sleeveMatch) entities.sleeve = sleeveMatch[1];
+            break;
+          }
+          case 'service.add': {
+            // Whose vehicle/asset, what was done, and the cost (ServiceDNA <-> order)
+            const svcCustomer = extractCustomerName(normalized);
+            if (svcCustomer) entities.customer_name = svcCustomer;
+            if (numbers.length > 0) entities.amount = numbers[0].value;
+            entities.details = normalized;
             break;
           }
           case 'confirm.edit': {

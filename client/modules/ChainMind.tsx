@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useDataChanged } from '../voice/dataChanged.js';
+import { linkUi } from '@zubaan/shared';
 
-export const ChainMind: React.FC = () => {
+export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [dependencies, setDependencies] = useState<any[]>([]);
   const [commitments, setCommitments] = useState<any[]>([]);
   const [newDepName, setNewDepName] = useState('');
@@ -139,6 +140,24 @@ export const ChainMind: React.FC = () => {
                 <span className="font-bold text-white text-sm">{d.name}</span>
                 <span className="text-gray-400 block mt-0.5">
                   Expected: {d.expected_date || 'N/A'} • Supplier: {d.supplier || 'Local'}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px]" data-testid="cm-affected-orders">
+                  <span className="text-gray-500">{linkUi(language, 'affects')}:</span>
+                  {(d.affected_orders || []).length === 0 ? (
+                    <span className="text-gray-500 italic">{linkUi(language, 'notLinked')}</span>
+                  ) : (
+                    (d.affected_orders || []).map((o: any) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        onClick={() => onOpenOrder?.(o.id)}
+                        data-voice="cm-open-row"
+                        className="px-1.5 py-0.5 rounded bg-[#262626] hover:bg-[#333333] text-zinc-200"
+                      >
+                        {o.customer_name} →
+                      </button>
+                    ))
+                  )}
                 </span>
               </div>
               <div className="flex items-center gap-2">

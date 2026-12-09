@@ -118,9 +118,10 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
   {
     id: 'global.help',
     labels: { en: 'Help', hi: 'मदद' },
-    aliases: ['help', 'madad', 'kya kar sakte ho', 'मदद', 'क्या कर सकते हो', 'ಸಹಾಯ', 'मदत'],
+    aliases: ['help', 'madad', 'madad karo', 'kya kar sakte ho', 'yeh kya hai', 'ye kya hai', 'what is this', 'मदद', 'क्या कर सकते हो', 'यह क्या है', 'ಸಹಾಯ', 'ಇದು ಏನು', 'मदत', 'हे काय आहे'],
     category: 'global',
     consequential: false,
+    dataVoiceId: 'global-help',
   },
 
   // Language

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { linkUi } from '@zubaan/shared';
+import { useDataChanged } from '../voice/dataChanged.js';
 
-export const ServiceDNA: React.FC = () => {
+export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [entries, setEntries] = useState<any[]>([]);
   const [customerQuery, setCustomerQuery] = useState('');
 
@@ -14,6 +16,7 @@ export const ServiceDNA: React.FC = () => {
   useEffect(() => {
     fetchEntries();
   }, []);
+  useDataChanged(fetchEntries);
 
   const filtered = customerQuery
     ? entries.filter(
@@ -87,6 +90,16 @@ export const ServiceDNA: React.FC = () => {
                   <span className="font-bold text-white text-sm block">Cost: ₹{e.cost}</span>
                 )}
                 <span className="text-gray-400 block text-[11px]">Date: {e.date}</span>
+                {e.commitment_id && (
+                <button
+                  type="button"
+                  onClick={() => onOpenOrder?.(e.commitment_id)}
+                  data-voice="sd-open-order"
+                  className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded"
+                >
+                  {linkUi(language, 'openOrder')} →
+                </button>
+                )}
                 {e.next_service_due && (
                   <span className="text-amber-400 block text-[11px]">
                     Next Service: {e.next_service_due}

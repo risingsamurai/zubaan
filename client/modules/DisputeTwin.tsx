@@ -1,7 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDataChanged } from '../voice/dataChanged.js';
+import { linkUi } from '@zubaan/shared';
 
-export const DisputeTwin: React.FC = () => {
+function versionRows(json: string | null | undefined): Array<[string, string]> {
+  try {
+    const v = JSON.parse(json || '{}');
+    return Object.entries(v).filter(([, x]) => x !== null && x !== '' && typeof x !== 'object').map(([k, x]) => [k.replace(/_/g, ' '), String(x)]);
+  } catch { return []; }
+}
+
+export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [disputes, setDisputes] = useState<any[]>([]);
   const [selectedDispute, setSelectedDispute] = useState<any | null>(null);
 
@@ -88,32 +96,50 @@ export const DisputeTwin: React.FC = () => {
                 {/* Owner's Version */}
                 <div className="p-3 bg-[#1a1a2e] border border-[#0f3460] rounded-lg space-y-2 text-xs">
                   <span className="font-bold text-blue-400 uppercase tracking-wider block">
-                    Owner's Account
+                    {linkUi(language, 'ownerVersion')}
                   </span>
-                  <pre className="text-[11px] font-mono text-gray-300 whitespace-pre-wrap">
-                    {JSON.stringify(JSON.parse(selectedDispute.owner_version_json || '{}'), null, 2)}
-                  </pre>
+                  <dl className="text-[11px] text-gray-300 space-y-0.5" data-testid="dt-owner-version">
+                    {versionRows(selectedDispute.owner_version_json).map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-2"><dt className="text-gray-500 capitalize">{k}</dt><dd className="font-mono text-right">{v}</dd></div>
+                    ))}
+                  </dl>
                 </div>
 
                 {/* Customer's Version */}
                 <div className="p-3 bg-[#1a1a2e] border border-[#0f3460] rounded-lg space-y-2 text-xs">
                   <span className="font-bold text-amber-400 uppercase tracking-wider block">
-                    Customer's Account
+                    {linkUi(language, 'customerVersion')}
                   </span>
-                  <pre className="text-[11px] font-mono text-gray-300 whitespace-pre-wrap">
-                    {JSON.stringify(JSON.parse(selectedDispute.customer_version_json || '{}'), null, 2)}
-                  </pre>
+                  <dl className="text-[11px] text-gray-300 space-y-0.5" data-testid="dt-customer-version">
+                    {versionRows(selectedDispute.customer_version_json).map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-2"><dt className="text-gray-500 capitalize">{k}</dt><dd className="font-mono text-right">{v}</dd></div>
+                    ))}
+                  </dl>
                 </div>
               </div>
 
               <div className="pt-2 flex justify-between items-center text-xs">
-                <a
-                  href={`/c/${selectedDispute.commitment_id}`}
-                  data-voice="dt-guest-link"
-                  className="text-[#e94560] hover:underline"
+                <span className="flex gap-3 items-center">
+                {selectedDispute.guest_token && (
+                  <a
+                    href={`/c/${selectedDispute.guest_token}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-voice="dt-guest-link"
+                    className="text-[#e94560] hover:underline"
+                  >
+                    {linkUi(language, 'customerLink')} →
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenOrder?.(selectedDispute.commitment_id)}
+                  data-voice="dt-open-order"
+                  className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded"
                 >
-                  Customer Guest Link Dekhein →
-                </a>
+                  {linkUi(language, 'openOrder')} →
+                </button>
+                </span>
                 <button
                   onClick={() => closeDispute(selectedDispute.id)}
                   data-voice="dt-close"

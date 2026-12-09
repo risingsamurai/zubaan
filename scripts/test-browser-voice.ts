@@ -11,6 +11,7 @@
 
 import { chromium, type Browser, type Page, type BrowserContext } from 'playwright';
 import path from 'path';
+import { guestT } from '../shared/i18n.js';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -18,8 +19,20 @@ const __dirname = path.dirname(__filename);
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const LOCAL_BASE_URL = 'http://localhost:4000';
-const PUBLIC_BASE_URL = 'https://valium-dim-remarks-reporting.trycloudflare.com';
+// Quick-tunnel addresses change every restart. Pass the live one as PUBLIC_BASE_URL to open the
+// customer page over the tunnel; otherwise the link is still checked to carry this public base,
+// and the customer page is opened locally at the same /c/<token> path.
+const PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL || 'https://example-tunnel.trycloudflare.com';
+const OPEN_GUEST_OVER_TUNNEL = Boolean(process.env.PUBLIC_BASE_URL);
+let previousPublicBase: string | null = null;
 const WAV_PATH = path.resolve(__dirname, '../fixtures/customer-voice.wav');
+
+async function restorePublicBase() {
+  await fetch(`${LOCAL_BASE_URL}/api/config`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ public_base_url: previousPublicBase ?? '' }),
+  }).catch(() => {});
+}
 
 async function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -34,8 +47,9 @@ async function runBrowserTests() {
   console.log(' Audio File:', WAV_PATH);
   console.log('='.repeat(80));
 
-  // Configure public base URL on server
+  // Configure public base URL on server (restored when the run ends)
   try {
+    previousPublicBase = (await (await fetch(`${LOCAL_BASE_URL}/api/config`)).json()).public_base_url ?? null;
     const cfgRes = await fetch(`${LOCAL_BASE_URL}/api/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -210,7 +224,7 @@ async function runBrowserTests() {
     console.log('\n[TEST 5] Testing Public Base URL in Settings & Link Banner...');
 
     // Owner confirms proposal in Tab 1
-    const haanButton = page.locator('button:has-text("Haan (Confirm)")').last();
+    const haanButton = page.locator('button[data-voice="confirm-yes"]').last();
     await haanButton.click();
     console.log('  Owner clicked "Haan (Confirm)" in Tab 1.');
 
@@ -241,12 +255,13 @@ async function runBrowserTests() {
     customerPage.on('console', (msg) => {
       console.log('[Customer Console]:', msg.text());
     });
-    console.log('  Opening Guest URL in Customer Tab 2 over Public Tunnel...');
-    await customerPage.goto(guestUrl);
+    const openUrl = OPEN_GUEST_OVER_TUNNEL ? guestUrl : LOCAL_BASE_URL + new URL(guestUrl).pathname;
+    console.log(`  Opening Guest URL in Customer Tab 2 (${OPEN_GUEST_OVER_TUNNEL ? 'over the tunnel' : 'locally, same token'}): ${openUrl}`);
+    await customerPage.goto(openUrl);
     await customerPage.waitForLoadState('networkidle');
 
     // Verify customer sees order details
-    const customerOrderCard = customerPage.locator('text=Sharma ji');
+    const customerOrderCard = customerPage.locator('h1', { hasText: 'Sharma ji' });
     await customerOrderCard.waitFor({ state: 'visible', timeout: 5000 });
     console.log('  ✓ Customer Tab 2 loaded order summary for Sharma ji over public tunnel.');
 
@@ -272,9 +287,11 @@ async function runBrowserTests() {
 
     // Verify customer screen shows confirmation and SHA-256 badge
     try {
-      const ackNotice = customerPage.locator('text=Pushti Darj Ho Gayi');
+      // The "done" heading comes from i18n (guestT doneYes) in the page's language (hi or en).
+      const doneYes = [guestT('hi').doneYes, guestT('en').doneYes];
+      const ackNotice = customerPage.locator('h3').filter({ hasText: doneYes[0] }).or(customerPage.locator('h3').filter({ hasText: doneYes[1] }));
       await ackNotice.waitFor({ state: 'visible', timeout: 5000 });
-      console.log('  ✓ Customer Tab 2 shows confirmation notice: "Pushti Darj Ho Gayi" (Dono ne maana).');
+      console.log(`  ✓ Customer Tab 2 shows confirmation notice: "${await ackNotice.innerText()}".`);
     } catch (e) {
       const bodyText = await customerPage.locator('body').innerText();
       console.error('  [Customer Tab 2 Current Body Text]:\n', bodyText);
@@ -282,11 +299,12 @@ async function runBrowserTests() {
     }
 
     // Extract audio SHA-256 badge from customer page
-    const shaBadgeEl = customerPage.locator('p:has-text("SHA-256:")');
+    const hashLabels = [guestT('hi').auditHash, guestT('en').auditHash];
+    const shaBadgeEl = customerPage.locator('p', { hasText: new RegExp(hashLabels.join('|')) });
     let customerAudioSha = '';
     if (await shaBadgeEl.isVisible()) {
       const shaText = await shaBadgeEl.innerText();
-      customerAudioSha = shaText.replace('SHA-256:', '').trim();
+      customerAudioSha = hashLabels.reduce((s, l) => s.replace(l, ''), shaText).replace('...', '').trim();
       console.log(`  ✓ Customer Tab 2 displayed Audio SHA-256 badge: "${customerAudioSha}"`);
     }
 
@@ -361,10 +379,12 @@ async function runBrowserTests() {
     await customerContext.close();
     await ownerContext.close();
     await browser.close();
+    await restorePublicBase();
     process.exit(0);
   } catch (error) {
     console.error('\n❌ Browser test failed:', error);
     await browser.close();
+    await restorePublicBase();
     process.exit(1);
   }
 }

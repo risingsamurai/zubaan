@@ -945,3 +945,166 @@ export function readOutText(lang: string | null | undefined, kind: ReadOutKind, 
   for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s.replace(/\{[a-z]+\}/g, '').replace(/\s+/g, ' ').trim();
 }
+// ─────────────────────────────────────────────────────────────
+// Module links: buttons that open the order a module item belongs to.
+// kn/mr unreviewed by native speakers.
+// ─────────────────────────────────────────────────────────────
+export type LinkUiKey = 'openOrder' | 'affects' | 'notLinked' | 'customerLink' | 'ownerVersion' | 'customerVersion' | 'orderOf';
+
+const LINK_UI: Record<VoiceAckLang, Record<LinkUiKey, string>> = {
+  hi: {
+    openOrder: 'Order kholo',
+    affects: 'Kis order par asar',
+    notLinked: 'Kisi order se juda nahi',
+    customerLink: 'Grahak ka link dekhein',
+    ownerVersion: 'Aapki baat',
+    customerVersion: 'Grahak ki baat',
+    orderOf: 'Order',
+  },
+  en: {
+    openOrder: 'Open order',
+    affects: 'Affects orders',
+    notLinked: 'Not linked to an order',
+    customerLink: 'See customer link',
+    ownerVersion: 'Your version',
+    customerVersion: "Customer's version",
+    orderOf: 'Order',
+  },
+  kn: {
+    openOrder: 'ಆರ್ಡರ್ ತೆರೆಯಿರಿ',
+    affects: 'ಯಾವ ಆರ್ಡರ್‌ಗಳ ಮೇಲೆ ಪರಿಣಾಮ',
+    notLinked: 'ಯಾವ ಆರ್ಡರ್‌ಗೂ ಸೇರಿಲ್ಲ',
+    customerLink: 'ಗ್ರಾಹಕರ ಲಿಂಕ್ ನೋಡಿ',
+    ownerVersion: 'ನಿಮ್ಮ ಮಾತು',
+    customerVersion: 'ಗ್ರಾಹಕರ ಮಾತು',
+    orderOf: 'ಆರ್ಡರ್',
+  },
+  mr: {
+    openOrder: 'ऑर्डर उघडा',
+    affects: 'कोणत्या ऑर्डरवर परिणाम',
+    notLinked: 'कोणत्याही ऑर्डरशी जोडलेले नाही',
+    customerLink: 'ग्राहकाची लिंक पहा',
+    ownerVersion: 'तुमचे म्हणणे',
+    customerVersion: 'ग्राहकाचे म्हणणे',
+    orderOf: 'ऑर्डर',
+  },
+};
+
+export function linkUi(lang: string | null | undefined, key: LinkUiKey): string {
+  return LINK_UI[voiceAckLang(lang)][key] || LINK_UI.hi[key];
+}
+
+// ─────────────────────────────────────────────────────────────
+// "Yahan kya ho raha hai" help cards, one per screen.
+// what: 2–3 plain points. say: example commands that the router or the
+// Action Registry handles (checked by shared/helpCards.test.ts).
+// link: how this screen connects to the others (optional).
+// Commands stay as spoken Hindi/English phrases in every UI language,
+// because that is what the voice router understands today.
+// kn/mr text is machine-written and unreviewed (HELP_UNREVIEWED).
+// ─────────────────────────────────────────────────────────────
+export type HelpScreen =
+  | 'home' | 'promise-ledger' | 'commitment-detail' | 'chainmind' | 'futuresight'
+  | 'visual-promise' | 'dispute-twin' | 'service-dna' | 'daily-hisaab' | 'settings' | 'guest';
+
+export const HELP_SCREENS: HelpScreen[] = [
+  'home', 'promise-ledger', 'commitment-detail', 'chainmind', 'futuresight',
+  'visual-promise', 'dispute-twin', 'service-dna', 'daily-hisaab', 'settings', 'guest',
+];
+
+export interface HelpContent { what: string[]; link?: string }
+
+export const HELP_COMMANDS: Record<HelpScreen, string[]> = {
+  home: ['Promise Ledger kholo', 'Sharma ji 2000 ka, 500 advance', 'aaj ka hisaab', 'FutureSight kholo'],
+  'promise-ledger': ['pehla order kholo', 'Sharma ji ka order kholo', 'Sharma ji ne 500 diye', 'peeche jao'],
+  'commitment-detail': ['verify karo', 'hash details dikhao', 'Screen Glass part jodo', 'next', 'peeche jao'],
+  chainmind: ['Screen Glass late hai', 'brake pad part jodo', 'FutureSight kholo', 'peeche jao'],
+  futuresight: ['risk hai kya', 'ChainMind kholo', 'Promise Ledger kholo', 'peeche jao'],
+  'visual-promise': ['Promise Ledger kholo', 'Sharma ji ka order kholo', 'peeche jao'],
+  'dispute-twin': ['Sharma ji ka order kholo', 'Promise Ledger kholo', 'peeche jao'],
+  'service-dna': ['Sharma ji ka order kholo', 'Promise Ledger kholo', 'peeche jao'],
+  'daily-hisaab': ['aaj ka hisaab', 'Sharma ji ne 500 diye', 'Promise Ledger kholo', 'peeche jao'],
+  settings: ['gemini mode karo', 'classic mode karo', 'peeche jao'],
+  guest: ['haan', 'nahi'],
+};
+
+const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
+  hi: {
+    home: { what: ['Aaj ke orders, baaki paisa aur risk ek jagah.', 'Bolkar order banaiye; "haan" ke baad hi save hota hai.'], link: 'Har order Promise Ledger mein jaata hai; wahin se baaki modules judte hain.' },
+    'promise-ledger': { what: ['Sab orders ki list: grahak, total, advance, baaki.', 'Har badlaav timestamped record mein judta hai.'], link: 'Payment yahan darj ho to Daily Hisaab badalta hai.' },
+    'commitment-detail': { what: ['Ek order ki poori jaankari aur timeline.', 'Neeche judi cheezein: parts, dispute, spec, service.'], link: 'Har judi row apna module kholti hai.' },
+    chainmind: { what: ['Parts aur saamaan jo orders ke liye chahiye.', 'Har part ke saath dikhta hai kis order par asar hai.'], link: 'Yahan part late ho to FutureSight mein risk dikhta hai.' },
+    futuresight: { what: ['Kaunse order late ho sakte hain, kaaran ke saath.', 'Yeh anumaan hai, pakki baat nahi.'], link: 'ChainMind ke late parts se yeh list banti hai.' },
+    'visual-promise': { what: ['Design aur naap ki baatein jo grahak se tay hui.', 'Har spec apne order se judi hai.'], link: 'Spec ka order kholne ke liye "Order kholo" dabaiye.' },
+    'dispute-twin': { what: ['Jahan grahak ne "Nahi" kaha, woh yahan aata hai.', 'Aapki baat aur grahak ki baat saath-saath.'], link: 'Grahak ke link par "Nahi" dabate hi yahan dikhta hai.' },
+    'service-dna': { what: ['Grahak ki gaadi ya saamaan ki purani service.', 'Kya kaam hua, kitna kharch, agli service kab.'], link: 'Order ke andar "Service" row isi ko kholti hai.' },
+    'daily-hisaab': { what: ['Kitna aaya, kitna baaki, kitna order hua.', 'Har payment ke baad turant badalta hai.'], link: 'Promise Ledger ke payment yahan judte hain.' },
+    settings: { what: ['Dimaag ka mode chuniye: Gemini, Classic ya Auto.', 'Bina key ke Classic mode chalta hai.'] },
+    guest: { what: ['Dukaandar ne aapka order bheja hai.', 'Sahi ho to "Haan", galat ho to "Nahi" dabaiye ya boliye.'] },
+  },
+  en: {
+    home: { what: ["Today's orders, money due and risks in one place.", 'Speak an order; it is saved only after you say "haan".'], link: 'Every order goes to Promise Ledger; the other modules connect from there.' },
+    'promise-ledger': { what: ['All orders: customer, total, advance, balance.', 'Every change is added to a timestamped record.'], link: 'A payment recorded here updates Daily Hisaab.' },
+    'commitment-detail': { what: ['Everything about one order, with its timeline.', 'Below: linked parts, dispute, spec and service.'], link: 'Each linked row opens its module.' },
+    chainmind: { what: ['Parts and material your orders need.', 'Each part shows which orders it affects.'], link: 'A delayed part here shows up as risk in FutureSight.' },
+    futuresight: { what: ['Orders that may be late, with the reason.', 'This is a forecast (anumaan), not a certainty.'], link: 'Built from delayed parts in ChainMind.' },
+    'visual-promise': { what: ['Design and measurement details agreed with the customer.', 'Each spec belongs to an order.'], link: 'Tap "Open order" to see the order a spec belongs to.' },
+    'dispute-twin': { what: ['Orders where the customer said "Nahi" show here.', 'Your version and the customer\'s, side by side.'], link: 'Appears as soon as the customer taps "Nahi" on their link.' },
+    'service-dna': { what: ['Past service of a customer\'s vehicle or item.', 'Work done, cost and next service date.'], link: 'The "Service" row inside an order opens this.' },
+    'daily-hisaab': { what: ['Collected, balance due and total booked.', 'Updates right after every payment.'], link: 'Payments from Promise Ledger land here.' },
+    settings: { what: ['Choose the brain mode: Gemini, Classic or Auto.', 'Classic mode works without any key.'] },
+    guest: { what: ['The shop has sent you your order.', 'Tap or say "Haan" if it is right, "Nahi" if not.'] },
+  },
+  kn: {
+    home: { what: ['ಇಂದಿನ ಆರ್ಡರ್, ಬಾಕಿ ಹಣ ಮತ್ತು ಅಪಾಯ ಒಂದೇ ಕಡೆ.', 'ಮಾತಿನಲ್ಲಿ ಆರ್ಡರ್ ಹೇಳಿ; "ಹಾಂ" ನಂತರ ಮಾತ್ರ ಉಳಿಸಲಾಗುತ್ತದೆ.'], link: 'ಪ್ರತಿ ಆರ್ಡರ್ Promise Ledger ಗೆ ಹೋಗುತ್ತದೆ.' },
+    'promise-ledger': { what: ['ಎಲ್ಲ ಆರ್ಡರ್: ಗ್ರಾಹಕ, ಒಟ್ಟು, ಮುಂಗಡ, ಬಾಕಿ.', 'ಪ್ರತಿ ಬದಲಾವಣೆ ಸಮಯಸಹಿತ ದಾಖಲೆಗೆ ಸೇರುತ್ತದೆ.'], link: 'ಇಲ್ಲಿ ಪಾವತಿ ದಾಖಲಿಸಿದರೆ Daily Hisaab ಬದಲಾಗುತ್ತದೆ.' },
+    'commitment-detail': { what: ['ಒಂದು ಆರ್ಡರ್‌ನ ಪೂರ್ಣ ಮಾಹಿತಿ.', 'ಕೆಳಗೆ: ಭಾಗಗಳು, ವಿವಾದ, ಸ್ಪೆಕ್, ಸರ್ವೀಸ್.'], link: 'ಪ್ರತಿ ಸಾಲು ಅದರ ಮಾಡ್ಯೂಲ್ ತೆರೆಯುತ್ತದೆ.' },
+    chainmind: { what: ['ಆರ್ಡರ್‌ಗಳಿಗೆ ಬೇಕಾದ ಭಾಗಗಳು.', 'ಪ್ರತಿ ಭಾಗ ಯಾವ ಆರ್ಡರ್ ಮೇಲೆ ಪರಿಣಾಮ ಬೀರುತ್ತದೆ ಎಂದು ತೋರಿಸುತ್ತದೆ.'], link: 'ಭಾಗ ತಡವಾದರೆ FutureSight ನಲ್ಲಿ ಅಪಾಯ ಕಾಣುತ್ತದೆ.' },
+    futuresight: { what: ['ತಡವಾಗಬಹುದಾದ ಆರ್ಡರ್, ಕಾರಣದೊಂದಿಗೆ.', 'ಇದು ಅಂದಾಜು ಮಾತ್ರ.'], link: 'ChainMind ನ ತಡವಾದ ಭಾಗಗಳಿಂದ.' },
+    'visual-promise': { what: ['ಗ್ರಾಹಕರೊಂದಿಗೆ ಒಪ್ಪಿದ ವಿನ್ಯಾಸ ವಿವರ.', 'ಪ್ರತಿ ಸ್ಪೆಕ್ ಒಂದು ಆರ್ಡರ್‌ಗೆ ಸೇರಿದೆ.'] },
+    'dispute-twin': { what: ['ಗ್ರಾಹಕರು "ಇಲ್ಲ" ಎಂದ ಆರ್ಡರ್ ಇಲ್ಲಿ.', 'ನಿಮ್ಮ ಮಾತು ಮತ್ತು ಗ್ರಾಹಕರ ಮಾತು ಪಕ್ಕಪಕ್ಕ.'] },
+    'service-dna': { what: ['ಗ್ರಾಹಕರ ವಾಹನದ ಹಳೆಯ ಸರ್ವೀಸ್.', 'ಕೆಲಸ, ಖರ್ಚು, ಮುಂದಿನ ಸರ್ವೀಸ್.'] },
+    'daily-hisaab': { what: ['ಬಂದ ಹಣ, ಬಾಕಿ, ಒಟ್ಟು ಆರ್ಡರ್.', 'ಪ್ರತಿ ಪಾವತಿಯ ನಂತರ ತಕ್ಷಣ ಬದಲಾಗುತ್ತದೆ.'] },
+    settings: { what: ['ಮೋಡ್ ಆಯ್ಕೆ: Gemini, Classic ಅಥವಾ Auto.', 'ಕೀ ಇಲ್ಲದೆ Classic ಮೋಡ್ ಕೆಲಸ ಮಾಡುತ್ತದೆ.'] },
+    guest: { what: ['ಅಂಗಡಿಯವರು ನಿಮ್ಮ ಆರ್ಡರ್ ಕಳುಹಿಸಿದ್ದಾರೆ.', 'ಸರಿಯಾಗಿದ್ದರೆ "ಹಾಂ", ಇಲ್ಲದಿದ್ದರೆ "ಇಲ್ಲ".'] },
+  },
+  mr: {
+    home: { what: ['आजचे ऑर्डर, बाकी पैसे आणि धोका एकाच ठिकाणी.', 'बोलून ऑर्डर द्या; "हो" नंतरच सेव्ह होते.'], link: 'प्रत्येक ऑर्डर Promise Ledger मध्ये जाते.' },
+    'promise-ledger': { what: ['सर्व ऑर्डर: ग्राहक, एकूण, आगाऊ, बाकी.', 'प्रत्येक बदल वेळेसह नोंदीत जोडला जातो.'], link: 'इथे पेमेंट नोंदवल्यास Daily Hisaab बदलतो.' },
+    'commitment-detail': { what: ['एका ऑर्डरची पूर्ण माहिती.', 'खाली: पार्ट्स, वाद, स्पेक, सर्व्हिस.'], link: 'प्रत्येक ओळ तिचे मॉड्यूल उघडते.' },
+    chainmind: { what: ['ऑर्डरसाठी लागणारे पार्ट्स.', 'प्रत्येक पार्ट कोणत्या ऑर्डरवर परिणाम करतो ते दिसते.'], link: 'पार्ट उशिरा आल्यास FutureSight मध्ये धोका दिसतो.' },
+    futuresight: { what: ['उशीर होऊ शकणारे ऑर्डर, कारणासह.', 'हा अंदाज आहे.'], link: 'ChainMind मधील उशिरा पार्ट्सवरून.' },
+    'visual-promise': { what: ['ग्राहकासोबत ठरलेले डिझाइन तपशील.', 'प्रत्येक स्पेक एका ऑर्डरचा आहे.'] },
+    'dispute-twin': { what: ['ग्राहकाने "नाही" म्हटलेले ऑर्डर इथे.', 'तुमचे आणि ग्राहकाचे म्हणणे शेजारी.'] },
+    'service-dna': { what: ['ग्राहकाच्या वाहनाची जुनी सर्व्हिस.', 'काम, खर्च, पुढची सर्व्हिस.'] },
+    'daily-hisaab': { what: ['आलेले पैसे, बाकी, एकूण ऑर्डर.', 'प्रत्येक पेमेंटनंतर लगेच बदलते.'] },
+    settings: { what: ['मोड निवडा: Gemini, Classic किंवा Auto.', 'की शिवाय Classic मोड चालतो.'] },
+    guest: { what: ['दुकानदाराने तुमचा ऑर्डर पाठवला आहे.', 'बरोबर असेल तर "हो", नाहीतर "नाही".'] },
+  },
+};
+
+export const HELP_UNREVIEWED: VoiceAckLang[] = ['kn', 'mr'];
+
+export type HelpLabelKey = 'whatTitle' | 'sayTitle' | 'chip' | 'close';
+const HELP_LABELS: Record<VoiceAckLang, Record<HelpLabelKey, string>> = {
+  hi: { whatTitle: 'Yahan kya ho raha hai', sayTitle: 'Aap kya bol sakte hain', chip: 'Madad', close: 'Band karo' },
+  en: { whatTitle: "What's happening", sayTitle: 'What you can say', chip: 'Help', close: 'Close' },
+  kn: { whatTitle: 'ಇಲ್ಲಿ ಏನಾಗುತ್ತಿದೆ', sayTitle: 'ನೀವು ಏನು ಹೇಳಬಹುದು', chip: 'ಸಹಾಯ', close: 'ಮುಚ್ಚಿ' },
+  mr: { whatTitle: 'इथे काय चालू आहे', sayTitle: 'तुम्ही काय बोलू शकता', chip: 'मदत', close: 'बंद करा' },
+};
+
+export function helpContent(lang: string | null | undefined, screen: HelpScreen): HelpContent & { say: string[] } {
+  const l = voiceAckLang(lang);
+  const c = HELP[l][screen] || HELP.hi[screen];
+  return { ...c, say: HELP_COMMANDS[screen] };
+}
+
+export function helpLabel(lang: string | null | undefined, key: HelpLabelKey): string {
+  return HELP_LABELS[voiceAckLang(lang)][key] || HELP_LABELS.hi[key];
+}
+
+/** The help text read aloud: the "what" points and the link line, in one go. */
+export function helpSpoken(lang: string | null | undefined, screen: HelpScreen): string {
+  const c = helpContent(lang, screen);
+  return [...c.what, c.link || ''].filter(Boolean).join(' ');
+}

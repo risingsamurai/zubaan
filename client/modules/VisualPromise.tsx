@@ -1,14 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { linkUi } from '@zubaan/shared';
+import { useDataChanged } from '../voice/dataChanged.js';
 
-export const VisualPromise: React.FC = () => {
+export const VisualPromise: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [specs, setSpecs] = useState<any[]>([]);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     fetch('/api/specs')
       .then((r) => r.json())
       .then(setSpecs)
       .catch(() => {});
   }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+  useDataChanged(refresh);
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
@@ -60,7 +64,19 @@ export const VisualPromise: React.FC = () => {
               </div>
 
               <div className="pt-2 border-t border-[#0f3460] flex justify-between items-center">
-                <span className="text-[11px] text-gray-500">Timestamped spec</span>
+                <span className="text-[11px] text-gray-500">
+                  {s.commitment_id ? `${linkUi(language, 'orderOf')}: ${s.customer_name || '#' + s.commitment_id}` : linkUi(language, 'notLinked')}
+                </span>
+                {s.commitment_id && (
+                <button
+                  type="button"
+                  onClick={() => onOpenOrder?.(s.commitment_id)}
+                  data-voice="vp-open-order"
+                  className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded"
+                >
+                  {linkUi(language, 'openOrder')} →
+                </button>
+                )}
                 <button
                   data-voice="vp-share"
                   className="px-3 py-1 bg-[#e94560] text-white font-bold rounded"

@@ -6,8 +6,8 @@ export { parseDates, extractDate, formatDate, addDays, getToday } from './dates.
 export type { ParsedDate } from './dates.js';
 export { route, extractCustomerName, extractLanguageTarget, extractNavTarget, parsePartial, splitCompoundClauses } from './router.js';
 export type { PartialField, PartialParseResult, PartialDraftResult } from './router.js';
-export { t, tKey, strings, guestT, voiceAck, voiceAckLang, allVoiceAckTemplates, VOICE_ACK_UNREVIEWED, brainUi, readOutText } from './i18n.js';
-export type { I18nStrings, GuestStrings, VoiceAckKey, VoiceAckLang, BrainUiKey, ReadOutKind } from './i18n.js';
+export { t, tKey, strings, guestT, voiceAck, voiceAckLang, allVoiceAckTemplates, VOICE_ACK_UNREVIEWED, brainUi, readOutText, linkUi, helpContent, helpLabel, helpSpoken, HELP_SCREENS, HELP_COMMANDS, HELP_UNREVIEWED } from './i18n.js';
+export type { I18nStrings, GuestStrings, VoiceAckKey, VoiceAckLang, BrainUiKey, ReadOutKind, HelpScreen, HelpContent, LinkUiKey } from './i18n.js';
 export * from './errands.js';
 export * from './modules.js';
 export * from './types.js';

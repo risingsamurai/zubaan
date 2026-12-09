@@ -71,4 +71,33 @@ describe('Module connections through orders', () => {
       .get(OWNER, `%${String(cust.customer_name).replace(/\s+ji$/i, '')}%`) as any;
     expect(spec.commitment_id).toBe(latest.id);
   });
+
+  it('order.payment by voice adds to advance_paid and lowers balance (Promise Ledger -> Daily Hisaab)', () => {
+    const c = db.prepare('SELECT id, customer_name, balance, COALESCE(advance_paid,0) as paid FROM commitments WHERE id = ?').get(commId) as any;
+    // Payment resolves to the latest order of that name, so pick the name that resolves to commId
+    const latest = db.prepare('SELECT id, balance, COALESCE(advance_paid,0) as paid FROM commitments WHERE owner_id = ? AND customer_name LIKE ? ORDER BY id DESC LIMIT 1')
+      .get(OWNER, c.customer_name) as any;
+    confirm('order.payment', { customer_name: c.customer_name, amount: 123 });
+    const after = db.prepare('SELECT balance, advance_paid FROM commitments WHERE id = ?').get(latest.id) as any;
+    expect(after.advance_paid).toBe(latest.paid + 123);
+    expect(after.balance).toBe(latest.balance - 123);
+  });
+
+  it('dispute.close resolves only the named dispute, not every open dispute', () => {
+    const comms = db.prepare('SELECT id FROM commitments WHERE owner_id = ? ORDER BY id LIMIT 2').all(OWNER) as any[];
+    const ins = db.prepare("INSERT INTO disputes (commitment_id, status, owner_version_json, customer_version_json, created_at) VALUES (?, 'open', '{}', '{}', ?)");
+    const a1 = Number(ins.run(comms[0].id, new Date().toISOString()).lastInsertRowid);
+    const a2 = Number(ins.run(comms[1].id, new Date().toISOString()).lastInsertRowid);
+    const res = confirm('dispute.close', { dispute_id: a1 });
+    expect(res.dispute_resolved).toBe(true);
+    const s = (id: number) => (db.prepare('SELECT status FROM disputes WHERE id = ?').get(id) as any).status;
+    expect(s(a1)).toBe('resolved');
+    expect(s(a2)).toBe('open');
+  });
+
+  it('dispute.close with no matching dispute says so instead of resolving others', () => {
+    const res = confirm('dispute.close', { dispute_id: 99999999 });
+    expect(res.dispute_resolved).toBe(false);
+    expect(res.error).toBe('DISPUTE_NOT_FOUND');
+  });
 });

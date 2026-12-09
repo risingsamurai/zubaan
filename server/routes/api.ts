@@ -563,8 +563,12 @@ export function executeProposal(proposalId: number, ownerId: number) {
       const newBal = comm.balance - amount;
       const isOverpayment = newBal < 0;
       const newVer = comm.current_version + 1;
-      db.prepare('UPDATE commitments SET balance = ?, current_version = ?, updated_at = ? WHERE id = ?').run(
+      // Also add to advance_paid (amount received so far), exactly as POST /commitments/:id/payment
+      // does, so Daily Hisaab's "collected" total includes payments confirmed by voice.
+      // The hash-chained event below is unchanged.
+      db.prepare('UPDATE commitments SET balance = ?, advance_paid = COALESCE(advance_paid, 0) + ?, current_version = ?, updated_at = ? WHERE id = ?').run(
         newBal,
+        amount,
         newVer,
         now,
         comm.id
@@ -642,9 +646,21 @@ export function executeProposal(proposalId: number, ownerId: number) {
     broadcastDataChange('spec.updated');
     return { spec_updated: title, commitment_id: specComm?.id ?? null };
   } else if (proposalRow.kind === 'dispute.propose' || proposalRow.kind === 'dispute.close') {
-    db.prepare("UPDATE disputes SET status = 'resolved' WHERE commitment_id IN (SELECT id FROM commitments WHERE owner_id = ?)").run(ownerId);
+    // Resolve only the dispute this proposal is about (before: every dispute of the owner).
+    const target = payload.dispute_id
+      ? db.prepare("SELECT d.id FROM disputes d JOIN commitments c ON c.id = d.commitment_id WHERE d.id = ? AND c.owner_id = ? AND d.status = 'open'")
+          .get(Number(payload.dispute_id), ownerId) as { id: number } | undefined
+      : payload.commitment_id
+      ? db.prepare("SELECT d.id FROM disputes d JOIN commitments c ON c.id = d.commitment_id WHERE c.id = ? AND c.owner_id = ? AND d.status = 'open' ORDER BY d.id DESC LIMIT 1")
+          .get(Number(payload.commitment_id), ownerId) as { id: number } | undefined
+      : payload.customer_name
+      ? db.prepare("SELECT d.id FROM disputes d JOIN commitments c ON c.id = d.commitment_id WHERE c.owner_id = ? AND c.customer_name LIKE ? AND d.status = 'open' ORDER BY d.id DESC LIMIT 1")
+          .get(ownerId, `%${String(payload.customer_name).replace(/\s+ji$/i, '')}%`) as { id: number } | undefined
+      : undefined;
+    if (!target) return { dispute_resolved: false, error: 'DISPUTE_NOT_FOUND' };
+    db.prepare("UPDATE disputes SET status = 'resolved', resolved_at = ? WHERE id = ?").run(now, target.id);
     broadcastDataChange('dispute.resolved');
-    return { dispute_resolved: true };
+    return { dispute_resolved: true, dispute_id: target.id };
   } else if (proposalRow.kind === 'service.add') {
     // Real schema: service_entries hang off an asset, and the asset off the customer.
     // (The old insert named columns that do not exist and threw on "haan".)
@@ -1012,8 +1028,14 @@ apiRouter.get('/customers', (req, res) => {
 
 // Dependencies
 apiRouter.get('/dependencies', (req, res) => {
-  const rows = db.prepare('SELECT * FROM dependencies WHERE owner_id = ? ORDER BY id DESC').all(req.query.owner_id || 1);
-  res.json(rows);
+  const rows = db.prepare('SELECT * FROM dependencies WHERE owner_id = ? ORDER BY id DESC').all(req.query.owner_id || 1) as any[];
+  // Which orders each part affects (ChainMind <-> order)
+  const linkStmt = db.prepare(`
+    SELECT c.id, c.customer_name, c.delivery_date FROM dependency_links dl
+    JOIN commitments c ON c.id = dl.commitment_id
+    WHERE dl.dependency_id = ? ORDER BY c.id DESC
+  `);
+  res.json(rows.map((d) => ({ ...d, affected_orders: linkStmt.all(d.id) })));
 });
 
 apiRouter.post('/dependencies', (req, res) => {
@@ -1040,7 +1062,8 @@ apiRouter.post('/dependencies/:id/update', (req, res) => {
 // Disputes
 apiRouter.get('/disputes', (req, res) => {
   const rows = db.prepare(`
-    SELECT d.*, c.customer_name
+    SELECT d.*, c.customer_name,
+      (SELECT token FROM guest_tokens gt WHERE gt.scope_type = 'commitment' AND gt.scope_id = c.id ORDER BY gt.id DESC LIMIT 1) AS guest_token
     FROM disputes d
     JOIN commitments c ON d.commitment_id = c.id
     ORDER BY d.id DESC
@@ -1058,11 +1081,14 @@ apiRouter.post('/disputes/:id/close', (req, res) => {
 
 // Service DNA
 apiRouter.get('/service-entries', (req, res) => {
+  // LEFT JOIN: an entry whose asset has no customer is still listed (it was hidden before).
+  // commitment_id: the customer's latest order, so ServiceDNA can open it.
   const rows = db.prepare(`
-    SELECT se.*, a.label, c.name as customer_name
+    SELECT se.*, a.label, COALESCE(c.name, a.label) as customer_name,
+      (SELECT cm.id FROM commitments cm WHERE cm.customer_id = a.customer_id ORDER BY cm.id DESC LIMIT 1) AS commitment_id
     FROM service_entries se
     JOIN assets a ON se.asset_id = a.id
-    JOIN customers c ON a.customer_id = c.id
+    LEFT JOIN customers c ON a.customer_id = c.id
     ORDER BY se.id DESC
   `).all();
   res.json(rows);
@@ -1070,8 +1096,20 @@ apiRouter.get('/service-entries', (req, res) => {
 
 // Specs / VisualPromise
 apiRouter.get('/specs', (req, res) => {
-  const rows = db.prepare('SELECT * FROM specs WHERE owner_id = ? ORDER BY id DESC').all(req.query.owner_id || 1);
-  res.json(rows);
+  // fields: the current revision's fields (VisualPromise renders s.fields; it was never returned)
+  // commitment_id + customer_name: so VisualPromise can open the order the spec belongs to
+  const rows = db.prepare(`
+    SELECT s.*, sr.fields_json, c.customer_name
+    FROM specs s
+    LEFT JOIN spec_revisions sr ON sr.spec_id = s.id AND sr.revision = s.current_revision
+    LEFT JOIN commitments c ON c.id = s.commitment_id
+    WHERE s.owner_id = ? ORDER BY s.id DESC
+  `).all(req.query.owner_id || 1) as any[];
+  res.json(rows.map((s) => {
+    let fields: Record<string, unknown> | null = null;
+    try { fields = s.fields_json ? JSON.parse(s.fields_json) : null; } catch { fields = null; }
+    return { ...s, fields };
+  }));
 });
 
 // FutureSight Risk

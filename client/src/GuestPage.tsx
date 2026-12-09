@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { RecognizerAdapter } from '../voice/recognizer.js';
 import { Speaker, findVoiceForLanguage } from '../voice/speaker.js';
 import { guestT } from '@zubaan/shared';
+import { HelpCard } from '../ui/HelpCard.js';
 import '../src/index.css';
 
 type GuestLang = 'hi' | 'en';
@@ -383,6 +384,8 @@ export const GuestPage: React.FC = () => {
             English
           </button>
         </div>
+
+        <HelpCard screen="guest" language={lang} />
 
         {/* Header */}
         <div className="text-center border-b border-[#0f3460] pb-4">

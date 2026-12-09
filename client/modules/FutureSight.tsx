@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDataChanged } from '../voice/dataChanged.js';
+import { linkUi } from '@zubaan/shared';
 
-export const FutureSight: React.FC = () => {
+export const FutureSight: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [risks, setRisks] = useState<any[]>([]);
 
   const refresh = useCallback(() => {
@@ -40,12 +41,24 @@ export const FutureSight: React.FC = () => {
               <p className="text-sm text-gray-300 mt-2">{r.reason}</p>
               <div className="mt-3 pt-2 border-t border-[#0f3460] flex justify-between items-center text-xs text-gray-500">
                 <span>Data used: {r.data_used}</span>
+                <span className="flex gap-2">
+                {r.commitment_id && (
+                <button
+                  type="button"
+                  onClick={() => onOpenOrder?.(r.commitment_id)}
+                  data-voice="fs-open-row"
+                  className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded"
+                >
+                  {linkUi(language, 'openOrder')} →
+                </button>
+                )}
                 <button
                   data-voice="fs-notify"
                   className="px-3 py-1 bg-[#0f3460] text-gray-200 hover:text-white rounded"
                 >
                   Customer ko batayein?
                 </button>
+                </span>
               </div>
             </div>
           ))

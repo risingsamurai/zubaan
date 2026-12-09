@@ -79,6 +79,8 @@ async function main() {
   await say(owner, 'FutureSight kholo');
   check('FutureSight screen lists Karan ji', (await owner.locator('text=/Karan/').count()) > 0);
   check('FutureSight screen shows the reason', (await owner.locator('text=/Screen Glass|screen glass/').count()) > 0);
+  check('FutureSight risk card has an "open order" button', (await owner.locator('[data-voice="fs-open-row"]').count()) > 0);
+  check('FutureSight help card is on the screen', (await owner.locator('[data-testid="help-card"][data-screen="futuresight"]').count()) === 1);
 
   console.log('\n[5] Customer opens the link and says "Nahi"');
   // The customer is on their own phone: a separate browser (one Chrome shares its per-host
@@ -99,6 +101,17 @@ async function main() {
   check('DisputeTwin lists Karan ji', (await owner.locator('[data-voice="dt-select-case"]', { hasText: /Karan/ }).count()) > 0);
   detail = await api(`/api/commitments/${karan.id}`);
   check('order detail carries the dispute row data', Boolean(detail.connected_dispute));
+  await owner.locator('[data-voice="dt-select-case"]', { hasText: /Karan/ }).first().click();
+  await owner.waitForTimeout(300);
+  check('DisputeTwin shows the owner version (order fields)', (await owner.locator('[data-testid="dt-owner-version"] dt').count()) > 0);
+  check('DisputeTwin shows the customer version (their note)', (await owner.locator('[data-testid="dt-customer-version"] dt').count()) > 0);
+  const dRow: any = (await api('/api/disputes')).find((d: any) => d.commitment_id === karan.id);
+  check('DisputeTwin customer link uses the guest token, not the order id', Boolean(dRow?.guest_token) &&
+    (await owner.locator(`[data-voice="dt-guest-link"][href="/c/${dRow.guest_token}"]`).count()) === 1);
+  await owner.locator('[data-voice="dt-open-order"]').click();
+  await owner.waitForTimeout(800);
+  check('DisputeTwin "open order" opens Karan ji order', (await owner.locator('[data-voice="pl-verify"]').count()) > 0 &&
+    (await owner.locator('text=/Karan/').count()) > 0);
 
   console.log('\n[7] Record a payment by voice; Daily Hisaab changes');
   await say(owner, 'Daily Hisaab kholo');
@@ -112,13 +125,7 @@ async function main() {
   check('balance due -1000', dueAfter === dueBefore - 1000, `₹${dueBefore} -> ₹${dueAfter}`);
   await owner.waitForTimeout(1000);
   check('Daily Hisaab screen shows the new balance due', (await owner.locator(`text=₹${dueAfter}`).count()) > 0, `₹${dueAfter}`);
-  if (collectedAfter !== collectedBefore + 1000) {
-    // Known pre-existing gap (not changed: inside the hash-chained payment write; needs owner approval):
-    // the voice "haan" payment path updates balance but not advance_paid, so "collected" stays the same.
-    console.log(`  ! KNOWN GAP: collected total unchanged by a voice payment (₹${collectedBefore} -> ₹${collectedAfter})`);
-  } else {
-    check('collected +1000', true, `₹${collectedBefore} -> ₹${collectedAfter}`);
-  }
+  check('collected +1000', collectedAfter === collectedBefore + 1000, `₹${collectedBefore} -> ₹${collectedAfter}`);
 
   console.log('\n[8] Order detail rows open their module');
   await say(owner, 'Karan ji ka order kholo');
@@ -127,6 +134,18 @@ async function main() {
   check('empty spec row hidden', (await owner.locator('[data-voice="pl-open-spec"]').count()) === 0);
   await say(owner, 'ChainMind kholo');
   check('"ChainMind kholo" from the order opens ChainMind', (await owner.locator('text=/Screen Glass|screen glass/').count()) > 0);
+  const chip = owner.locator('[data-testid="cm-affected-orders"] [data-voice="cm-open-row"]', { hasText: /Karan/ });
+  check('ChainMind shows which order the part affects', (await chip.count()) > 0);
+  if (await chip.count()) {
+    await chip.first().click();
+    await owner.waitForTimeout(800);
+    check('tapping the affected order opens it', (await owner.locator('[data-voice="pl-verify"]').count()) > 0);
+  }
+
+  console.log('\n[9] Help card: "madad" opens it on this screen');
+  await say(owner, 'ChainMind kholo');
+  await say(owner, 'madad', 1500);
+  check('help card open on ChainMind after "madad"', (await owner.locator('[data-testid="help-card"][data-screen="chainmind"][data-open="true"]').count()) === 1);
 
   await browser.close();
   await fetch(`${BASE}/api/demo-reset`, { method: 'POST' });

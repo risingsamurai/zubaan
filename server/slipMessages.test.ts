@@ -2,6 +2,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDb, db } from './db.js';
+import { seedData } from './seed.js';
 import {
   insertSlipMessage,
   writeOrderEventSlip,
@@ -22,6 +23,7 @@ function firstCommitment() {
 describe('Apni Bhasha — slip_messages data layer', () => {
   beforeAll(() => {
     initDb();
+    seedData(); // no-op when owners exist; needed on a fresh test database
   });
 
   it('migration002+003 create slip_messages, index, preferred_lang columns and FTS', () => {

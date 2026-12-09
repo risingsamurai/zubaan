@@ -314,3 +314,22 @@ describe('route — fixtures from utterances.json', () => {
     });
   });
 });
+
+describe('spec commands carry the customer (VisualPromise <-> order)', () => {
+  it('"Sharma ji ka collar blue" names Sharma ji and keeps the spec text', () => {
+    const r = route('Sharma ji ka collar blue');
+    expect(r.intent).toBe('spec.create');
+    expect(String(r.entities.customer_name || '')).toMatch(/sharma/i);
+    expect(String(r.entities.specification || '')).toMatch(/collar blue/i);
+  });
+});
+
+describe('service commands carry the customer and cost (ServiceDNA <-> order)', () => {
+  it('"Sharma ji service record jodo oil change 400"', () => {
+    const r = route('Sharma ji service record jodo oil change 400');
+    expect(r.intent).toBe('service.add');
+    expect(String(r.entities.customer_name || '')).toMatch(/sharma/i);
+    expect(r.entities.amount).toBe(400);
+    expect(String(r.entities.details || '')).toMatch(/oil change/i);
+  });
+});

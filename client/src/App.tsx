@@ -3,7 +3,9 @@ import type { SessionState, Language, RouterResult, PartialDraftResult } from '@
 import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
+  HELP_SCREENS, helpSpoken,
 } from '@zubaan/shared';
+import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
 import { Speaker } from '../voice/speaker.js';
 import { setupHotkeys } from '../voice/hotkey.js';
@@ -30,6 +32,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary.js';
 import { VoiceTracePanel, type VoiceTraceEntry } from '../ui/VoiceTracePanel.js';
 import { normalizeScreen, screenLabel, actionLabel, findControl, pressControl, pressByDataVoice } from '../voice/voiceControl.js';
 import { emitDataChanged } from '../voice/dataChanged.js';
+import { HelpCard, toggleHelpCard } from '../ui/HelpCard.js';
 
 // ── Initialize action registry with all actions ──
 function initRegistry() {
@@ -427,7 +430,9 @@ export const App: React.FC = () => {
     // ── Help ──
     if (routeResult.intent === 'help') {
       setPillCaption(t(language).help);
-      await speakAndResume(t(language).helpPrompt);
+      const helpScreen = (HELP_SCREENS as string[]).includes(currentScreenRef.current) ? (currentScreenRef.current as HelpScreen) : 'home';
+      toggleHelpCard(true);
+      await speakAndResume(helpSpoken(language, helpScreen));
       return;
     }
 
@@ -841,6 +846,21 @@ export const App: React.FC = () => {
           window.scrollBy({ top: isNext ? 400 : -400, behavior: 'smooth' })
         );
       }
+      resumeListening();
+      return;
+    }
+
+    // "help" / "madad" / "yeh kya hai": open this screen's help card and read it aloud.
+    // "help band karo" closes it. Any new speech cancels the reading (Speaker.speak cancels).
+    if (/^(help|madad|madad karo|ye(h)? kya hai|what is this|मदद|यह क्या है|ಸಹಾಯ|ಇದು ಏನು|मदत|हे काय आहे)$/i.test(normText.trim())) {
+      const screen = (HELP_SCREENS as string[]).includes(currentScreenRef.current) ? (currentScreenRef.current as HelpScreen) : 'home';
+      toggleHelpCard(true);
+      await ackThen(helpSpoken(language, screen));
+      resumeListening();
+      return;
+    }
+    if (/^(help|madad) (band karo|band|chupao|close)$|^close help$/i.test(normText.trim())) {
+      toggleHelpCard(false);
       resumeListening();
       return;
     }
@@ -1417,6 +1437,9 @@ export const App: React.FC = () => {
         {/* Main Home Screen */}
         {currentScreen === 'home' && (
           <main className="max-w-7xl mx-auto">
+            <div className="px-6 md:px-12 pt-6">
+              <HelpCard screen="home" language={language} />
+            </div>
             <section className="px-6 md:px-12 pt-16 md:pt-24 pb-12">
               <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-light tracking-[-0.04em] leading-[1.05] text-[#FAFAFA]">
                 Bolo. Zubaan sambhalega.
@@ -1472,6 +1495,10 @@ export const App: React.FC = () => {
               ← Wapas (Peeche Jao)
             </button>
 
+            {(HELP_SCREENS as string[]).includes(currentScreen) && (
+              <HelpCard screen={currentScreen as HelpScreen} language={language} className="mb-6" />
+            )}
+
             {currentScreen === 'voice-test' && <VoiceTestPage />}
             {currentScreen === 'promise-ledger' && (
               <PromiseLedger
@@ -1488,11 +1515,11 @@ export const App: React.FC = () => {
                 onNavigate={(screen) => navigateTo(screen as any)}
               />
             )}
-            {currentScreen === 'futuresight' && <FutureSight />}
-            {currentScreen === 'chainmind' && <ChainMind />}
-            {currentScreen === 'service-dna' && <ServiceDNA />}
-            {currentScreen === 'dispute-twin' && <DisputeTwin />}
-            {currentScreen === 'visual-promise' && <VisualPromise />}
+            {currentScreen === 'futuresight' && <FutureSight language={language} onOpenOrder={openOrder} />}
+            {currentScreen === 'chainmind' && <ChainMind language={language} onOpenOrder={openOrder} />}
+            {currentScreen === 'service-dna' && <ServiceDNA language={language} onOpenOrder={openOrder} />}
+            {currentScreen === 'dispute-twin' && <DisputeTwin language={language} onOpenOrder={openOrder} />}
+            {currentScreen === 'visual-promise' && <VisualPromise language={language} onOpenOrder={openOrder} />}
             {currentScreen === 'daily-hisaab' && <DailyHisaab />}
             {currentScreen === 'baatchet' && (
               <Baatcheet

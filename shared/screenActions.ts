@@ -657,4 +657,25 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     category: 'screen', screen: 'baatchet', consequential: false,
     dataVoiceId: 'bc-back',
   },
+  {
+    id: 'visual-promise.open-order',
+    labels: { en: 'Open Order', hi: 'ऑर्डर खोलो' },
+    aliases: ['spec ka order kholo', 'is spec ka order', 'order kholo'],
+    category: 'screen', screen: 'visual-promise', consequential: false,
+    dataVoiceId: 'vp-open-order',
+  },
+  {
+    id: 'service-dna.open-order',
+    labels: { en: 'Open Order', hi: 'ऑर्डर खोलो' },
+    aliases: ['service ka order kholo', 'is grahak ka order', 'order kholo'],
+    category: 'screen', screen: 'service-dna', consequential: false,
+    dataVoiceId: 'sd-open-order',
+  },
+  {
+    id: 'dispute-twin.open-order',
+    labels: { en: 'Open Order', hi: 'ऑर्डर खोलो' },
+    aliases: ['dispute ka order kholo', 'is jhagde ka order', 'order kholo'],
+    category: 'screen', screen: 'dispute-twin', consequential: false,
+    dataVoiceId: 'dt-open-order',
+  },
 ];
