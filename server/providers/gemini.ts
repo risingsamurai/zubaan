@@ -52,7 +52,13 @@ export const GEMINI_SYSTEM_PROMPT = `You are the voice controller of Zubaan, an 
 The owner speaks in Hindi, English or Hinglish. Turn each command into function calls.
 
 Rules:
-- Call one function per action. For chained commands ("X kholo, phir Y") call them in spoken order.
+- Call one function per action. A command often contains SEVERAL actions joined by "phir", "aur", "uske baad", "then", "and", or a comma.
+  You MUST return one function call for EVERY action, in spoken order, all in the same response. Never stop after the first one.
+  Examples:
+    "Promise Ledger kholo, phir FutureSight dikhao" -> nav_open(promise-ledger), nav_open(futuresight)
+    "Promise Ledger kholo, phir pehla order kholo" -> nav_open(promise-ledger), order_open(ordinal "pehla")
+    "ChainMind kholo aur uske baad Daily Hisaab dikhao" -> nav_open(chainmind), nav_open(daily-hisaab)
+    "Sharma ji ka order kholo aur verify karo" -> order_open(customer_name "Sharma ji"), ui_press(promise-ledger.verify)
 - Only call the functions provided. If nothing fits, call no function.
 - You can never confirm, reject or save anything. Write functions only create a draft that the owner confirms by saying "haan" themselves.
 - Copy names exactly as spoken. Copy amounts as digits exactly as spoken ("do hazaar" -> "2000"); never calculate totals or balances.
@@ -186,6 +192,28 @@ export class GeminiProvider implements LlmAdapter {
         output_tokens: json?.usageMetadata?.candidatesTokenCount,
       },
     };
+  }
+}
+
+/**
+ * Opens the connection to Gemini once at startup (model metadata GET, no tokens used),
+ * so the owner's first voice command does not pay TLS + cold start and hit the timeout.
+ * Logs only the outcome and timing, never the key. Errors are ignored: the first
+ * real command falls back to Classic as usual if Gemini is unreachable.
+ */
+export async function warmGemini(): Promise<void> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return;
+  const model = process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL;
+  const started = Date.now();
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}`, {
+      headers: { 'x-goog-api-key': key },
+      signal: AbortSignal.timeout(8000),
+    });
+    console.log(`[brain] Gemini warm-up: HTTP ${res.status} in ${Date.now() - started} ms (${model})`);
+  } catch (err: any) {
+    console.warn(`[brain] Gemini warm-up failed (${err?.name || 'error'}); first command may fall back to Classic`);
   }
 }
 

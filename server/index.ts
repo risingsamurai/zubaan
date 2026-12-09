@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import { initDb, db } from './db.js';
 import { seedData } from './seed.js';
 import { apiRouter } from './routes/api.js';
+import { warmGemini } from './providers/gemini.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -69,6 +70,7 @@ app.get('*', (req, res) => {
 
 const server = app.listen(PORT, () => {
   console.log(`Zubaan server running on http://localhost:${PORT}`);
+  void warmGemini();
 });
 
 server.on('error', (err) => {
