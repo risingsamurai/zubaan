@@ -318,7 +318,7 @@ apiRouter.post('/demo-reset', (req, res) => {
 
 // POST /api/route (Voice / typed-command router endpoint)
 apiRouter.post('/route', (req, res) => {
-  const { text, owner_id = 1, language } = req.body;
+  const { text, owner_id = 1, language, selected_commitment_id } = req.body;
   if (!text || typeof text !== 'string') {
     return res.status(400).json({ error: 'Text required' });
   }
@@ -403,6 +403,27 @@ apiRouter.post('/route', (req, res) => {
       }
     }
 
+    // Link a part to a real order: the named customer's latest order, else the order open on screen.
+    // Without an order the part is still added (old behaviour), just not linked.
+    if (actionClause.intent === 'dep.link') {
+      let comm: { id: number; customer_name: string } | undefined;
+      if (entities.customer_name) {
+        comm = db.prepare(`
+          SELECT id, customer_name FROM commitments
+          WHERE owner_id = ? AND customer_name LIKE ?
+          ORDER BY id DESC LIMIT 1
+        `).get(owner_id, `%${String(entities.customer_name).replace(/\s+ji$/i, '')}%`) as any;
+      }
+      if (!comm && selected_commitment_id) {
+        comm = db.prepare('SELECT id, customer_name FROM commitments WHERE owner_id = ? AND id = ?')
+          .get(owner_id, Number(selected_commitment_id)) as any;
+      }
+      if (comm) {
+        entities.commitment_id = comm.id;
+        entities.customer_name = comm.customer_name;
+      }
+    }
+
     proposal = createProposal(owner_id, actionClause.intent, entities, language);
   }
 
@@ -454,7 +475,7 @@ apiRouter.post('/route', (req, res) => {
   });
 });
 
-function executeProposal(proposalId: number, ownerId: number) {
+export function executeProposal(proposalId: number, ownerId: number) {
   const proposalRow = db.prepare('SELECT * FROM proposals WHERE id = ?').get(proposalId) as {
     id: number;
     kind: string;
@@ -598,29 +619,53 @@ function executeProposal(proposalId: number, ownerId: number) {
     return { customer_name: custName, delivery_date: newDate };
   } else if (proposalRow.kind === 'dep.link') {
     const depName = payload.dependency_name || 'Part';
-    db.prepare("INSERT INTO dependencies (owner_id, name, kind, status, created_at) VALUES (?, ?, 'part', 'needed', ?)").run(ownerId, depName, now);
+    const depInfo = db.prepare("INSERT INTO dependencies (owner_id, name, kind, status, created_at) VALUES (?, ?, 'part', 'needed', ?)").run(ownerId, depName, now);
+    // Link to the order when the proposal named one (same table the order-detail "link part" button uses)
+    const linkCommId = Number(payload.commitment_id);
+    if (linkCommId) {
+      const owned = db.prepare('SELECT id FROM commitments WHERE id = ? AND owner_id = ?').get(linkCommId, ownerId);
+      if (owned) {
+        db.prepare('INSERT INTO dependency_links (dependency_id, commitment_id) VALUES (?, ?)').run(Number(depInfo.lastInsertRowid), linkCommId);
+      }
+    }
     broadcastDataChange('dep.linked');
-    return { dependency_linked: depName };
+    return { dependency_linked: depName, commitment_id: linkCommId || null };
   } else if (proposalRow.kind === 'spec.create' || proposalRow.kind === 'spec.revise') {
     const title = payload.specification || 'Spec';
-    db.prepare("INSERT INTO specs (owner_id, title, status, created_at) VALUES (?, ?, 'draft', ?)").run(ownerId, title, now);
+    // Attach the spec to the named customer's latest order so it shows on that order (VisualPromise <-> order)
+    const specComm = payload.customer_name
+      ? db.prepare('SELECT id, customer_id FROM commitments WHERE owner_id = ? AND customer_name LIKE ? ORDER BY id DESC LIMIT 1')
+          .get(ownerId, `%${String(payload.customer_name).replace(/\s+ji$/i, '')}%`) as any
+      : null;
+    db.prepare("INSERT INTO specs (owner_id, commitment_id, customer_id, title, status, created_at) VALUES (?, ?, ?, ?, 'draft', ?)")
+      .run(ownerId, specComm?.id ?? null, specComm?.customer_id ?? null, title, now);
     broadcastDataChange('spec.updated');
-    return { spec_updated: title };
+    return { spec_updated: title, commitment_id: specComm?.id ?? null };
   } else if (proposalRow.kind === 'dispute.propose' || proposalRow.kind === 'dispute.close') {
     db.prepare("UPDATE disputes SET status = 'resolved' WHERE commitment_id IN (SELECT id FROM commitments WHERE owner_id = ?)").run(ownerId);
     broadcastDataChange('dispute.resolved');
     return { dispute_resolved: true };
   } else if (proposalRow.kind === 'service.add') {
-    const custName = payload.customer_name || 'Vehicle';
-    db.prepare("INSERT INTO service_entries (owner_id, asset_name, details, amount, created_at) VALUES (?, ?, ?, ?, ?)").run(
-      ownerId,
-      custName,
-      payload.details || 'Service entry',
-      Number(payload.amount || 0),
-      now
-    );
+    // Real schema: service_entries hang off an asset, and the asset off the customer.
+    // (The old insert named columns that do not exist and threw on "haan".)
+    const custName = String(payload.customer_name || '').trim();
+    const svcComm = custName
+      ? db.prepare('SELECT customer_id FROM commitments WHERE owner_id = ? AND customer_name LIKE ? ORDER BY id DESC LIMIT 1')
+          .get(ownerId, `%${custName.replace(/\s+ji$/i, '')}%`) as { customer_id: number | null } | undefined
+      : undefined;
+    const customerId = svcComm?.customer_id ?? null;
+    let asset = customerId
+      ? db.prepare('SELECT id FROM assets WHERE owner_id = ? AND customer_id = ? ORDER BY id DESC LIMIT 1').get(ownerId, customerId) as { id: number } | undefined
+      : undefined;
+    if (!asset) {
+      const info = db.prepare('INSERT INTO assets (owner_id, customer_id, kind, label, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(ownerId, customerId, 'vehicle', payload.asset || custName || 'Vehicle', now);
+      asset = { id: Number(info.lastInsertRowid) };
+    }
+    db.prepare('INSERT INTO service_entries (asset_id, date, work_done, cost, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(asset.id, now.slice(0, 10), payload.details || 'Service entry', Number(payload.amount || 0), now);
     broadcastDataChange('service.added');
-    return { service_added: true };
+    return { service_added: true, asset_id: asset.id };
   }
 
   return { status: 'confirmed' };
@@ -1059,16 +1104,24 @@ apiRouter.get('/risk', (req, res) => {
       });
     }
 
-    // 2. Unlinked commitments
-    for (const c of commitments) {
-      if (!handledCommitmentIds.has(c.id)) {
-        risks.push({
-          commitment_id: c.id,
-          customer_name: c.customer_name,
-          delivery_date: c.delivery_date,
-          reason: `Anumaan: ${c.customer_name} ka order risk mein ho sakta hai kyunki ${delayedDeps.map(d => d.name).join(', ')} delayed hai.`,
-          data_used: `Delayed part: ${delayedDeps.map(d => d.name).join(', ')}`,
-        });
+    // 2. Delayed parts not linked to any order: we cannot tell which order needs them,
+    //    so every other open order may be affected. A part linked to a specific order
+    //    only puts that order at risk (handled above), never all orders.
+    const orphanDelayed = delayedDeps.filter(
+      (d) => !db.prepare('SELECT 1 FROM dependency_links WHERE dependency_id = ? LIMIT 1').get(d.id),
+    );
+    if (orphanDelayed.length > 0) {
+      const names = orphanDelayed.map((d) => d.name).join(', ');
+      for (const c of commitments) {
+        if (!handledCommitmentIds.has(c.id)) {
+          risks.push({
+            commitment_id: c.id,
+            customer_name: c.customer_name,
+            delivery_date: c.delivery_date,
+            reason: `Anumaan: ${c.customer_name} ka order risk mein ho sakta hai kyunki ${names} delayed hai.`,
+            data_used: `Delayed part (not linked to an order): ${names}`,
+          });
+        }
       }
     }
   }

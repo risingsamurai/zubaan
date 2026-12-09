@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useDataChanged } from '../voice/dataChanged.js';
 
 export const FutureSight: React.FC = () => {
   const [risks, setRisks] = useState<any[]>([]);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     fetch('/api/risk')
       .then((r) => r.json())
-      .then((d) => setRisks(d || []));
+      .then((d) => setRisks(d || []))
+      .catch(() => {});
   }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+  useDataChanged(refresh);
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">

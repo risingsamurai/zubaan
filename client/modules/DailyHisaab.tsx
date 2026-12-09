@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useDataChanged } from '../voice/dataChanged.js';
 
 export const DailyHisaab: React.FC = () => {
   const [commitments, setCommitments] = useState<any[]>([]);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     fetch('/api/commitments').then((r) => r.json()).then(setCommitments).catch(() => {});
   }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+  useDataChanged(refresh);
 
   const totalCollected = commitments.reduce((acc, c) => acc + (c.advance_paid || 0), 0);
   const totalBalance = commitments.reduce((acc, c) => acc + (c.balance || 0), 0);

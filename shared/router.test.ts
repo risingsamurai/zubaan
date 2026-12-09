@@ -147,6 +147,33 @@ describe('route — intent matching', () => {
     expect(route('brake pad nahi aaya').intent).toBe('dep.delay');
   });
 
+  it('routes "Screen Glass late hai" to dep.delay with the part name', () => {
+    const r = route('Screen Glass late hai');
+    expect(r.intent).toBe('dep.delay');
+    expect(r.needsConfirmation).toBe(true);
+    expect(r.entities.dependency_name).toBe('screen glass');
+  });
+
+  it('routes "Screen Glass delay ho gaya" to dep.delay', () => {
+    const r = route('Screen Glass delay ho gaya');
+    expect(r.intent).toBe('dep.delay');
+    expect(r.entities.dependency_name).toBe('screen glass');
+  });
+
+  it('routes "Karan ji ke order mein Screen Glass part jodo" to dep.link with customer and part', () => {
+    const r = route('Karan ji ke order mein Screen Glass part jodo');
+    expect(r.intent).toBe('dep.link');
+    expect(r.needsConfirmation).toBe(true);
+    expect(r.entities.dependency_name).toBe('screen glass');
+    expect(String(r.entities.customer_name)).toMatch(/karan/i);
+  });
+
+  it('routes "brake pad part jodo" to dep.link without a customer', () => {
+    const r = route('brake pad part jodo');
+    expect(r.intent).toBe('dep.link');
+    expect(r.entities.dependency_name).toBe('brake pad');
+  });
+
   // ── Risk ──
   it('routes "kis order mein risk hai" to risk.query', () => {
     expect(route('kis order mein risk hai').intent).toBe('risk.query');

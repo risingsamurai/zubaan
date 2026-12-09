@@ -147,8 +147,18 @@ const INTENT_RULES: IntentRule[] = [
 
   // ── Dependencies / ChainMind ──
   {
-    patterns: [/\b(nahi aaya|nahi aayi|not arrived|नहीं आया|delayed)\b/],
+    patterns: [
+      /\b(nahi aaya|nahi aayi|not arrived|नहीं आया|delayed)\b/,
+      // "Screen Glass late hai", "glass part delay ho gaya", "part mein der hai"
+      /\b(late|delay|der)\s+(hai|ho gaya|ho gayi|ho raha hai|hua|है|हो गया)\b/,
+      /\b(part|parts)\b.*\b(late|delay)\b/,
+    ],
     intent: 'dep.delay', module: 'chainmind', needsConfirmation: true, priority: 63,
+  },
+  {
+    // "Karan ji ke order mein Screen Glass part jodo", "Screen Glass part link karo"
+    patterns: [/\b(part|parts|पार्ट)\s+(jodo|jod do|lagao|link karo|add karo|जोड़ो)\b/],
+    intent: 'dep.link', module: 'chainmind', needsConfirmation: true, priority: 61,
   },
   {
     patterns: [/\b(chahiye|need|चाहिए)\b.*\b(part|brake|chain|material|item)\b/],
@@ -317,6 +327,23 @@ function isCommonWord(word: string): boolean {
 /**
  * Extract language target from a language switch command.
  */
+/**
+ * Part name before "part jodo" / "late hai" / "nahi aaya".
+ * "karan ji ke order mein screen glass part jodo" -> "screen glass"
+ * "screen glass late hai" -> "screen glass"
+ */
+function extractPartName(text: string): string | null {
+  const m = text.match(
+    /^(.{1,80}?)\s+(?:part\s+|parts\s+)?(?:jodo|jod do|lagao|link karo|add karo|late|delay|der|nahi aaya|nahi aayi|abhi tak nahi)\b/,
+  );
+  if (!m) return null;
+  // keep only what follows the last "mein/me/ke liye" ("karan ji ke order mein screen glass" -> "screen glass")
+  const tail = m[1].split(/\b(?:mein|me|ke liye)\s+/).pop() || '';
+  const name = tail.replace(/\b(ka|ki|ke|wala|wali|part|parts|abhi|bhi|tak)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!name || /^(order|mera|meri|yeh|ye|woh|wo)$/.test(name)) return null;
+  return name;
+}
+
 function extractLanguageTarget(text: string): string | null {
   if (/hindi|हिंदी|हिन्दी/.test(text)) return 'hi-IN';
   if (/kannada|ಕನ್ನಡ/.test(text)) return 'kn-IN';
@@ -577,8 +604,10 @@ function routeSingle(raw: string): RouterResult {
           case 'dep.update':
           case 'dep.delay': {
             // Extract dependency name (part name like "brake pad")
+            const named = extractPartName(normalized);
             const depMatch = normalized.match(/\b(brake\s*pad|chain|part|material|(?:\w+\s+pad))\b/i);
-            if (depMatch) entities.dependency_name = depMatch[0];
+            if (named) entities.dependency_name = named;
+            else if (depMatch) entities.dependency_name = depMatch[0];
             const customer = extractCustomerName(normalized);
             if (customer) entities.customer_name = customer;
             if (dates.length > 0) entities.expected_date = dates[0].date;

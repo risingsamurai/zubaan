@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDataChanged } from '../voice/dataChanged.js';
 
 export const ChainMind: React.FC = () => {
   const [dependencies, setDependencies] = useState<any[]>([]);
@@ -14,6 +15,7 @@ export const ChainMind: React.FC = () => {
   useEffect(() => {
     refreshData();
   }, []);
+  useDataChanged(refreshData);
 
   const markDelayed = (dep: any) => {
     fetch(`/api/dependencies/${dep.id}/update`, {

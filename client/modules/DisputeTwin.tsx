@@ -1,18 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useDataChanged } from '../voice/dataChanged.js';
 
 export const DisputeTwin: React.FC = () => {
   const [disputes, setDisputes] = useState<any[]>([]);
   const [selectedDispute, setSelectedDispute] = useState<any | null>(null);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     fetch('/api/disputes')
       .then((r) => r.json())
       .then((d) => {
         setDisputes(d || []);
-        if (d && d.length > 0) setSelectedDispute(d[0]);
+        // keep the case the owner is looking at; otherwise show the newest
+        setSelectedDispute((cur: any) => (cur && (d || []).find((x: any) => x.id === cur.id)) || (d && d.length > 0 ? d[0] : null));
       })
       .catch(() => {});
   }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+  useDataChanged(refresh);
 
   const closeDispute = (id: number) => {
     fetch(`/api/disputes/${id}/close`, { method: 'POST' }).then(() => {

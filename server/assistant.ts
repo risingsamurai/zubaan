@@ -63,7 +63,7 @@ function localizedReadback(kind: string, payload: ProposalPayload, lang: Readbac
         case 'dep.delay':
           return `${dep} has not arrived. Mark it delayed?`;
         case 'dep.link':
-          return `Add ${dep}?`;
+          return payload.customer_name ? `Add ${dep} to ${cust}'s order?` : `Add ${dep}?`;
         case 'dep.update':
           return `${dep} will arrive by ${payload.expected_date || ''}. Update it?`;
         case 'spec.create':
@@ -162,7 +162,9 @@ export function generateReadbackText(kind: string, payload: ProposalPayload, lan
       return `${payload.dependency_name || 'Part'} nahi aaya, delay mark karein?`;
     }
     case 'dep.link': {
-      return `${payload.dependency_name || 'Part'} add karein?`;
+      return payload.customer_name
+        ? `${payload.customer_name} ke order mein ${payload.dependency_name || 'Part'} jodein?`
+        : `${payload.dependency_name || 'Part'} add karein?`;
     }
     case 'dep.update': {
       return `${payload.dependency_name || 'Part'} ${payload.expected_date || ''} tak aayega, update karein?`;

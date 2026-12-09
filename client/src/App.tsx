@@ -29,6 +29,7 @@ import { Baatcheet } from '../modules/Baatcheet.js';
 import { ErrorBoundary } from '../ui/ErrorBoundary.js';
 import { VoiceTracePanel, type VoiceTraceEntry } from '../ui/VoiceTracePanel.js';
 import { normalizeScreen, screenLabel, actionLabel, findControl, pressControl, pressByDataVoice } from '../voice/voiceControl.js';
+import { emitDataChanged } from '../voice/dataChanged.js';
 
 // ── Initialize action registry with all actions ──
 function initRegistry() {
@@ -147,7 +148,7 @@ export const App: React.FC = () => {
     let es: EventSource | null = null;
     try {
       es = new EventSource('/api/stream');
-      es.addEventListener('data.changed', () => fetchStats());
+      es.addEventListener('data.changed', () => { fetchStats(); emitDataChanged(); });
     } catch { }
     const poll = setInterval(fetchStats, 5000);
     return () => { es?.close(); clearInterval(poll); };
@@ -1180,7 +1181,12 @@ export const App: React.FC = () => {
       const res = await fetch('/api/route', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, language }),
+        body: JSON.stringify({
+          text,
+          language,
+          // the order open on screen, so "Screen Glass part jodo" links to it
+          selected_commitment_id: currentScreenRef.current === 'commitment-detail' ? selectedCommitmentRef.current : null,
+        }),
       });
       const data = await res.json();
       const routeResult: RouterResult = data.route;
