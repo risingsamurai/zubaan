@@ -1,7 +1,7 @@
 // server/brain/executor.ts — Execution engine for LLM plans with grounding, number cross-checks & safety
 
 import { db } from '../db.js';
-import { parseNumbers, parseDates, type Plan, type PlanStep } from '@zubaan/shared';
+import { parseNumbers, parseDates, voiceAck, type Plan, type PlanStep } from '@zubaan/shared';
 import { createProposal, generateReadbackText, normalizeReadbackLang } from '../assistant.js';
 import { executeSlipTool, SLIP_TOOLS } from './slipTools.js';
 
@@ -24,6 +24,8 @@ export interface ExecutionResult {
     notice: string;
   };
   error?: string;
+  /** True when the step was not run because an earlier step is a write waiting for "haan". */
+  skipped?: boolean;
 }
 
 export interface PlanExecutionReport {
@@ -68,6 +70,163 @@ export function executePlan(
   for (const step of plan.steps) {
     const tool = step.tool.toLowerCase().trim();
     const args = (step.args || {}) as Record<string, any>;
+
+    // ── Multi-step safety: stop at the first write. Anything after it waits for "haan". ──
+    if (report.proposals_created > 0) {
+      report.results.push({
+        step,
+        success: false,
+        action_type: 'ui',
+        executed_immediately: false,
+        skipped: true,
+        error: 'Skipped: an earlier step is waiting for the owner\'s "haan"',
+      });
+      continue;
+    }
+
+    // ── Writes without an existing proposal flow: open the right screen instead ──
+    if (tool === 'dispute_propose' || tool === 'send_to_customer') {
+      const resolved = tool === 'send_to_customer' ? resolveOrder(ownerId, args, execCtx) : null;
+      report.results.push({
+        step,
+        success: true,
+        action_type: 'nav',
+        executed_immediately: true,
+        result_data: resolved?.kind === 'one'
+          ? { client_action: 'open_order', commitment_id: resolved.row.id, customer_name: resolved.row.customer_name, then_press: 'pl-whatsapp' }
+          : { client_action: 'navigate', screen: tool === 'dispute_propose' ? 'dispute-twin' : 'promise-ledger' },
+      });
+      continue;
+    }
+
+    // ── Additional writes mapped onto existing proposal kinds (confirm flow unchanged) ──
+    if (tool === 'order_change_date') {
+      const dates = parseDates(rawUtterance);
+      const picked = dates.find((d) => d.type === 'delivery' || d.type === 'general') || dates[0];
+      if (!picked?.date) {
+        report.has_clarification = true;
+        report.clarification = { question: voiceAck(planLang, 'notUnderstood'), options: [] };
+        report.results.push({ step, success: false, action_type: 'write', executed_immediately: false, error: 'No date found in the spoken words' });
+        continue;
+      }
+      pushProposal(report, step, createProposal(ownerId, 'order.date', { customer_name: args.customer_name, delivery_date: picked.date }, planLang));
+      continue;
+    }
+
+    if (tool === 'dependency_report_delay') {
+      pushProposal(report, step, createProposal(ownerId, 'dep.delay', { dependency_name: String(args.name || 'Part') }, planLang));
+      continue;
+    }
+
+    if (tool === 'spec_create') {
+      pushProposal(report, step, createProposal(ownerId, 'spec.create', {
+        customer_name: args.customer_name,
+        specification: String(args.details || 'Spec'),
+      }, planLang));
+      continue;
+    }
+
+    if (tool === 'service_add_record') {
+      // Amount comes from the deterministic parser, never from the model
+      const amount = codeNumbers.length > 0 ? codeNumbers[0] : 0;
+      pushProposal(report, step, createProposal(ownerId, 'service.add', {
+        customer_name: args.customer_name,
+        details: String(args.service_details || 'Service entry'),
+        amount,
+      }, planLang));
+      continue;
+    }
+
+    // ── Order references resolved by code (name / ordinal / "selected") ──
+    if (tool === 'order_open' || tool === 'nav_row' || tool === 'read_order_lookup' || tool === 'read_order_history') {
+      const resolved = resolveOrder(ownerId, tool === 'nav_row' ? { ordinal: args.target } : args, execCtx);
+      if (resolved.kind === 'one') {
+        report.results.push({
+          step,
+          success: true,
+          action_type: 'nav',
+          executed_immediately: true,
+          result_data: { client_action: 'open_order', commitment_id: resolved.row.id, customer_name: resolved.row.customer_name },
+        });
+      } else if (resolved.kind === 'many') {
+        report.has_clarification = true;
+        report.clarification = {
+          question: voiceAck(planLang, 'whichOne', { name: String(args.customer_name || '') }),
+          options: resolved.rows.map((r) => r.customer_name),
+        };
+        report.overall_reply = report.clarification.question;
+        report.results.push({ step, success: false, action_type: 'nav', executed_immediately: false, error: 'More than one matching order' });
+        break;
+      } else {
+        report.results.push({
+          step,
+          success: false,
+          action_type: 'nav',
+          executed_immediately: false,
+          result_data: { client_action: 'not_found', name: String(args.customer_name || args.order_id || '') },
+          error: 'No matching order',
+        });
+      }
+      continue;
+    }
+
+    // ── Reads answered from the database, spoken from templates ──
+    if (tool === 'read_risk_list' || tool === 'read_blocked_orders') {
+      const n = countAtRisk(ownerId);
+      report.results.push({
+        step,
+        success: true,
+        action_type: 'read',
+        executed_immediately: true,
+        result_data: { client_action: 'navigate', screen: tool === 'read_risk_list' ? 'futuresight' : 'chainmind', at_risk: n },
+        spoken_reply: voiceAck(planLang, 'riskCount', { n }),
+      });
+      report.overall_reply = voiceAck(planLang, 'riskCount', { n });
+      continue;
+    }
+
+    if (tool === 'read_daily_hisaab' || tool === 'read_due_this_week') {
+      const row = db.prepare("SELECT SUM(balance) as bal FROM commitments WHERE owner_id = ? AND status != 'draft'").get(ownerId) as any;
+      const bal = Number(row?.bal || 0);
+      report.results.push({
+        step,
+        success: true,
+        action_type: 'read',
+        executed_immediately: true,
+        result_data: { client_action: 'navigate', screen: tool === 'read_daily_hisaab' ? 'daily-hisaab' : 'promise-ledger', to_collect: bal },
+        spoken_reply: voiceAck(planLang, 'toCollect', { n: bal }),
+      });
+      report.overall_reply = voiceAck(planLang, 'toCollect', { n: bal });
+      continue;
+    }
+
+    if (tool === 'read_latest_customer_clip') {
+      report.results.push({
+        step,
+        success: true,
+        action_type: 'read',
+        executed_immediately: true,
+        // Replay is served by the existing Classic replay path (same DB query, same hash badge)
+        result_data: { client_action: 'replay', customer_name: String(args.customer_name || '') },
+      });
+      continue;
+    }
+
+    // ── UI controls executed in the browser (Action Registry ids) ──
+    if (
+      tool === 'ui_press' || tool === 'ui_scroll' || tool === 'ui_copy_link' || tool === 'ui_open_whatsapp' ||
+      tool === 'ui_verify_record' || tool === 'ui_play_voice' || tool === 'session_help' ||
+      tool === 'session_stop' || tool === 'session_undo'
+    ) {
+      report.results.push({
+        step,
+        success: true,
+        action_type: 'ui',
+        executed_immediately: true,
+        result_data: { client_action: tool, ...args },
+      });
+      continue;
+    }
 
     // ── 0. BAATCHEET SLIP READ TOOLS (JSON from DB, spoken in owner language) ──
     if (SLIP_TOOLS.has(tool)) {
@@ -299,4 +458,96 @@ export function executePlan(
   }
 
   return report;
+}
+
+function pushProposal(report: PlanExecutionReport, step: PlanStep, proposal: ReturnType<typeof createProposal>) {
+  report.proposals_created++;
+  report.results.push({
+    step,
+    success: true,
+    action_type: 'write',
+    executed_immediately: false,
+    proposal,
+    spoken_reply: proposal.readback_text,
+  });
+}
+
+type OrderRow = { id: number; customer_name: string };
+type ResolvedOrder = { kind: 'one'; row: OrderRow } | { kind: 'many'; rows: OrderRow[] } | { kind: 'none' };
+
+const ORDINAL_INDEX: Record<string, number> = {
+  first: 0, pehla: 0, pahla: 0, '1': 0, latest: 0, naya: 0,
+  second: 1, doosra: 1, dusra: 1, '2': 1,
+  third: 2, teesra: 2, tisra: 2, '3': 2,
+  last: -1, aakhri: -1, purana: -1,
+};
+
+const PRONOUNS = /^(selected|this|that|yeh|ye|is|isko|iska|uska|usko|woh|wo|current)\b/i;
+
+/** Resolve an order reference in code: id, "selected"/pronoun, ordinal or customer name. */
+export function resolveOrder(
+  ownerId: number,
+  args: Record<string, any>,
+  execCtx?: PlanExecContext
+): ResolvedOrder {
+  const all = db
+    .prepare("SELECT id, customer_name FROM commitments WHERE owner_id = ? AND status != 'draft' ORDER BY id DESC")
+    .all(ownerId) as OrderRow[];
+  if (all.length === 0) return { kind: 'none' };
+
+  const id = Number(args.order_id);
+  if (Number.isFinite(id) && id > 0) {
+    const row = all.find((r) => r.id === id);
+    return row ? { kind: 'one', row } : { kind: 'none' };
+  }
+
+  const name = String(args.customer_name || args.order_ref || '').trim();
+  const ordinal = String(args.ordinal || args.target || '').trim().toLowerCase();
+
+  if ((!name || PRONOUNS.test(name)) && !ordinal && execCtx?.selectedCommitmentId) {
+    const row = all.find((r) => r.id === execCtx.selectedCommitmentId);
+    if (row) return { kind: 'one', row };
+  }
+
+  if (ordinal && !name) {
+    const idx = ORDINAL_INDEX[ordinal.split(/\s+/)[0]];
+    if (idx !== undefined) {
+      const row = idx < 0 ? all[all.length - 1] : all[idx];
+      return row ? { kind: 'one', row } : { kind: 'none' };
+    }
+  }
+
+  if (!name) return { kind: 'none' };
+  // Match on the name without honorifics ("Ravi ji" -> "ravi")
+  const key = name.toLowerCase().replace(/\b(ji|sir|madam|bhai|didi|saab|sahab)\b/g, '').trim();
+  if (!key) return { kind: 'none' };
+  const matches = all.filter((r) => (r.customer_name || '').toLowerCase().includes(key));
+  // Several orders of the same customer are one person: open the newest
+  const distinctNames = new Set(matches.map((m) => m.customer_name.toLowerCase().trim()));
+  if (matches.length === 0) return { kind: 'none' };
+  if (distinctNames.size === 1) return { kind: 'one', row: matches[0] };
+  const seen = new Set<string>();
+  const rows = matches.filter((m) => {
+    const k = m.customer_name.toLowerCase().trim();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { kind: 'many', rows: rows.slice(0, 4) };
+}
+
+/** Orders that may be late because a linked part is delayed (same rule as /api/risk). */
+function countAtRisk(ownerId: number): number {
+  try {
+    const row = db.prepare(`
+      SELECT COUNT(DISTINCT dl.commitment_id) as n
+      FROM dependency_links dl
+      JOIN dependencies d ON dl.dependency_id = d.id
+      JOIN commitments c ON dl.commitment_id = c.id
+      WHERE d.status = 'delayed' AND c.status != 'delivered' AND c.owner_id = ?
+    `).get(ownerId) as any;
+    return Number(row?.n || 0);
+  } catch {
+    return 0;
+  }
 }

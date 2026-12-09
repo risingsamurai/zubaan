@@ -9,7 +9,7 @@ interface TopNavProps {
   onOpenVoiceTest: () => void;
   onOpenChecklist: () => void;
   onToggleVoiceTrace?: () => void;
-  brainMode?: 'ai' | 'classic' | 'auto';
+  brainMode?: 'ai' | 'classic' | 'auto' | 'gemini';
   lastRealProvider?: string | null;
   fallbackReason?: string | null;
   onOpenSettings?: () => void;

@@ -694,3 +694,220 @@ const guestStrings: Record<'hi' | 'en', GuestStrings> = { hi: guestHi, en: guest
 export function guestT(lang: string | null | undefined): GuestStrings {
   return lang && lang.toLowerCase().startsWith('en') ? guestEn : guestHi;
 }
+
+// ─────────────────────────────────────────────────────────────
+// Voice acknowledgments — spoken BEFORE an action runs.
+// Fixed templates (never LLM text). Max 5 words. Banned words: proof,
+// legally binding, guaranteed, will. kn/mr lines are unreviewed by
+// native speakers (see VOICE_ACK_UNREVIEWED).
+// ─────────────────────────────────────────────────────────────
+export type VoiceAckKey =
+  | 'open' | 'back' | 'home' | 'scrollDown' | 'scrollUp' | 'scrollTop'
+  | 'filter' | 'search' | 'openOrder' | 'press' | 'readOut' | 'checking'
+  | 'draftReady' | 'waitHaan' | 'notUnderstood' | 'notUnderstoodHint'
+  | 'brainFallback' | 'stopped' | 'stepsSkipped' | 'noHistory' | 'notFound'
+  | 'riskCount' | 'toCollect' | 'whichOne';
+
+export type VoiceAckLang = 'hi' | 'en' | 'kn' | 'mr';
+
+export const VOICE_ACK_UNREVIEWED: VoiceAckLang[] = ['kn', 'mr'];
+
+const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
+  hi: {
+    open: '{name} khol raha hoon',
+    back: 'Peeche ja raha hoon',
+    home: 'Home khol raha hoon',
+    scrollDown: 'Neeche kar raha hoon',
+    scrollUp: 'Upar kar raha hoon',
+    scrollTop: 'Sabse upar',
+    filter: 'Filter laga raha hoon',
+    search: '{name} dhoondh raha hoon',
+    openOrder: '{name} ka order',
+    press: '{name}',
+    readOut: 'Padh raha hoon',
+    checking: 'Dekh raha hoon',
+    draftReady: 'Draft taiyaar, haan bolein',
+    waitHaan: 'Haan bolein to save',
+    notUnderstood: 'Samajh nahi aaya, dobara bolein',
+    notUnderstoodHint: 'Jaise: Promise Ledger kholo',
+    brainFallback: 'Gemini nahi chala, Classic chalu',
+    stopped: 'Ruk gaya',
+    stepsSkipped: 'Baaki kaam haan ke baad',
+    noHistory: 'Peeche kuch nahi',
+    notFound: '{name} nahi mila',
+    riskCount: '{n} order risk mein (anumaan)',
+    toCollect: 'Kul {n} rupaye baaki',
+    whichOne: 'Kaun sa {name}?',
+  },
+  en: {
+    open: 'Opening {name}',
+    back: 'Going back',
+    home: 'Going home',
+    scrollDown: 'Scrolling down',
+    scrollUp: 'Scrolling up',
+    scrollTop: 'Back to top',
+    filter: 'Applying filter',
+    search: 'Searching {name}',
+    openOrder: "{name}'s order",
+    press: '{name}',
+    readOut: 'Reading it out',
+    checking: 'Checking',
+    draftReady: 'Draft ready, say haan',
+    waitHaan: 'Say haan to save',
+    notUnderstood: "Didn't get that, again please",
+    notUnderstoodHint: 'Try: open Promise Ledger',
+    brainFallback: 'Gemini failed, using Classic',
+    stopped: 'Stopped',
+    stepsSkipped: 'Rest after your haan',
+    noHistory: 'Nothing to go back to',
+    notFound: '{name} not found',
+    riskCount: '{n} orders may slip',
+    toCollect: '{n} rupees to collect',
+    whichOne: 'Which {name}?',
+  },
+  kn: {
+    open: '{name} ತೆರೆಯುತ್ತಿದ್ದೇನೆ',
+    back: 'ಹಿಂದೆ ಹೋಗುತ್ತಿದ್ದೇನೆ',
+    home: 'ಹೋಮ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ',
+    scrollDown: 'ಕೆಳಗೆ',
+    scrollUp: 'ಮೇಲೆ',
+    scrollTop: 'ಮೇಲ್ಭಾಗಕ್ಕೆ',
+    filter: 'ಫಿಲ್ಟರ್ ಹಾಕುತ್ತಿದ್ದೇನೆ',
+    search: '{name} ಹುಡುಕುತ್ತಿದ್ದೇನೆ',
+    openOrder: '{name} ಆರ್ಡರ್',
+    press: '{name}',
+    readOut: 'ಓದುತ್ತಿದ್ದೇನೆ',
+    checking: 'ನೋಡುತ್ತಿದ್ದೇನೆ',
+    draftReady: 'ಡ್ರಾಫ್ಟ್ ಸಿದ್ಧ, ಹೌದು ಹೇಳಿ',
+    waitHaan: 'ಉಳಿಸಲು ಹೌದು ಹೇಳಿ',
+    notUnderstood: 'ಅರ್ಥವಾಗಲಿಲ್ಲ, ಮತ್ತೆ ಹೇಳಿ',
+    notUnderstoodHint: 'ಉದಾ: Promise Ledger ತೆರೆಯಿರಿ',
+    brainFallback: 'Gemini ಆಗಲಿಲ್ಲ, Classic',
+    stopped: 'ನಿಲ್ಲಿಸಿದೆ',
+    stepsSkipped: 'ಉಳಿದದ್ದು ಹೌದು ನಂತರ',
+    noHistory: 'ಹಿಂದೆ ಏನೂ ಇಲ್ಲ',
+    notFound: '{name} ಸಿಗಲಿಲ್ಲ',
+    riskCount: '{n} ಆರ್ಡರ್ ಅಪಾಯದಲ್ಲಿ (ಅಂದಾಜು)',
+    toCollect: 'ಒಟ್ಟು {n} ರೂಪಾಯಿ ಬಾಕಿ',
+    whichOne: 'ಯಾವ {name}?',
+  },
+  mr: {
+    open: '{name} उघडत आहे',
+    back: 'मागे जात आहे',
+    home: 'होम उघडत आहे',
+    scrollDown: 'खाली करत आहे',
+    scrollUp: 'वर करत आहे',
+    scrollTop: 'सर्वात वर',
+    filter: 'फिल्टर लावत आहे',
+    search: '{name} शोधत आहे',
+    openOrder: '{name} ची ऑर्डर',
+    press: '{name}',
+    readOut: 'वाचत आहे',
+    checking: 'पाहत आहे',
+    draftReady: 'ड्राफ्ट तयार, हो म्हणा',
+    waitHaan: 'सेव्हसाठी हो म्हणा',
+    notUnderstood: 'समजले नाही, पुन्हा बोला',
+    notUnderstoodHint: 'उदा: Promise Ledger उघडा',
+    brainFallback: 'Gemini चालले नाही, Classic',
+    stopped: 'थांबवले',
+    stepsSkipped: 'बाकी काम हो नंतर',
+    noHistory: 'मागे काही नाही',
+    notFound: '{name} सापडले नाही',
+    riskCount: '{n} ऑर्डर धोक्यात (अंदाज)',
+    toCollect: 'एकूण {n} रुपये बाकी',
+    whichOne: 'कोणता {name}?',
+  },
+};
+
+export function voiceAckLang(lang: string | null | undefined): VoiceAckLang {
+  const l = (lang || 'hi').toLowerCase();
+  if (l.startsWith('en')) return 'en';
+  if (l.startsWith('kn')) return 'kn';
+  if (l.startsWith('mr')) return 'mr';
+  return 'hi';
+}
+
+/** Spoken acknowledgment from a fixed template. */
+export function voiceAck(lang: string | null | undefined, key: VoiceAckKey, vars: { name?: string; n?: number | string } = {}): string {
+  const tpl = VOICE_ACK[voiceAckLang(lang)][key] || VOICE_ACK.hi[key];
+  const n = typeof vars.n === 'number' ? vars.n.toLocaleString('en-IN') : (vars.n ?? '');
+  return tpl.replace('{name}', vars.name || '').replace('{n}', String(n)).replace(/\s+/g, ' ').trim();
+}
+
+export function allVoiceAckTemplates(): Array<{ lang: VoiceAckLang; key: VoiceAckKey; text: string }> {
+  const out: Array<{ lang: VoiceAckLang; key: VoiceAckKey; text: string }> = [];
+  for (const lang of Object.keys(VOICE_ACK) as VoiceAckLang[]) {
+    for (const key of Object.keys(VOICE_ACK[lang]) as VoiceAckKey[]) {
+      out.push({ lang, key, text: VOICE_ACK[lang][key] });
+    }
+  }
+  return out;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Brain / Gemini UI labels (new strings live here, not in components).
+// kn/mr unreviewed by native speakers.
+// ─────────────────────────────────────────────────────────────
+export type BrainUiKey =
+  | 'modeGemini' | 'modeClassic' | 'modeAuto' | 'modeAi'
+  | 'modeHelp' | 'fallbackTitle' | 'notUnderstoodTitle' | 'geminiModeOn' | 'geminiKeyMissing'
+  | 'stepsTitle' | 'stepSkipped';
+
+const BRAIN_UI: Record<VoiceAckLang, Record<BrainUiKey, string>> = {
+  hi: {
+    modeGemini: 'Gemini (AI voice brain)',
+    modeClassic: 'Classic (fixed rules, bina network)',
+    modeAuto: 'Auto (Gemini pehle, phir Classic)',
+    modeAi: 'AI (koi bhi configured provider)',
+    modeHelp: 'Bolo: "Gemini mode karo", "Classic mode karo" ya "Auto mode karo". Gemini sirf tool chunta hai; save hamesha aapke "haan" se hota hai.',
+    fallbackTitle: 'Classic par chal raha hai',
+    notUnderstoodTitle: 'Samajh nahi aaya',
+    geminiModeOn: 'Gemini mode chalu',
+    geminiKeyMissing: 'Gemini key server par nahi hai',
+    stepsTitle: 'Kadam',
+    stepSkipped: 'haan ke baad',
+  },
+  en: {
+    modeGemini: 'Gemini (AI voice brain)',
+    modeClassic: 'Classic (fixed rules, no network)',
+    modeAuto: 'Auto (Gemini first, then Classic)',
+    modeAi: 'AI (any configured provider)',
+    modeHelp: 'Say "Gemini mode karo", "Classic mode karo" or "Auto mode karo". Gemini only picks tools; saving always needs your "haan".',
+    fallbackTitle: 'Running on Classic',
+    notUnderstoodTitle: "Didn't understand",
+    geminiModeOn: 'Gemini mode on',
+    geminiKeyMissing: 'Gemini key not set on server',
+    stepsTitle: 'Steps',
+    stepSkipped: 'after haan',
+  },
+  kn: {
+    modeGemini: 'Gemini (AI ಧ್ವನಿ)',
+    modeClassic: 'Classic (ನಿಯಮ, ನೆಟ್‌ವರ್ಕ್ ಇಲ್ಲದೆ)',
+    modeAuto: 'Auto (ಮೊದಲು Gemini, ನಂತರ Classic)',
+    modeAi: 'AI (ಯಾವುದೇ provider)',
+    modeHelp: '"Gemini mode karo", "Classic mode karo" ಅಥವಾ "Auto mode karo" ಹೇಳಿ. ಉಳಿಸಲು ನಿಮ್ಮ "ಹೌದು" ಬೇಕು.',
+    fallbackTitle: 'Classic ನಲ್ಲಿ ನಡೆಯುತ್ತಿದೆ',
+    notUnderstoodTitle: 'ಅರ್ಥವಾಗಲಿಲ್ಲ',
+    geminiModeOn: 'Gemini mode ಆನ್',
+    geminiKeyMissing: 'Gemini key ಇಲ್ಲ',
+    stepsTitle: 'ಹಂತಗಳು',
+    stepSkipped: 'ಹೌದು ನಂತರ',
+  },
+  mr: {
+    modeGemini: 'Gemini (AI आवाज)',
+    modeClassic: 'Classic (नियम, नेटवर्कशिवाय)',
+    modeAuto: 'Auto (आधी Gemini, मग Classic)',
+    modeAi: 'AI (कोणताही provider)',
+    modeHelp: '"Gemini mode karo", "Classic mode karo" किंवा "Auto mode karo" म्हणा. सेव्हसाठी तुमचे "हो" लागते.',
+    fallbackTitle: 'Classic वर चालू आहे',
+    notUnderstoodTitle: 'समजले नाही',
+    geminiModeOn: 'Gemini mode चालू',
+    geminiKeyMissing: 'Gemini key सर्व्हरवर नाही',
+    stepsTitle: 'टप्पे',
+    stepSkipped: 'हो नंतर',
+  },
+};
+
+export function brainUi(lang: string | null | undefined, key: BrainUiKey): string {
+  return BRAIN_UI[voiceAckLang(lang)][key] || BRAIN_UI.hi[key];
+}

@@ -38,7 +38,8 @@ const handleAudioUpload = (req: Request, res: Response, next: any) => {
 import { computeHash, verifyChain, type StoredEvent } from '../hashchain.js';
 import { createProposal, getPendingProposal, generateReadbackText, routeMessage } from '../assistant.js';
 import { seedData } from '../seed.js';
-import { route as sharedRoute, validatePlan, checkFastPath } from '@zubaan/shared';
+import { route as sharedRoute, validatePlan, checkFastPath, voiceAck } from '@zubaan/shared';
+import { GeminiError, GEMINI_DEFAULT_MODEL } from '../providers/gemini.js';
 import {
   getLlmAdapter,
   getCachedPlan,
@@ -122,25 +123,38 @@ function hasLlmKey(): boolean {
   );
 }
 
-function getEffectiveBrainMode(): 'ai' | 'classic' | 'auto' {
-  if (process.env.BRAIN_MODE === 'ai' || process.env.BRAIN_MODE === 'classic' || process.env.BRAIN_MODE === 'auto') {
-    return process.env.BRAIN_MODE;
+type BrainMode = 'ai' | 'classic' | 'auto' | 'gemini';
+const BRAIN_MODES: BrainMode[] = ['ai', 'classic', 'auto', 'gemini'];
+
+function getEffectiveBrainMode(): BrainMode {
+  if (BRAIN_MODES.includes(process.env.BRAIN_MODE as BrainMode)) {
+    return process.env.BRAIN_MODE as BrainMode;
   }
+  if (process.env.GEMINI_API_KEY) return 'gemini';
   return hasLlmKey() ? 'ai' : 'classic';
+}
+
+/** Which adapter would answer right now (no secrets). */
+function describeBrain(): { provider: string; model: string } {
+  if (!hasLlmKey()) return { provider: 'rules', model: 'none' };
+  const a = getEffectiveBrainMode() === 'gemini' ? getLlmAdapter('gemini') : getLlmAdapter();
+  return { provider: a.name, model: a.model };
 }
 
 // GET /api/config
 apiRouter.get('/config', (req, res) => {
   const hasKey = hasLlmKey();
   const brainMode = getEffectiveBrainMode();
+  const brain = describeBrain();
   res.json({
     speech_provider: process.env.SPEECH_PROVIDER || 'browser',
     has_sarvam: Boolean(process.env.SARVAM_API_KEY),
     has_wispr: Boolean(process.env.WISPR_API_KEY),
     brain_mode: brainMode,
     has_llm_key: hasKey,
-    llm_provider: process.env.LLM_PROVIDER || (hasKey ? 'openai' : 'rules'),
-    llm_model: process.env.LLM_MODEL || (hasKey ? 'gpt-4o-mini' : 'none'),
+    has_gemini_key: Boolean(process.env.GEMINI_API_KEY),
+    llm_provider: brain.provider,
+    llm_model: brain.model,
     demo_mode: process.env.DEMO_MODE !== 'false',
     tz: process.env.TZ || 'Asia/Kolkata',
     public_base_url: process.env.PUBLIC_BASE_URL || '',
@@ -156,18 +170,20 @@ apiRouter.post('/config', (req, res) => {
   if (typeof speech_provider === 'string') {
     process.env.SPEECH_PROVIDER = speech_provider.trim();
   }
-  if (brain_mode === 'ai' || brain_mode === 'classic' || brain_mode === 'auto') {
+  if (BRAIN_MODES.includes(brain_mode)) {
     process.env.BRAIN_MODE = brain_mode;
   }
   const hasKey = hasLlmKey();
+  const brain = describeBrain();
   res.json({
     success: true,
     public_base_url: process.env.PUBLIC_BASE_URL || '',
     speech_provider: process.env.SPEECH_PROVIDER || 'browser',
     brain_mode: getEffectiveBrainMode(),
     has_llm_key: hasKey,
-    llm_provider: process.env.LLM_PROVIDER || (hasKey ? 'openai' : 'rules'),
-    llm_model: process.env.LLM_MODEL || (hasKey ? 'gpt-4o-mini' : 'none'),
+    has_gemini_key: Boolean(process.env.GEMINI_API_KEY),
+    llm_provider: brain.provider,
+    llm_model: brain.model,
   });
 });
 
@@ -1652,14 +1668,22 @@ apiRouter.post('/brain/plan', async (req, res) => {
     });
   }
 
-  // 2. Check brain mode
-  const effectiveMode = requestedMode || (hasLlmKey() ? 'ai' : 'classic');
+  // 2. Check brain mode: classic | gemini | auto | ai (legacy: any configured provider)
+  const effectiveMode = String(requestedMode || getEffectiveBrainMode());
   if (effectiveMode === 'classic') {
     return res.json({
       mode: 'classic',
       fallback: true,
       reason: 'Brain mode is classic',
     });
+  }
+  const wantsGemini = effectiveMode === 'gemini' || (effectiveMode === 'auto' && Boolean(process.env.GEMINI_API_KEY));
+  if (effectiveMode === 'gemini' && !process.env.GEMINI_API_KEY) {
+    const e = new GeminiError('GEMINI_NO_KEY', 'Gemini mode is selected but GEMINI_API_KEY is not set on the server');
+    return res.json(brainFallback(e, 'gemini', GEMINI_DEFAULT_MODEL, 0));
+  }
+  if (effectiveMode === 'auto' && !hasLlmKey()) {
+    return res.json({ mode: 'classic', fallback: true, reason: 'Auto mode: no AI key, using Classic' });
   }
 
   // 3. Check rate limits
@@ -1699,13 +1723,27 @@ apiRouter.post('/brain/plan', async (req, res) => {
   }
 
   // 6. Call LLM adapter
-  const adapter = getLlmAdapter();
+  const adapter = wantsGemini ? getLlmAdapter('gemini') : getLlmAdapter();
+  const isGemini = adapter.name === 'gemini';
+  const started = Date.now();
   try {
     incrementRateCounters(sessionId);
     const result = await adapter.plan(contextPack);
 
-    // 7. Validate plan
-    const validation = validatePlan(result.plan);
+    // 7. Validate plan (Gemini: strict args — required + enum)
+    const validation = validatePlan(result.plan, undefined, { strictArgs: isGemini });
+    if (isGemini && (!validation.valid || validation.plan!.steps.length === 0)) {
+      // Unknown/invalid tool or no tool at all: say so, never guess and never crash
+      const lang = context?.language;
+      return res.json({
+        mode: 'not_understood',
+        reply: voiceAck(lang, 'notUnderstood'),
+        hint: voiceAck(lang, 'notUnderstoodHint'),
+        reason: validation.valid ? 'Gemini picked no tool' : validation.error,
+        raw_plan: result.plan,
+        telemetry: result.telemetry,
+      });
+    }
     if (!validation.valid) {
       return res.json({
         mode: 'classic',
@@ -1737,20 +1775,35 @@ apiRouter.post('/brain/plan', async (req, res) => {
       cached: false,
     });
   } catch (err: any) {
+    if (err instanceof GeminiError) {
+      console.warn(`[brain] Gemini fallback ${err.code}${err.status ? ` (${err.status})` : ''}: ${err.message}`);
+      return res.json(brainFallback(err, adapter.name, adapter.model, Date.now() - started));
+    }
     return res.json({
       mode: 'classic',
       fallback: true,
       reason: `LLM error: ${err.message}`,
+      error: { code: 'LLM_ERROR', message: String(err.message || 'AI provider failed'), next_step: 'Classic mode handled this command.' },
       telemetry: {
         provider: adapter.name,
         model: adapter.model,
-        latency_ms: 3000,
+        latency_ms: Date.now() - started,
         fallback: true,
         fallback_reason: err.message,
       },
     });
   }
 });
+
+function brainFallback(err: GeminiError, provider: string, model: string, latencyMs: number) {
+  return {
+    mode: 'classic',
+    fallback: true,
+    reason: `${err.code}: ${err.message}`,
+    error: { code: err.code, message: err.message, next_step: err.nextStep },
+    telemetry: { provider, model, latency_ms: latencyMs, fallback: true, fallback_reason: err.code },
+  };
+}
 
 // POST /api/eval/golden — Export trace as golden case into eval/golden.json
 apiRouter.post('/eval/golden', (req: Request, res: Response) => {

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { getAllLanguages, type LanguageInfo } from '@zubaan/shared';
+import { getAllLanguages, brainUi, type LanguageInfo } from '@zubaan/shared';
 import { checkSupportedVoices, type VoiceCheckResult, Speaker } from '../voice/speaker.js';
 
-export const Settings: React.FC = () => {
+export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = 'hi-IN' }) => {
   const [config, setConfig] = useState<any>({});
   const [silenceTimeout, setSilenceTimeout] = useState('1200');
   const [publicBaseUrl, setPublicBaseUrl] = useState('');
@@ -213,14 +213,16 @@ export const Settings: React.FC = () => {
               data-voice="st-brain-mode"
               className="bg-[#1c1c1c] border border-[#333] px-3 py-1.5 rounded text-white font-mono text-xs focus:outline-none"
             >
-              <option value="ai">AI Mode (LLM Controller)</option>
-              <option value="classic">Classic Mode (Fixed Rules, Zero-Network)</option>
-              <option value="auto">Auto (AI First, Classic Fallback)</option>
+              <option value="gemini">{brainUi(uiLang, 'modeGemini')}</option>
+              <option value="classic">{brainUi(uiLang, 'modeClassic')}</option>
+              <option value="auto">{brainUi(uiLang, 'modeAuto')}</option>
+              <option value="ai">{brainUi(uiLang, 'modeAi')}</option>
             </select>
           </div>
-          <p className="text-gray-400 text-[11px]">
-            Bolo: "AI mode karo", "Classic mode karo", ya "Auto mode karo". AI mode mein LLM poore app ko tools ke zariye control karta hai.
-          </p>
+          <p className="text-gray-400 text-[11px]">{brainUi(uiLang, 'modeHelp')}</p>
+          {brainMode === 'gemini' && config.has_gemini_key === false && (
+            <p className="text-amber-400 text-[11px]">{brainUi(uiLang, 'geminiKeyMissing')}</p>
+          )}
         </div>
 
         {/* LLM Status (Never exposes actual key) */}

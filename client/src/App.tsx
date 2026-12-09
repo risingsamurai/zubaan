@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { SessionState, Language, RouterResult, PartialDraftResult } from '@zubaan/shared';
 import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
-  actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey,
+  actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi,
 } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
 import { Speaker } from '../voice/speaker.js';
@@ -104,6 +104,13 @@ export const App: React.FC = () => {
   const [showVoiceTrace, setShowVoiceTrace] = useState<boolean>(false);
   const [voiceTraces, setVoiceTraces] = useState<VoiceTraceEntry[]>([]);
   const [clarificationState, setClarificationState] = useState<{ question: string; options: string[] } | null>(null);
+  // Visible notice when the AI brain falls back to Classic (code + plain message + next step)
+  const [brainNotice, setBrainNoticeState] = useState<{ code: string; message: string; next_step: string } | null>(null);
+  const brainNoticeRef = useRef<{ code: string; message: string; next_step: string } | null>(null);
+  const setBrainNotice = useCallback((n: { code: string; message: string; next_step: string } | null) => {
+    brainNoticeRef.current = n;
+    setBrainNoticeState(n);
+  }, []);
   const [stats, setStats] = useState({ openPromises: 0, itemsAtRisk: 0, toCollect: 0, dueThisWeek: 0 });
 
   // Voice context tracking
@@ -518,6 +525,18 @@ export const App: React.FC = () => {
     }
 
     // Check for switching brain mode
+    if (/\b(gemini mode karo|gemini mode on karo|gemini mode|gemini chalu karo)\b/i.test(normText)) {
+      setBrainMode('gemini');
+      setBrainNotice(null);
+      fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brain_mode: 'gemini' }),
+      }).catch(() => {});
+      setPillCaption(brainUi(language, 'geminiModeOn'));
+      await speakAndResume(brainUi(language, 'geminiModeOn'));
+      return;
+    }
     if (/\b(classic mode karo|classic mode on karo|classic mode)\b/i.test(normText)) {
       setBrainMode('classic');
       fetch('/api/config', {
@@ -671,7 +690,7 @@ export const App: React.FC = () => {
     // Send to router / AI Brain controller
     setSessionState('THINKING');
 
-    const isAiMode = brainMode === 'ai' || brainMode === 'auto';
+    const isAiMode = brainMode === 'ai' || brainMode === 'auto' || brainMode === 'gemini';
     if (isAiMode) {
       setPillCaption(`● ● ● ${t(language).thinking}...`);
       try {
@@ -690,9 +709,22 @@ export const App: React.FC = () => {
         });
         const brainData = await brainRes.json();
 
+        // Gemini answered but picked no valid tool: say so (template), suggest, never guess
+        if (brainData.mode === 'not_understood') {
+          setLastFallbackReason(null);
+          setBrainNotice(null);
+          const msg = `${brainData.reply}. ${brainData.hint}`;
+          setPillCaption(msg);
+          setSuggestions(SCREEN_SUGGESTIONS[currentScreen] || SCREEN_SUGGESTIONS['home']);
+          setShowSuggestions(true);
+          await speakAndResume(msg);
+          return;
+        }
+
         // Check if fast-path or AI execution succeeded
         if (brainData.mode === 'ai' || brainData.mode === 'fast_path') {
           setLastFallbackReason(null);
+          if (brainData.mode === 'ai') setBrainNotice(null);
           if (
             brainData.mode === 'ai' &&
             brainData.telemetry?.provider &&
@@ -837,16 +869,27 @@ export const App: React.FC = () => {
           return;
         }
 
-        // If fallback was triggered
+        // If fallback was triggered: show it, and say it once per outage (never silent)
         if (brainData.fallback) {
           setLastFallbackReason(brainData.reason || 'AI unavailable');
           setLastRealProvider(null);
           setPillCaption(`[Classic] ${t(language).thinking}...`);
+          if (brainData.error?.code) {
+            const firstOfOutage = !brainNoticeRef.current;
+            const notice = { code: brainData.error.code, message: brainData.error.message, next_step: brainData.error.next_step };
+            brainNoticeRef.current = notice;
+            setBrainNotice(notice);
+            if (firstOfOutage) await speakerRef.current?.speak(voiceAck(language, 'brainFallback'));
+          }
         }
       } catch (err: any) {
         setLastFallbackReason(err.message);
         setLastRealProvider(null);
         setPillCaption(`[Classic] ${t(language).thinking}...`);
+        const notice = { code: 'BRAIN_UNREACHABLE', message: 'The server did not answer the brain request.', next_step: 'Classic mode handled this command. Check that the server is running.' };
+        if (!brainNoticeRef.current) await speakerRef.current?.speak(voiceAck(language, 'brainFallback'));
+        brainNoticeRef.current = notice;
+        setBrainNotice(notice);
       }
     } else {
       setPillCaption(`${t(language).thinking}...`);
@@ -1162,7 +1205,7 @@ export const App: React.FC = () => {
                 onFocusHandled={() => setSlipFocusId(null)}
               />
             )}
-            {currentScreen === 'settings' && <Settings />}
+            {currentScreen === 'settings' && <Settings language={language} />}
             {currentScreen === 'checklist' && <ChecklistPage />}
           </div>
         )}
@@ -1213,6 +1256,31 @@ export const App: React.FC = () => {
           <div className="text-base font-medium text-white mb-1.5">{noVoiceBanner.text}</div>
           <div className="text-xs text-amber-400 font-mono">
             {tKey(language, 'noVoiceNotice', { lang: noVoiceBanner.lang })}
+          </div>
+        </div>
+      )}
+
+      {/* AI brain fallback notice: never fail silently */}
+      {brainNotice && (
+        <div
+          role="status"
+          data-testid="brain-fallback-notice"
+          className="fixed top-[4.5rem] left-6 z-50 bg-[#161616] border border-amber-500/70 px-4 py-3 rounded-xl shadow-2xl max-w-sm text-xs animate-fadeIn"
+        >
+          <div className="flex justify-between items-start gap-3">
+            <div>
+              <div className="text-amber-400 font-medium">{brainUi(language, 'fallbackTitle')} · <span className="font-mono">{brainNotice.code}</span></div>
+              <div className="text-gray-300 mt-1">{brainNotice.message}</div>
+              <div className="text-gray-500 mt-1">{brainNotice.next_step}</div>
+            </div>
+            <button
+              onClick={() => setBrainNotice(null)}
+              data-voice="global-dismiss"
+              className="text-gray-500 hover:text-white"
+              aria-label={t(language).close}
+            >
+              ✕
+            </button>
           </div>
         </div>
       )}

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { MODULE_REGISTRY } from './modules.js';
 import { getAllGlobalActions } from './globalActions.js';
 import { SCREEN_ACTIONS } from './screenActions.js';
+import { getPressableActions } from './uiPress.js';
 
 export type ToolKind = 'navigate' | 'ui' | 'read' | 'write' | 'session';
 
@@ -36,19 +37,8 @@ export const CORE_TOOLS: ToolDefinition[] = [
         target: {
           type: 'string',
           description: 'Module id to navigate to',
-          enum: [
-            'home',
-            'promise-ledger',
-            'chainmind',
-            'futuresight',
-            'visual-promise',
-            'dispute-twin',
-            'service-dna',
-            'daily-hisaab',
-            'settings',
-            'checklist',
-            'voice-test',
-          ],
+          // Derived from MODULE_REGISTRY so new modules are reachable automatically
+          enum: MODULE_REGISTRY.map((m) => m.id),
         },
       },
       required: ['target'],
@@ -613,6 +603,30 @@ export const CORE_TOOLS: ToolDefinition[] = [
 ];
 
 /**
+ * ui_press: press any safe on-screen control by its Action Registry id.
+ * The enum is generated from the registry (see uiPress.ts), so every new
+ * non-consequential control becomes voice-reachable through the AI brain.
+ */
+export function buildUiPressTool(): ToolDefinition {
+  const actions = getPressableActions();
+  return {
+    name: 'ui_press',
+    description:
+      'Press an on-screen control that only shows, opens, filters or plays something (never saves). ' +
+      'Controls: ' + actions.map((a) => `${a.id} = ${a.labels.en}`).join('; '),
+    kind: 'ui',
+    consequential: false,
+    parameters: {
+      type: 'object',
+      properties: {
+        control: { type: 'string', description: 'Action Registry id of the control', enum: actions.map((a) => a.id) },
+      },
+      required: ['control'],
+    },
+  };
+}
+
+/**
  * Generate full tool registry derived from Action Registry and Module Registry.
  */
 export class ToolRegistry {
@@ -620,6 +634,7 @@ export class ToolRegistry {
 
   constructor() {
     this.registerMany(CORE_TOOLS);
+    this.register(buildUiPressTool());
   }
 
   register(tool: ToolDefinition): void {

@@ -3,6 +3,7 @@
 import crypto from 'crypto';
 import { Plan, validatePlan } from '@zubaan/shared';
 import { SYSTEM_PROMPT_V1 } from './brain-prompt.js';
+import { createGeminiFromEnv } from './gemini.js';
 
 export interface ContextPack {
   text: string;
@@ -656,65 +657,9 @@ export class OpenAiProvider implements LlmAdapter {
 }
 
 // -------------------------------------------------------------
-// Provider 3: Gemini Provider
+// Provider 3: Gemini (native function calling) — see ./gemini.ts
 // -------------------------------------------------------------
-export class GeminiProvider implements LlmAdapter {
-  name = 'gemini';
-  model: string;
-  private apiKey: string;
-
-  constructor(apiKey: string, model = 'gemini-2.0-flash') {
-    this.apiKey = apiKey;
-    this.model = model;
-  }
-
-  async plan(contextPack: ContextPack): Promise<LlmPlanResult> {
-    const start = Date.now();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${this.apiKey}`;
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: SYSTEM_PROMPT_V1 }] },
-          contents: [{ parts: [{ text: JSON.stringify(contextPack) }] }],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 300,
-            responseMimeType: 'application/json',
-          },
-        }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeout);
-
-      if (!resp.ok) {
-        throw new Error(`Gemini API error ${resp.status}: ${await resp.text()}`);
-      }
-
-      const json = await resp.json() as any;
-      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-      const parsed = parsePlanJson(rawText);
-
-      return {
-        plan: parsed as Plan,
-        telemetry: {
-          provider: this.name,
-          model: this.model,
-          latency_ms: Date.now() - start,
-          input_tokens: json.usageMetadata?.promptTokenCount,
-          output_tokens: json.usageMetadata?.candidatesTokenCount,
-        },
-      };
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-}
+export { GeminiProvider, GeminiError } from './gemini.js';
 
 // -------------------------------------------------------------
 // Provider 4: Groq Provider
@@ -853,8 +798,8 @@ export function getLlmAdapter(requestedProvider?: string): LlmAdapter {
 
   // Automatic provider selection if not explicitly specified
   if (provider === 'gemini' || (!provider && process.env.GEMINI_API_KEY)) {
-    const key = process.env.GEMINI_API_KEY;
-    if (key) return new GeminiProvider(key, process.env.LLM_MODEL || 'gemini-2.0-flash');
+    const gemini = createGeminiFromEnv();
+    if (gemini) return gemini;
   }
 
   if (provider === 'openai' || (!provider && process.env.OPENAI_API_KEY)) {
