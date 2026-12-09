@@ -13,13 +13,32 @@ export function getDeviceVoices(): SpeechSynthesisVoice[] {
   return window.speechSynthesis.getVoices();
 }
 
+// Known female and male device voices for hi/en-IN/kn/mr (Windows, Android, Chrome, macOS names).
+const FEMALE_VOICE = /(female|swara|kalpana|heera|neerja|aarohi|sapna|lekha|veena|google हिन्दी|google hindi|google ಕನ್ನಡ|google मराठी|google english \(india\)|zira|aditi|raveena|kajal)/i;
+const MALE_VOICE = /(male|madhur|hemant|prabhat|ravi|gagan|manohar|rishi|aarav)/i;
+
+/** "browser" (default) or "gemini" (Leda, through the server). Saved in localStorage. */
+export type VoicePref = 'browser' | 'gemini';
+export const VOICE_PREF_KEY = 'zubaan.voice';
+export function getVoicePref(): VoicePref {
+  try { return localStorage.getItem(VOICE_PREF_KEY) === 'gemini' ? 'gemini' : 'browser'; } catch { return 'browser'; }
+}
+export function setVoicePref(pref: VoicePref) {
+  try { localStorage.setItem(VOICE_PREF_KEY, pref); } catch { /* private mode */ }
+}
+
+/** A device voice for this language, preferring a female one. Never a voice of another language. */
 export function findVoiceForLanguage(lang: string): SpeechSynthesisVoice | undefined {
   const voices = getDeviceVoices();
   const prefix = lang.slice(0, 2).toLowerCase();
   const full = lang.toLowerCase();
+  const exact = voices.filter((v) => v.lang.toLowerCase() === full || v.lang.toLowerCase().replace('_', '-') === full);
+  const sameLang = exact.length ? exact : voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+  if (!sameLang.length) return undefined;
   return (
-    voices.find((v) => v.lang.toLowerCase() === full || v.lang.toLowerCase().replace('_', '-') === full) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith(prefix))
+    sameLang.find((v) => FEMALE_VOICE.test(v.name) && !/\bmale\b/i.test(v.name)) ||
+    sameLang.find((v) => !MALE_VOICE.test(v.name)) ||
+    sameLang[0]
   );
 }
 
@@ -47,6 +66,9 @@ export class Speaker {
   private onStartCallback?: () => void;
   private onEndCallback?: () => void;
   private onNoVoiceCallback?: (lang: string, text: string) => void;
+  private audioEl: HTMLAudioElement | null = null;
+  private lastVoice = '';
+  private currentText = '';
 
   constructor(lang = 'hi-IN') {
     this.lang = lang;
@@ -87,12 +109,17 @@ export class Speaker {
 
       // Barge-in: cancel any current speech
       window.speechSynthesis.cancel();
+      this.stopAudio();
+      this.currentText = text;
 
       // Transform numbers in text to language-specific words
       let processed = text;
       processed = processed.replace(/\b\d+\b/g, (match) => {
         return numberToWords(parseInt(match, 10), this.lang);
       });
+
+      // Gemini voice (Leda) if the owner picked it; any failure falls through to the device voice.
+      if (getVoicePref() === 'gemini' && (await this.playServerTts(processed, 'gemini', resolve))) return;
 
       // Try finding voice matching current language
       const matched = findVoiceForLanguage(this.lang);
@@ -148,7 +175,10 @@ export class Speaker {
       const utterance = new SpeechSynthesisUtterance(processed);
       utterance.lang = this.lang;
       utterance.rate = 1.0;
+      utterance.pitch = 1.15; // a little higher: younger-sounding
       utterance.voice = matched || null;
+      this.lastVoice = matched ? `browser:${matched.name}` : '';
+      if (typeof window !== 'undefined') (window as any).__zubaanLastVoice = this.lastVoice;
 
       const timer = setTimeout(() => {
         this.isSpeaking = false;
@@ -182,7 +212,65 @@ export class Speaker {
     });
   }
 
+  /** Plays server TTS. Resolves true when audio started (and calls resolve when it ends). */
+  private async playServerTts(text: string, provider: string, resolve: () => void): Promise<boolean> {
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang: this.lang, provider }),
+      });
+      if (!res.ok) return false;
+      const url = URL.createObjectURL(await res.blob());
+      const audio = new Audio(url);
+      this.audioEl = audio;
+      this.lastVoice = res.headers.get('X-Zubaan-Voice') || provider;
+      (window as any).__zubaanLastVoice = this.lastVoice;
+      this.isSpeaking = true;
+      this.onStartCallback?.();
+      const done = () => {
+        if (this.audioEl === audio) this.audioEl = null;
+        this.isSpeaking = false;
+        URL.revokeObjectURL(url);
+        if (this.onEndCallback) setTimeout(() => this.onEndCallback!(), 250);
+        resolve();
+      };
+      audio.onended = done;
+      audio.onerror = done;
+      audio.onpause = () => { if (audio.currentTime < (audio.duration || Infinity)) done(); };
+      await audio.play();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private stopAudio() {
+    if (this.audioEl) {
+      try { this.audioEl.pause(); } catch { /* ignore */ }
+      this.audioEl = null;
+    }
+  }
+
+  /**
+   * True when heard speech is the owner talking over the reply, not the reply's own echo:
+   * at least two words, and fewer than half of them appear in the line being spoken.
+   */
+  public isBargeIn(heard: string): boolean {
+    if (!this.isSpeaking) return false;
+    const words = heard.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+    if (words.length < 2) return false;
+    const said = this.currentText.toLowerCase();
+    const echoed = words.filter((w) => said.includes(w)).length;
+    return echoed / words.length < 0.5;
+  }
+
+  public getLastVoice() {
+    return this.lastVoice;
+  }
+
   public stop() {
+    this.stopAudio();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       this.isSpeaking = false;

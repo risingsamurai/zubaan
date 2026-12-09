@@ -252,6 +252,26 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
     unitLabel: 'slips',
   },
   {
+    id: 'anuvaad',
+    route: '/anuvaad',
+    labels: {
+      en: 'Anuvaad',
+      hi: 'अनुवाद',
+      kn: 'ಅನುವಾದ',
+      mr: 'भाषांतर',
+    },
+    aliases: ['anuvaad', 'anuwaad', 'anuvad', 'translator', 'translation', 'अनुवाद', 'ಅನುವಾದ', 'भाषांतर'],
+    functionalKeywords: ['translate', 'anuvaad', 'dusri bhasha', 'customer language'],
+    voiceHints: {
+      en: 'say: open anuvaad',
+      hi: 'बोलो: अनुवाद खोलो',
+      hinglish: 'bolo: anuvaad kholo',
+    },
+    description: 'Live translator between owner and customer, through Gemini. Amounts and dates checked by code. Nothing saved.',
+    indexMarker: '/0.9',
+    unitLabel: 'turns',
+  },
+  {
     id: 'settings',
     route: '/settings',
     labels: {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { MODULE_REGISTRY } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 interface LeftRailProps {
   currentModule: string;
@@ -14,7 +15,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({ currentModule, onSelectModul
     <aside className="w-64 border-r border-[#0f3460] bg-[#16213e] flex flex-col justify-between p-3 hidden md:flex">
       <div className="space-y-1">
         <div className="px-3 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
-          Modules
+          {tx("Modules")}
         </div>
         {visibleModules.map((m) => {
           const isActive = currentModule === m.id;
@@ -36,7 +37,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({ currentModule, onSelectModul
       </div>
 
       <div className="p-3 bg-[#1a1a2e] rounded-lg border border-[#0f3460]">
-        <p className="text-xs text-gray-400 font-medium">Shortcuts:</p>
+        <p className="text-xs text-gray-400 font-medium">{tx("Shortcuts:")}</p>
         <p className="text-[11px] text-gray-300 mt-1">Ctrl+Space</p>
       </div>
     </aside>

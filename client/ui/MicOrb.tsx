@@ -1,5 +1,6 @@
 import React from 'react';
 import type { SessionState } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 interface MicOrbProps {
   state: SessionState;
@@ -11,7 +12,7 @@ export const MicOrb: React.FC<MicOrbProps> = ({ state, onClick }) => {
     <div className="flex flex-col items-center justify-center my-6">
       <button
         onClick={onClick}
-        aria-label="Microphone Control"
+        aria-label={tx("Microphone Control")}
         data-voice="global-mic"
         className={`relative w-24 h-24 rounded-full flex items-center justify-center transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-[#e94560]/40 ${
           state === 'LISTENING'

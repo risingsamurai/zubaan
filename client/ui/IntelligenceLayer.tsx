@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tx } from '@zubaan/shared';
 
 export interface ModuleRowData {
   id: string;
@@ -26,7 +27,7 @@ export const IntelligenceLayer: React.FC<IntelligenceLayerProps> = ({
     <section className="border-t border-[#1F1F1F]">
       <div className="px-6 md:px-12 py-12">
         <h2 className="text-3xl md:text-5xl font-light tracking-[-0.04em] text-[#FAFAFA]">
-          Intelligence Layer
+          {tx("Intelligence Layer")}
         </h2>
       </div>
 

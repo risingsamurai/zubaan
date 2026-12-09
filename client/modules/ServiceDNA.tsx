@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { linkUi } from '@zubaan/shared';
 import { useDataChanged } from '../voice/dataChanged.js';
+import { tx } from '@zubaan/shared';
 
 export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [entries, setEntries] = useState<any[]>([]);
@@ -30,15 +31,15 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl flex justify-between items-center">
         <div>
-          <h2 className="text-lg font-bold text-white">ServiceDNA (Past Repairs & Maintenance History)</h2>
+          <h2 className="text-lg font-bold text-white">{tx("ServiceDNA (Past Repairs & Maintenance History)")}</h2>
           <p className="text-xs text-gray-400 mt-1">
-            Grahak ya gaadi ke aadhar par pichhla kaam aur part badalne ka timestamped record.
+            {tx("Grahak ya gaadi ke aadhar par pichhla kaam aur part badalne ka timestamped record.")}
           </p>
         </div>
       </div>
 
       <div className="bg-[#16213e] border border-[#0f3460] p-3 rounded-xl flex items-center justify-between text-xs text-gray-300">
-        <span className="font-semibold text-[#e94560]">Bolo (Voice commands):</span>
+        <span className="font-semibold text-[#e94560]">{tx("Bolo (Voice commands):")}</span>
         <span>"Rahul ki bike ki history"</span>
         <span>"last kab aayi thi"</span>
         <span>"service record jodo: chain badli, 1800"</span>
@@ -50,7 +51,7 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
           value={customerQuery}
           onChange={(e) => setCustomerQuery(e.target.value)}
           data-voice="sd-search"
-          placeholder="Filter by customer name or vehicle (e.g., Rahul, Splendor)..."
+          placeholder={tx("Filter by customer name or vehicle (e.g., Rahul, Splendor)...")}
           className="flex-1 bg-[#16213e] border border-[#0f3460] px-3 py-2 rounded-lg text-xs text-white outline-none focus:border-[#e94560]"
         />
         {customerQuery && (
@@ -59,14 +60,14 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
             data-voice="sd-clear"
             className="px-3 py-2 bg-[#0f3460] text-gray-200 text-xs rounded-lg"
           >
-            Clear
+            {tx("Clear")}
           </button>
         )}
       </div>
 
       <div className="bg-[#16213e] border border-[#0f3460] rounded-xl overflow-hidden">
         <div className="p-4 border-b border-[#0f3460] flex justify-between items-center">
-          <h3 className="text-sm font-bold text-white">Service History Records</h3>
+          <h3 className="text-sm font-bold text-white">{tx("Service History Records")}</h3>
           <span className="text-xs text-gray-400">{filtered.length} entries</span>
         </div>
 
@@ -80,16 +81,16 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
                     {e.label || 'Asset / Vehicle'}
                   </span>
                 </div>
-                <p className="text-gray-300 font-medium">Work Done: {e.work_done}</p>
-                {e.parts && <p className="text-gray-400">Parts Used: {e.parts}</p>}
-                {e.notes && <p className="text-gray-500 italic">Notes: {e.notes}</p>}
+                <p className="text-gray-300 font-medium">{tx("Work Done:")}{' '}{e.work_done}</p>
+                {e.parts && <p className="text-gray-400">{tx("Parts Used:")}{' '}{e.parts}</p>}
+                {e.notes && <p className="text-gray-500 italic">{tx("Notes:")}{' '}{e.notes}</p>}
               </div>
 
               <div className="text-right space-y-1">
                 {e.cost != null && (
-                  <span className="font-bold text-white text-sm block">Cost: ₹{e.cost}</span>
+                  <span className="font-bold text-white text-sm block">{tx("Cost: ₹")}{e.cost}</span>
                 )}
-                <span className="text-gray-400 block text-[11px]">Date: {e.date}</span>
+                <span className="text-gray-400 block text-[11px]">{tx("Date:")}{' '}{e.date}</span>
                 {e.commitment_id && (
                 <button
                   type="button"
@@ -102,7 +103,7 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
                 )}
                 {e.next_service_due && (
                   <span className="text-amber-400 block text-[11px]">
-                    Next Service: {e.next_service_due}
+                    {tx("Next Service:")}{' '}{e.next_service_due}
                   </span>
                 )}
               </div>

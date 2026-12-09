@@ -364,6 +364,20 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'st-brain-mode',
   },
   {
+    id: 'settings.voice-browser',
+    labels: { en: 'Browser Voice', hi: 'ब्राउज़र आवाज़' },
+    aliases: ['browser awaaz', 'browser awaaz karo', 'browser voice', 'device awaaz', 'ब्राउज़र आवाज़', 'ಬ್ರೌಸರ್ ಧ್ವನಿ', 'ब्राउझर आवाज'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-voice-browser',
+  },
+  {
+    id: 'settings.voice-gemini',
+    labels: { en: 'Gemini Voice', hi: 'जेमिनी आवाज़' },
+    aliases: ['gemini awaaz', 'gemini awaaz karo', 'gemini voice', 'gemini ki awaaz', 'leda awaaz', 'जेमिनी आवाज़', 'Gemini ಧ್ವನಿ', 'Gemini आवाज'],
+    category: 'screen', screen: 'settings', consequential: false,
+    dataVoiceId: 'st-voice-gemini',
+  },
+  {
     id: 'settings.toggle-matrix',
     labels: { en: 'Toggle Language Matrix', hi: 'भाषा मैट्रिक्स' },
     aliases: ['language matrix', 'support matrix', 'languages dikhao', 'bhasha matrix'],
@@ -678,4 +692,50 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
     category: 'screen', screen: 'dispute-twin', consequential: false,
     dataVoiceId: 'dt-open-order',
   },
+
+  // ═══ Anuvaad (live translator) ═══
+  {
+    id: 'anuvaad.start',
+    labels: { en: 'Start Anuvaad', hi: 'अनुवाद शुरू' },
+    aliases: ['anuvaad shuru karo', 'anuvaad shuru', 'translation shuru karo', 'start translation', 'start anuvaad', 'अनुवाद शुरू करो', 'ಅನುವಾದ ಶುರು ಮಾಡಿ', 'भाषांतर सुरू करा'],
+    category: 'screen', screen: 'anuvaad', consequential: false,
+    dataVoiceId: 'av-start',
+  },
+  {
+    id: 'anuvaad.stop',
+    labels: { en: 'Stop Anuvaad', hi: 'अनुवाद बंद' },
+    aliases: ['anuvaad band karo', 'anuvaad band', 'translation band karo', 'stop translation', 'stop anuvaad', 'अनुवाद बंद करो', 'ಅನುವಾದ ನಿಲ್ಲಿಸಿ', 'भाषांतर थांबवा'],
+    category: 'screen', screen: 'anuvaad', consequential: false,
+    dataVoiceId: 'av-stop',
+  },
+  {
+    id: 'anuvaad.swap',
+    labels: { en: 'Swap Languages', hi: 'भाषा पलटो' },
+    aliases: ['bhasha palto', 'palto', 'swap', 'swap languages', 'baari badlo', 'भाषा पलटो', 'ಭಾಷೆ ಬದಲಿಸಿ', 'भाषा बदला'],
+    category: 'screen', screen: 'anuvaad', consequential: false,
+    dataVoiceId: 'av-swap',
+  },
+  ...(['hi', 'en', 'kn', 'mr'] as const).flatMap((l) => {
+    const names: Record<string, string[]> = {
+      hi: ['hindi', 'हिंदी', 'ಹಿಂದಿ'], en: ['english', 'अंग्रेजी', 'ಇಂಗ್ಲಿಷ್', 'इंग्रजी'],
+      kn: ['kannada', 'कन्नड़', 'ಕನ್ನಡ', 'कन्नड'], mr: ['marathi', 'मराठी', 'ಮರಾಠಿ'],
+    };
+    const n = names[l];
+    return [
+      {
+        id: `anuvaad.mine-${l}`,
+        labels: { en: `My language: ${n[0]}`, hi: `मेरी भाषा: ${n[1]}` },
+        aliases: n.flatMap((x) => [`meri bhasha ${x}`, `my language ${x}`, `मेरी भाषा ${x}`]),
+        category: 'screen' as const, screen: 'anuvaad', consequential: false,
+        dataVoiceId: `av-mine-${l}`,
+      },
+      {
+        id: `anuvaad.theirs-${l}`,
+        labels: { en: `Customer language: ${n[0]}`, hi: `ग्राहक की भाषा: ${n[1]}` },
+        aliases: n.flatMap((x) => [`grahak ki bhasha ${x}`, `grahak ${x}`, `customer ${x}`, `customer language ${x}`, `ग्राहक की भाषा ${x}`, `ಗ್ರಾಹಕ ${x}`]),
+        category: 'screen' as const, screen: 'anuvaad', consequential: false,
+        dataVoiceId: `av-theirs-${l}`,
+      },
+    ];
+  }),
 ];

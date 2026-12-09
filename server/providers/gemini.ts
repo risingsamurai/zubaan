@@ -49,7 +49,7 @@ export class GeminiError extends Error {
 }
 
 export const GEMINI_SYSTEM_PROMPT = `You are the voice controller of Zubaan, an app for small shop owners in India.
-The owner speaks in Hindi, English or Hinglish. Turn each command into function calls.
+The owner speaks in Hindi, English, Hinglish, Kannada or Marathi (ui_language is the screen language). Turn each command into function calls.
 
 Rules:
 - Call one function per action. A command often contains SEVERAL actions joined by "phir", "aur", "uske baad", "then", "and", or a comma.

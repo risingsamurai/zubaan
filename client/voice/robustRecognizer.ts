@@ -187,6 +187,17 @@ export class RobustRecognizer {
     this.safeStart();
   }
 
+  /** Switch the recognition language. A running session restarts in the new language. */
+  public setLanguage(lang: string) {
+    if (lang === this.currentLang) return;
+    this.currentLang = lang;
+    if (this.isRunning) this.abort(true); // onend/onerror restart it with currentLang
+  }
+
+  public getLanguage() {
+    return this.currentLang;
+  }
+
   public stop(reason = 'Session ended') {
     this.shouldBeListening = false;
     this.clearTimers();

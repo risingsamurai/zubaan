@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { tx } from '@zubaan/shared';
 
 interface CommitmentDetailProps {
   commitmentId: number;
@@ -182,7 +183,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
   if (loading) {
     return (
       <div className="p-8 text-center text-gray-400 font-mono text-xs animate-pulse">
-        Order details load ho rahe hain...
+        {tx("Order details load ho rahe hain...")}
       </div>
     );
   }
@@ -190,13 +191,13 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
   if (!commitment) {
     return (
       <div className="p-6 bg-[#16213e] rounded-xl border border-red-500/40 text-red-300 text-sm">
-        <p className="mb-4">Order record nahi mila.</p>
+        <p className="mb-4">{tx("Order record nahi mila.")}</p>
         <button
           onClick={onBack}
           data-voice="pl-detail-back"
           className="px-3 py-1.5 bg-gray-800 text-white rounded text-xs"
         >
-          ← Wapas jao (Peeche Jao)
+          {tx("← Wapas jao (Peeche Jao)")}
         </button>
       </div>
     );
@@ -229,9 +230,9 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
           data-voice="pl-detail-back"
           className="text-xs font-mono text-gray-400 hover:text-white flex items-center gap-1.5 transition py-1 px-2.5 rounded bg-[#161616] border border-[#2A2A2A]"
         >
-          ← Wapas Ledger (Peeche Jao)
+          {tx("← Wapas Ledger (Peeche Jao)")}
         </button>
-        <span className="text-[11px] font-mono text-gray-500">Order #{commitment.id}</span>
+        <span className="text-[11px] font-mono text-gray-500">{tx("Order #")}{commitment.id}</span>
       </div>
 
       {/* Main Order Card */}
@@ -239,12 +240,12 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         {/* Header: Customer Name and Status */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-6 border-b border-[#262626]">
           <div>
-            <span className="text-xs font-mono text-gray-400 uppercase tracking-wider block">Customer Record</span>
+            <span className="text-xs font-mono text-gray-400 uppercase tracking-wider block">{tx("Customer Record")}</span>
             <h1 className="text-3xl font-light text-white tracking-tight mt-0.5">
               {commitment.customer_name || 'Grahak'}
             </h1>
             <p className="text-xs text-gray-400 mt-1">
-              Item: <span className="text-gray-200 font-medium">{commitment.item || 'Order'}</span>
+              {tx("Item:")}{' '}<span className="text-gray-200 font-medium">{commitment.item || 'Order'}</span>
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -258,30 +259,30 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         {/* Financials & Dates Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-6 border-b border-[#262626]">
           <div>
-            <span className="text-xs text-gray-500 font-mono block">Kul Rakam (Total)</span>
+            <span className="text-xs text-gray-500 font-mono block">{tx("Kul Rakam (Total)")}</span>
             <span className="text-2xl font-light text-white mt-0.5 block">
               ₹{(commitment.total_amount ?? 0).toLocaleString('en-IN')}
             </span>
           </div>
           <div>
-            <span className="text-xs text-gray-500 font-mono block">Advance Mili</span>
+            <span className="text-xs text-gray-500 font-mono block">{tx("Advance Mili")}</span>
             <span className="text-2xl font-light text-emerald-400 mt-0.5 block">
               ₹{(commitment.advance_paid ?? 0).toLocaleString('en-IN')}
             </span>
           </div>
           <div>
-            <span className="text-xs text-gray-500 font-mono block">Baaqi Rakam (Balance)</span>
+            <span className="text-xs text-gray-500 font-mono block">{tx("Baaqi Rakam (Balance)")}</span>
             <span className="text-2xl font-medium text-amber-400 mt-0.5 block">
               ₹{(commitment.balance ?? 0).toLocaleString('en-IN')}
             </span>
           </div>
           <div>
-            <span className="text-xs text-gray-500 font-mono block">Delivery / Payment Due</span>
+            <span className="text-xs text-gray-500 font-mono block">{tx("Delivery / Payment Due")}</span>
             <span className="text-xs text-gray-300 font-mono mt-1 block">
-              Due: {formatDate(commitment.payment_due_date || commitment.delivery_date)}
+              {tx("Due:")}{' '}{formatDate(commitment.payment_due_date || commitment.delivery_date)}
             </span>
             <span className="text-[10px] text-gray-500 block">
-              Banaya: {formatDate(commitment.created_at)} {formatTime(commitment.created_at)}
+              {tx("Banaya:")}{' '}{formatDate(commitment.created_at)} {formatTime(commitment.created_at)}
             </span>
           </div>
         </div>
@@ -291,7 +292,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
           <div className="bg-[#1c1c1c] border border-[#333333] rounded-lg p-4">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-2">
               <span className="text-xs font-mono uppercase text-gray-400 tracking-wider">
-                Customer Link (Grahak ki zubaan sunne ke liye)
+                {tx("Customer Link (Grahak ki zubaan sunne ke liye)")}
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
@@ -319,14 +320,14 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
 
             {isLocalhostLink && (
               <div className="mt-2 text-[11px] text-amber-400 flex items-center justify-between">
-                <span>Ye link sirf is computer par chalega (Localhost)</span>
+                <span>{tx("Ye link sirf is computer par chalega (Localhost)")}</span>
                 {onOpenSettings && (
                   <button
                     onClick={onOpenSettings}
                     data-voice="nav-settings"
                     className="underline text-amber-300 hover:text-white"
                   >
-                    Public URL set karein
+                    {tx("Public URL set karein")}
                   </button>
                 )}
               </div>
@@ -346,7 +347,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                 data-voice="pl-whatsapp"
                 className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded flex items-center gap-1.5 transition"
               >
-                💬 WhatsApp Kholo (Send to {commitment.customer_name})
+                {tx("💬 WhatsApp Kholo (Send to")}{' '}{commitment.customer_name})
               </button>
 
               <button
@@ -364,7 +365,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                   data-voice="pl-copy-link"
                   className="px-3 py-1 bg-amber-500 text-black text-xs font-bold rounded animate-pulse"
                 >
-                  Pulsing: Yahan tap karke link copy karein
+                  {tx("Pulsing: Yahan tap karke link copy karein")}
                 </button>
               )}
             </div>
@@ -376,9 +377,9 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
       <div className="bg-[#141414] border border-[#262626] rounded-xl p-5 shadow-lg">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-white">Record Verification</h2>
+            <h2 className="text-sm font-semibold text-white">{tx("Record Verification")}</h2>
             <p className="text-xs text-gray-400 mt-0.5">
-              Tamper-evident chain: har badlav aur awaaz cryptographic hash se judta hai.
+              {tx("Tamper-evident chain: har badlav aur awaaz cryptographic hash se judta hai.")}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -387,7 +388,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
               data-voice="pl-verify"
               className="px-4 py-2 bg-white text-black hover:bg-gray-200 text-xs font-medium rounded shadow transition"
             >
-              Verify Hash Chain
+              {tx("Verify Hash Chain")}
             </button>
           </div>
         </div>
@@ -415,8 +416,8 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         {showHashDetails && verifyDetails && (
           <div className="mt-4 p-4 rounded bg-[#0d0d0d] border border-[#2a2a2a] text-xs font-mono space-y-2 text-gray-300">
             <div className="flex justify-between text-gray-500 border-b border-[#222] pb-2">
-              <span>Chain Status: {verifyDetails.valid ? 'VALID' : 'BROKEN'}</span>
-              <span>Events in chain: {events.length}</span>
+              <span>{tx("Chain Status:")}{' '}{verifyDetails.valid ? 'VALID' : 'BROKEN'}</span>
+              <span>{tx("Events in chain:")}{' '}{events.length}</span>
             </div>
             {events.map((ev) => (
               <div key={ev.id} className="py-1 border-b border-[#1c1c1c] last:border-0">
@@ -432,9 +433,9 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
       <div className="bg-[#141414] border border-[#262626] rounded-xl p-5 shadow-lg space-y-4">
         <div className="flex justify-between items-center">
           <div>
-            <h2 className="text-sm font-semibold text-white">Jude Huye Module (Connected Items)</h2>
+            <h2 className="text-sm font-semibold text-white">{tx("Jude Huye Module (Connected Items)")}</h2>
             <p className="text-xs text-gray-400 mt-0.5">
-              Is order se judi specs, parts, dispute, aur service history.
+              {tx("Is order se judi specs, parts, dispute, aur service history.")}
             </p>
           </div>
         </div>
@@ -443,10 +444,10 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         {commitment?.connected_specs && commitment.connected_specs.length > 0 && (
           <div className="p-3 bg-[#1A1A1A] border border-[#2F2F2F] rounded-lg flex justify-between items-center text-xs">
             <div>
-              <span className="font-medium text-white">Design Spec:</span>
+              <span className="font-medium text-white">{tx("Design Spec:")}</span>
               <span className="text-zinc-300 ml-1.5">{commitment.connected_specs[0].title || 'Spec'}</span>
               <span className="text-zinc-500 ml-1.5 font-mono">
-                (Rev {commitment.connected_specs[0].current_revision || 1} • {commitment.connected_specs[0].status})
+                {tx("(Rev")}{' '}{commitment.connected_specs[0].current_revision || 1} • {commitment.connected_specs[0].status})
               </span>
             </div>
             <button
@@ -454,7 +455,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
               data-voice="pl-open-spec"
               className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded font-medium text-xs transition"
             >
-              VisualPromise Kholo →
+              {tx("VisualPromise Kholo →")}
             </button>
           </div>
         )}
@@ -463,7 +464,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         {commitment?.connected_dependencies && commitment.connected_dependencies.length > 0 && (
           <div className="p-3 bg-[#1A1A1A] border border-[#2F2F2F] rounded-lg flex justify-between items-center text-xs">
             <div>
-              <span className="font-medium text-white">Parts & Dependencies:</span>
+              <span className="font-medium text-white">{tx("Parts & Dependencies:")}</span>
               <span className="text-zinc-300 ml-1.5">
                 {commitment.connected_dependencies.map((d: any) => d.name).join(', ')}
               </span>
@@ -472,7 +473,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                   (⚠️ {commitment.connected_dependencies.filter((d: any) => d.status === 'delayed').length} part delayed)
                 </span>
               ) : (
-                <span className="text-emerald-400 font-mono ml-1.5">(Schedule par)</span>
+                <span className="text-emerald-400 font-mono ml-1.5">{tx("(Schedule par)")}</span>
               )}
             </div>
             <button
@@ -480,7 +481,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
               data-voice="pl-open-dependencies"
               className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded font-medium text-xs transition"
             >
-              ChainMind Kholo →
+              {tx("ChainMind Kholo →")}
             </button>
           </div>
         )}
@@ -489,15 +490,15 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         {commitment?.connected_dispute && commitment.connected_dispute.status === 'open' && (
           <div className="p-3 bg-red-950/30 border border-red-500/40 rounded-lg flex justify-between items-center text-xs">
             <div>
-              <span className="font-bold text-rose-400">⚠️ Active Dispute / Version Conflict:</span>
-              <span className="text-zinc-300 ml-1.5">Grahak ne sharton par aapti darj ki hai.</span>
+              <span className="font-bold text-rose-400">{tx("⚠️ Active Dispute / Version Conflict:")}</span>
+              <span className="text-zinc-300 ml-1.5">{tx("Grahak ne sharton par aapti darj ki hai.")}</span>
             </div>
             <button
               onClick={() => onNavigate?.('dispute-twin')}
               data-voice="pl-open-dispute"
               className="px-3 py-1 bg-red-900/50 hover:bg-red-800/70 text-rose-200 rounded font-medium text-xs transition"
             >
-              DisputeTwin Kholo →
+              {tx("DisputeTwin Kholo →")}
             </button>
           </div>
         )}
@@ -506,7 +507,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         {commitment?.connected_service_entries && commitment.connected_service_entries.length > 0 && (
           <div className="p-3 bg-[#1A1A1A] border border-[#2F2F2F] rounded-lg flex justify-between items-center text-xs">
             <div>
-              <span className="font-medium text-white">Past Service History:</span>
+              <span className="font-medium text-white">{tx("Past Service History:")}</span>
               <span className="text-zinc-300 ml-1.5">
                 {commitment.connected_service_entries.length} entries (Last: {commitment.connected_service_entries[0].work_done})
               </span>
@@ -516,7 +517,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
               data-voice="pl-open-service"
               className="px-3 py-1 bg-[#262626] hover:bg-[#333333] text-zinc-200 rounded font-medium text-xs transition"
             >
-              ServiceDNA Kholo →
+              {tx("ServiceDNA Kholo →")}
             </button>
           </div>
         )}
@@ -528,7 +529,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
             value={newPartName}
             onChange={(e) => setNewPartName(e.target.value)}
             data-voice="pl-input-part"
-            placeholder="Part / Material jodein (e.g. Brake pad, Screen glass)..."
+            placeholder={tx("Part / Material jodein (e.g. Brake pad, Screen glass)...")}
             className="flex-1 bg-[#0A0A0A] border border-[#2F2F2F] rounded px-3 py-1.5 text-white placeholder-gray-500 outline-none focus:border-gray-400 font-mono"
           />
           <button
@@ -545,11 +546,11 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
       {/* Short Plain-Language Timeline (Newest First) */}
       <div className="bg-[#141414] border border-[#262626] rounded-xl p-6 shadow-lg">
         <h2 className="text-sm font-semibold text-white mb-4">
-          Kya Kya Hua (Timeline - Naya Sabse Upar)
+          {tx("Kya Kya Hua (Timeline - Naya Sabse Upar)")}
         </h2>
 
         {sortedEvents.length === 0 ? (
-          <p className="text-xs text-gray-400 font-mono py-3">Abhi tak koi jawab nahi</p>
+          <p className="text-xs text-gray-400 font-mono py-3">{tx("Abhi tak koi jawab nahi")}</p>
         ) : (
           <div className="space-y-4">
             {sortedEvents.map((ev) => {
@@ -596,7 +597,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-white text-sm">{title}</span>
                       <span className="text-[10px] font-mono text-gray-500 uppercase px-1.5 py-0.5 rounded bg-[#242424]">
-                        by {ev.actor}
+                        {tx("by")}{' '}{ev.actor}
                       </span>
                     </div>
                     <p className="text-gray-300 text-xs">{subtitle}</p>
@@ -615,11 +616,11 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                           data-voice="pl-play-voice"
                           className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium flex items-center gap-1.5 shadow"
                         >
-                          ▶ Grahak ki awaaz sunein
+                          {tx("▶ Grahak ki awaaz sunein")}
                         </button>
                         {playingAudioId === ev.id && (
                           <span className="text-blue-400 font-mono text-[11px] animate-pulse">
-                            Awaaz baj rahi hai...
+                            {tx("Awaaz baj rahi hai...")}
                           </span>
                         )}
                       </div>

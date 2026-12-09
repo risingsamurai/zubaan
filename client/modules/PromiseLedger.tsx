@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { tx } from '@zubaan/shared';
 
 interface PromiseLedgerProps {
   onSelectCommitment?: (id: number) => void;
@@ -99,7 +100,7 @@ export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
     <div className="space-y-6 max-w-6xl mx-auto pb-12" data-voice="promise-ledger-screen">
       {/* Voice command hints bar */}
       <div className="bg-[#141414] border border-[#262626] p-4 rounded-xl flex flex-wrap items-center justify-between text-xs text-gray-400 gap-2 shadow">
-        <span className="font-semibold text-white">Bolo (Voice commands):</span>
+        <span className="font-semibold text-white">{tx("Bolo (Voice commands):")}</span>
         <span className="bg-[#1c1c1c] px-2 py-1 rounded text-gray-300">"Amit ji ka order kholo"</span>
         <span className="bg-[#1c1c1c] px-2 py-1 rounded text-gray-300">"pehla order kholo"</span>
         <span className="bg-[#1c1c1c] px-2 py-1 rounded text-gray-300">"Sharma ji 2000 ka, 1000 advance"</span>
@@ -110,7 +111,7 @@ export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
           <div>
             <h2 className="text-xl font-light text-white tracking-tight">Promise Ledger</h2>
             <p className="text-xs text-gray-400 mt-0.5">
-              Order, advance, balance aur grahak ki zubaan ka auditable hisaab.
+              {tx("Order, advance, balance aur grahak ki zubaan ka auditable hisaab.")}
             </p>
           </div>
           <span className="text-xs font-mono text-gray-400 bg-[#1c1c1c] px-2.5 py-1 rounded border border-[#2c2c2c]">
@@ -120,25 +121,25 @@ export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
 
         {loading ? (
           <div className="p-8 text-center text-xs font-mono text-gray-500">
-            Records load ho rahe hain...
+            {tx("Records load ho rahe hain...")}
           </div>
         ) : commitments.length === 0 ? (
           <div className="p-12 text-center text-sm text-gray-400 font-mono">
-            Abhi tak koi order record nahi hai. Boliye: "Naya order banao".
+            {tx("Abhi tak koi order record nahi hai. Boliye: \"Naya order banao\".")}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-gray-300 border-collapse">
               <thead className="bg-[#0f0f0f] text-[11px] font-mono text-gray-400 uppercase tracking-wider border-b border-[#262626]">
                 <tr>
-                  <th className="p-3.5 pl-5">Customer</th>
-                  <th className="p-3.5">Item</th>
-                  <th className="p-3.5">Total</th>
-                  <th className="p-3.5">Advance</th>
-                  <th className="p-3.5">Baaqi</th>
-                  <th className="p-3.5">Due Date</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5 pr-5 text-right">Actions</th>
+                  <th className="p-3.5 pl-5">{tx("Customer")}</th>
+                  <th className="p-3.5">{tx("Item")}</th>
+                  <th className="p-3.5">{tx("Total")}</th>
+                  <th className="p-3.5">{tx("Advance")}</th>
+                  <th className="p-3.5">{tx("Baaqi")}</th>
+                  <th className="p-3.5">{tx("Due Date")}</th>
+                  <th className="p-3.5">{tx("Status")}</th>
+                  <th className="p-3.5 pr-5 text-right">{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#222222]">
@@ -184,7 +185,7 @@ export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
                           data-voice="pl-open-row"
                           className="text-xs px-3 py-1 rounded bg-[#242424] text-gray-200 hover:text-white hover:bg-[#333333] transition border border-[#333333]"
                         >
-                          History & Verify
+                          {tx("History & Verify")}
                         </button>
                       </td>
                     </tr>

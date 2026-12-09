@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDataChanged } from '../voice/dataChanged.js';
 import { linkUi } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [dependencies, setDependencies] = useState<any[]>([]);
@@ -54,19 +55,19 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl flex justify-between items-center">
         <div>
-          <h2 className="text-lg font-bold text-white">ChainMind (Dependency & Risk Propagation)</h2>
+          <h2 className="text-lg font-bold text-white">{tx("ChainMind (Dependency & Risk Propagation)")}</h2>
           <p className="text-xs text-gray-400 mt-1">
-            Jab part ya material late hota hai, unse jude sabhi customer orders par anumaan impact dekhein.
+            {tx("Jab part ya material late hota hai, unse jude sabhi customer orders par anumaan impact dekhein.")}
           </p>
         </div>
         <div className="text-xs bg-[#1a1a2e] px-3 py-1.5 rounded border border-[#0f3460] text-[#e94560] font-mono">
-          Delayed: {delayedDeps.length}
+          {tx("Delayed:")}{' '}{delayedDeps.length}
         </div>
       </div>
 
       {/* Voice command hints */}
       <div className="bg-[#16213e] border border-[#0f3460] p-3 rounded-xl flex items-center justify-between text-xs text-gray-300">
-        <span className="font-semibold text-[#e94560]">Bolo (Voice commands):</span>
+        <span className="font-semibold text-[#e94560]">{tx("Bolo (Voice commands):")}</span>
         <span>"brake pad nahi aaya"</span>
         <span>"Rahul ki bike ke liye brake pad chahiye"</span>
         <span>"brake pad Friday tak aayega"</span>
@@ -75,9 +76,9 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
       {/* Delayed Impact Alert */}
       {delayedDeps.length > 0 && (
         <div className="bg-red-950/40 border border-red-500/50 p-4 rounded-xl space-y-2">
-          <h3 className="text-sm font-bold text-red-400">At-Risk Orders (Chain Propagation)</h3>
+          <h3 className="text-sm font-bold text-red-400">{tx("At-Risk Orders (Chain Propagation)")}</h3>
           <p className="text-xs text-gray-300">
-            Yeh parts delay hain: <span className="font-bold text-white">{delayedDeps.map((d) => d.name).join(', ')}</span>.
+            {tx("Yeh parts delay hain:")}{' '}<span className="font-bold text-white">{delayedDeps.map((d) => d.name).join(', ')}</span>.
           </p>
           <div className="pt-2 divide-y divide-red-900/50">
             {commitments.slice(0, 3).map((c) => (
@@ -96,7 +97,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
                     data-voice="cm-send-whatsapp"
                     className="px-2.5 py-1 bg-[#0f3460] hover:bg-[#1a3a60] text-gray-200 rounded text-[11px]"
                   >
-                    WhatsApp Message Link
+                    {tx("WhatsApp Message Link")}
                   </a>
                 </div>
               </div>
@@ -108,7 +109,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
       {/* Dependency List & Manual Add */}
       <div className="bg-[#16213e] border border-[#0f3460] rounded-xl p-5 space-y-4">
         <div className="flex justify-between items-center">
-          <h3 className="font-bold text-white text-sm">Parts & Dependencies List</h3>
+          <h3 className="font-bold text-white text-sm">{tx("Parts & Dependencies List")}</h3>
         </div>
 
         <form onSubmit={handleCreate} className="flex gap-2 text-xs">
@@ -117,7 +118,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
             value={newDepName}
             onChange={(e) => setNewDepName(e.target.value)}
             data-voice="cm-input-name"
-            placeholder="Part / Material Name (e.g., Brake pad)"
+            placeholder={tx("Part / Material Name (e.g., Brake pad)")}
             className="flex-1 bg-[#1a1a2e] border border-[#0f3460] px-3 py-2 rounded text-white outline-none focus:border-[#e94560]"
           />
           <input
@@ -125,11 +126,11 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
             value={newDepDate}
             onChange={(e) => setNewDepDate(e.target.value)}
             data-voice="cm-input-date"
-            placeholder="Expected Date (YYYY-MM-DD)"
+            placeholder={tx("Expected Date (YYYY-MM-DD)")}
             className="w-48 bg-[#1a1a2e] border border-[#0f3460] px-3 py-2 rounded text-white outline-none focus:border-[#e94560]"
           />
           <button type="submit" data-voice="cm-link" className="px-4 py-2 bg-[#e94560] text-white font-bold rounded">
-            Add
+            {tx("Add")}
           </button>
         </form>
 
@@ -139,7 +140,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
               <div>
                 <span className="font-bold text-white text-sm">{d.name}</span>
                 <span className="text-gray-400 block mt-0.5">
-                  Expected: {d.expected_date || 'N/A'} • Supplier: {d.supplier || 'Local'}
+                  {tx("Expected:")}{' '}{d.expected_date || 'N/A'} • Supplier: {d.supplier || 'Local'}
                 </span>
                 <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px]" data-testid="cm-affected-orders">
                   <span className="text-gray-500">{linkUi(language, 'affects')}:</span>
@@ -178,7 +179,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
                     data-voice="cm-delay"
                     className="px-2 py-1 bg-red-900/40 hover:bg-red-800/60 text-red-300 rounded"
                   >
-                    Mark Delayed
+                    {tx("Mark Delayed")}
                   </button>
                 )}
                 {d.status !== 'arrived' && (
@@ -187,7 +188,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
                     data-voice="cm-update"
                     className="px-2 py-1 bg-green-900/40 hover:bg-green-800/60 text-green-300 rounded"
                   >
-                    Mark Arrived
+                    {tx("Mark Arrived")}
                   </button>
                 )}
               </div>

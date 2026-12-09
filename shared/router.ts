@@ -2,6 +2,7 @@
 // Pipeline: raw → normalize → parseNumbers → parseDates → intent match → entity extraction
 
 import { normalize } from './normalize.js';
+import { detectLanguageSwitch } from './langSwitch.js';
 import { parseNumbers, type ParsedNumber } from './numbers.js';
 import { parseDates, type ParsedDate } from './dates.js';
 import type { RouterResult } from './types.js';
@@ -63,6 +64,7 @@ const INTENT_RULES: IntentRule[] = [
       /(?:kannada mein|switch.*kannada|ಕನ್ನಡ)/,
       /(?:marathi.*mein|switch.*marathi|मराठी\s*मध्ये|मराठी\s*में|मराठी)/,
       /(?:english mein|switch.*english|अंग्रेजी)/,
+      /(?:ಕನ್ನಡದಲ್ಲಿ|ಹಿಂದಿಯಲ್ಲಿ|ಮರಾಠಿಯಲ್ಲಿ|ಇಂಗ್ಲಿಷ್|मराठीत|हिंदीत|इंग्रजी|कन्नड)/,
     ],
     intent: 'lang.switch', module: null, needsConfirmation: false, priority: 88,
   },
@@ -345,10 +347,12 @@ function extractPartName(text: string): string | null {
 }
 
 function extractLanguageTarget(text: string): string | null {
+  const sw = detectLanguageSwitch(text);
+  if (sw) return sw;
   if (/hindi|हिंदी|हिन्दी/.test(text)) return 'hi-IN';
-  if (/kannada|ಕನ್ನಡ/.test(text)) return 'kn-IN';
-  if (/marathi|मराठी/.test(text)) return 'mr-IN';
-  if (/english|अंग्रेजी/.test(text)) return 'en-IN';
+  if (/kannada|ಕನ್ನಡ|कन्नड/.test(text)) return 'kn-IN';
+  if (/marathi|मराठी|ಮರಾಠಿ/.test(text)) return 'mr-IN';
+  if (/english|अंग्रेजी|अंग्रेज़ी|इंग्लिश|इंग्रजी|ಇಂಗ್ಲಿಷ್/.test(text)) return 'en-IN';
   return null;
 }
 

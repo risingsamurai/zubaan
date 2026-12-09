@@ -1,5 +1,6 @@
 import React, { Component, type ReactNode } from 'react';
 import { voiceBus } from '../voice/bus.js';
+import { tx } from '@zubaan/shared';
 
 interface ErrorBoundaryProps {
   screen?: string;
@@ -58,9 +59,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <div className="flex items-center gap-3 mb-3">
             <span className="text-2xl">⚠️</span>
             <div>
-              <h2 className="text-lg font-bold text-white">Yeh screen load nahi hui</h2>
+              <h2 className="text-lg font-bold text-white">{tx("Yeh screen load nahi hui")}</h2>
               <span className="text-xs font-mono text-red-400">
-                Code: {errorCode} • Screen: {screenName}
+                {tx("Code:")}{' '}{errorCode} • Screen: {screenName}
               </span>
             </div>
           </div>
@@ -75,10 +76,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               data-voice="error-retry"
               className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded text-xs font-bold transition shadow"
             >
-              Phir koshish karein
+              {tx("Phir koshish karein")}
             </button>
             <span className="text-xs text-gray-400">
-              Bolo: "phir koshish karo" ya button dabayein
+              {tx("Bolo: \"phir koshish karo\" ya button dabayein")}
             </span>
           </div>
         </div>

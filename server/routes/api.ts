@@ -5,6 +5,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import multer from 'multer';
 import { db } from '../db.js';
+import { geminiSpeak, GEMINI_TTS_VOICE } from '../providers/geminiTts.js';
+import { geminiTranslate, ANUVAAD_ERRORS } from '../providers/geminiTranslate.js';
+import { isAnuvaadLang } from '@zubaan/shared';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1605,14 +1608,41 @@ apiRouter.post('/guest/:token/classify', async (req, res) => {
 
 // POST /api/tts — server TTS fallback. Sarvam bulbul when SARVAM_API_KEY is set,
 // otherwise 404 so the client shows large on-screen text instead of wrong-language voice.
+// Anuvaad (live translator): one utterance in, one translation out. Nothing is stored.
+apiRouter.post('/anuvaad', async (req, res) => {
+  const { text, from, to } = req.body || {};
+  if (!text || typeof text !== 'string' || !isAnuvaadLang(from) || !isAnuvaadLang(to) || from === to) {
+    return res.status(400).json({ error: 'ANUVAAD_BAD_REQUEST', message: 'Need text and two different languages (hi, en, kn, mr).', next_step: 'Pick both languages and speak again.' });
+  }
+  const r = await geminiTranslate(text, from, to);
+  if (!r.ok) {
+    const e = ANUVAAD_ERRORS[r.code];
+    return res.status(r.code === 'ANUVAAD_OFFLINE' ? 503 : 502).json({ error: r.code, ...e });
+  }
+  res.json({ translation: r.translation, from, to, check: r.check, model: r.model });
+});
+
 apiRouter.post('/tts', async (req, res) => {
-  const { text, lang } = req.body || {};
+  const { text, lang, provider } = req.body || {};
+  if (!text || typeof text !== 'string') return res.status(400).json({ error: 'tts_no_text', message: 'No text to speak.', next_step: 'Send { text }.' });
+  // Gemini voice (Leda) when the owner picked it in Settings. Failure -> the browser voice speaks.
+  if (provider === 'gemini') {
+    const r = await geminiSpeak(text);
+    if (r.ok) {
+      res.set('Content-Type', 'audio/wav');
+      res.set('X-Zubaan-Voice', `gemini:${GEMINI_TTS_VOICE}`);
+      return res.send(r.wav);
+    }
+    return res.status(r.code === 'TTS_NO_KEY' ? 404 : 502).json({ error: r.code, message: 'Gemini voice is not available right now.', next_step: 'The browser voice is used instead.' });
+  }
   const key = process.env.SARVAM_API_KEY || '';
-  if (!key || !text || typeof text !== 'string') {
+  if (!key) {
     return res.status(404).json({ error: 'tts_unavailable' });
   }
   try {
-    const target = String(lang || '').toLowerCase().startsWith('en') ? 'en-IN' : 'hi-IN';
+    // Speak in the asked language; never send Kannada or Marathi text as Hindi.
+    const l = String(lang || '').toLowerCase();
+    const target = l.startsWith('en') ? 'en-IN' : l.startsWith('kn') ? 'kn-IN' : l.startsWith('mr') ? 'mr-IN' : 'hi-IN';
     const r = await fetch('https://api.sarvam.ai/text-to-speech', {
       method: 'POST',
       headers: { 'api-subscription-key': key, 'Content-Type': 'application/json' },

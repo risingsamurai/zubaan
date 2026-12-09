@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { SessionState } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 interface VoicePillProps {
   sessionState: SessionState;
@@ -168,7 +169,7 @@ export const VoicePill: React.FC<VoicePillProps> = ({
         {/* Left: 32px circular Cancel button */}
         <button
           onClick={handleCancelClick}
-          aria-label="Cancel"
+          aria-label={tx("Cancel")}
           data-voice="confirm-no"
           className="w-8 h-8 rounded-full bg-[#3A3A3A] hover:bg-[#4A4A4A] flex items-center justify-center text-white transition focus:outline-none focus:ring-1 focus:ring-white"
         >
@@ -188,7 +189,7 @@ export const VoicePill: React.FC<VoicePillProps> = ({
         {/* Right: 32px circular Confirm button */}
         <button
           onClick={onConfirm}
-          aria-label="Confirm"
+          aria-label={tx("Confirm")}
           data-voice="confirm-yes"
           className="w-8 h-8 rounded-full bg-[#FFFFFF] hover:bg-[#E5E5E5] flex items-center justify-center text-[#0A0A0A] transition focus:outline-none focus:ring-1 focus:ring-white"
         >

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { Language } from '@zubaan/shared';
 import { t } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 interface EditorialActionCardProps {
   proposal: any | null;
@@ -59,7 +60,7 @@ export const EditorialActionCard: React.FC<EditorialActionCardProps> = ({
 
       <div className="flex justify-between items-center mb-3">
         <span className="text-xs uppercase font-mono tracking-wider text-[#555]">
-          Proposed Action
+          {tx("Proposed Action")}
         </span>
         <span className="text-xs font-mono text-[#555]">{timeLeft}s</span>
       </div>
@@ -68,22 +69,22 @@ export const EditorialActionCard: React.FC<EditorialActionCardProps> = ({
       <div className="my-4">
         {isOrder && payload.total_amount != null && (
           <div>
-            <span className="text-xs text-[#555] uppercase block">Total</span>
+            <span className="text-xs text-[#555] uppercase block">{tx("Total")}</span>
             <div className="text-5xl md:text-6xl font-light tracking-tight text-[#0A0A0A]">
               ₹{payload.total_amount.toLocaleString('en-IN')}
             </div>
             <div className="flex gap-6 mt-3 text-sm font-mono">
               <div>
-                <span className="text-xs text-[#555] block">Advance:</span>
+                <span className="text-xs text-[#555] block">{tx("Advance:")}</span>
                 <span className="font-bold">₹{payload.advance_paid || 0}</span>
               </div>
               <div>
-                <span className="text-xs text-[#555] block">Balance:</span>
+                <span className="text-xs text-[#555] block">{tx("Balance:")}</span>
                 <span className="font-bold">₹{payload.balance || 0}</span>
               </div>
               {payload.delivery_date && (
                 <div>
-                  <span className="text-xs text-[#555] block">Delivery:</span>
+                  <span className="text-xs text-[#555] block">{tx("Delivery:")}</span>
                   <span className="font-bold">{payload.delivery_date}</span>
                 </div>
               )}
@@ -93,7 +94,7 @@ export const EditorialActionCard: React.FC<EditorialActionCardProps> = ({
 
         {isPayment && payload.amount != null && (
           <div>
-            <span className="text-xs text-[#555] uppercase block">Payment Received</span>
+            <span className="text-xs text-[#555] uppercase block">{tx("Payment Received")}</span>
             <div className="text-5xl font-light text-[#0A0A0A]">
               ₹{payload.amount.toLocaleString('en-IN')}
             </div>

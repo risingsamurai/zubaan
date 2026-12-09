@@ -3,7 +3,7 @@ import type { SessionState, Language, RouterResult, PartialDraftResult } from '@
 import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
-  HELP_SCREENS, helpSpoken,
+  HELP_SCREENS, HELP_COMMANDS, helpSpoken, detectLanguageSwitch, APP_LANGUAGES, LANG_STORAGE_KEY, canonicalCommand,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -33,6 +33,8 @@ import { VoiceTracePanel, type VoiceTraceEntry } from '../ui/VoiceTracePanel.js'
 import { normalizeScreen, screenLabel, actionLabel, findControl, pressControl, pressByDataVoice } from '../voice/voiceControl.js';
 import { emitDataChanged } from '../voice/dataChanged.js';
 import { HelpCard, toggleHelpCard } from '../ui/HelpCard.js';
+import { Anuvaad, ANUVAAD_EVENT, ANUVAAD_HEARD_EVENT } from '../modules/Anuvaad.js';
+import { tx, setUiLang } from '@zubaan/shared';
 
 // ── Initialize action registry with all actions ──
 function initRegistry() {
@@ -81,7 +83,22 @@ function flashVoiceControl(dataVoiceId?: string) {
 
 export const App: React.FC = () => {
   const [sessionState, setSessionState] = useState<SessionState>('IDLE');
-  const [language, setLanguage] = useState<Language>('hi-IN');
+  // The owner's language: saved across reloads, switched by voice from any of the four languages.
+  const [language, setLanguage] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY);
+      if (saved && (APP_LANGUAGES as readonly string[]).includes(saved)) return saved as Language;
+    } catch { /* private mode */ }
+    return 'hi-IN';
+  });
+  const languageRef = useRef<Language>(language);
+  // Anuvaad: while active, finished utterances go to the translator, not the command pipeline.
+  const anuvaadActiveRef = useRef(false);
+  const anuvaadLangRef = useRef<string | null>(null);
+  /** The language the recognizer should hear now: the Anuvaad speaker's while active, else the owner's. */
+  const listenLang = () => (anuvaadActiveRef.current && anuvaadLangRef.current ? anuvaadLangRef.current : languageRef.current);
+  // Every tx() string on screen follows the owner's language (set before children render).
+  setUiLang(language);
   const [currentScreen, setCurrentScreen] = useState<string>(() => {
     return window.location.pathname === '/checklist' ? 'checklist' : 'home';
   });
@@ -167,15 +184,15 @@ export const App: React.FC = () => {
     if (!sessionActiveRef.current) return;
     if (sequenceRunningRef.current) return;
     setSessionState('LISTENING');
-    setPillCaption(t(language).listening + '...');
+    setPillCaption(t(languageRef.current).listening + '...');
     setShowSuggestions(false);
     // Small delay to let TTS finish and avoid echo
     setTimeout(() => {
       if (sessionActiveRef.current) {
-        recognizerRef.current?.start(language);
+        recognizerRef.current?.start(listenLang());
       }
     }, 300);
-  }, [language]);
+  }, []);
 
   // ── Navigation with real history (back follows where you came from) ──
   type HistoryEntry = { screen: string; commitmentId: number | null };
@@ -231,17 +248,33 @@ export const App: React.FC = () => {
   }, []);
 
   // ── Language change handler ──
+  // One switch for everything: screen text, recognizer (STT), voice (TTS), Gemini's ui_language
+  // (sent from this state) and the saved choice.
   const handleLanguageChange = useCallback((newLang: Language) => {
+    languageRef.current = newLang;
+    setUiLang(newLang);
     setLanguage(newLang);
+    try { localStorage.setItem(LANG_STORAGE_KEY, newLang); } catch { /* private mode */ }
     speakerRef.current?.setLang(newLang);
-    if (sessionActiveRef.current) {
-      recognizerRef.current?.start(newLang);
-    }
+    recognizerRef.current?.setLanguage(newLang);
+  }, []);
+
+  useEffect(() => {
+    const onAnuvaad = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      anuvaadActiveRef.current = Boolean(d.active);
+      anuvaadLangRef.current = d.active ? d.listenLang || null : null;
+      // The recognizer listens in the current speaker's language; back to the owner's when done.
+      recognizerRef.current?.setLanguage(d.active && d.listenLang ? d.listenLang : languageRef.current);
+      if (d.active && !sessionActiveRef.current) toggleSessionRef.current();
+    };
+    window.addEventListener(ANUVAAD_EVENT, onAnuvaad);
+    return () => window.removeEventListener(ANUVAAD_EVENT, onAnuvaad);
   }, []);
 
   // ── Initialize voice engine ──
   useEffect(() => {
-    const spk = new Speaker(language);
+    const spk = new Speaker(languageRef.current);
     spk.setCallbacks(
       () => setSessionState('SPEAKING'),
       () => resumeListening(),
@@ -255,6 +288,8 @@ export const App: React.FC = () => {
 
     const rec = new RobustRecognizer({
       onInterim: (text) => {
+        // The owner talking over a reply stops it (its own echo does not).
+        if (speakerRef.current?.isBargeIn(text)) speakerRef.current.stop();
         setPillCaption(text.slice(-60));
         voiceBus.emit('voice.interim', { text, timestamp: Date.now() });
         const partial = parsePartial(text);
@@ -293,6 +328,7 @@ export const App: React.FC = () => {
       },
     });
     recognizerRef.current = rec;
+    rec.setLanguage(languageRef.current); // the saved language, before any session starts
 
     const cleanupHotkeys = setupHotkeys(
       () => toggleSession(),
@@ -304,9 +340,12 @@ export const App: React.FC = () => {
       rec.stop();
       speakerRef.current?.stop();
     };
-  }, [language]);
+    // Created once: a language switch must not tear down a live session (handleLanguageChange
+    // retargets the recognizer and speaker instead).
+  }, []);
 
   // ── Toggle session ──
+  const toggleSessionRef = useRef<() => void>(() => {});
   const toggleSession = async () => {
     setPillError(null);
     setShowSuggestions(false);
@@ -320,9 +359,9 @@ export const App: React.FC = () => {
         // Audio stream is optional (used for visualizer); recognition runs independently
       }
       sessionActiveRef.current = true;
-      recognizerRef.current?.start(language);
+      recognizerRef.current?.start(listenLang());
       setSessionState('LISTENING');
-      setPillCaption(t(language).listening + '...');
+      setPillCaption(t(languageRef.current).listening + '...');
     } else {
       // STOP session
       sessionActiveRef.current = false;
@@ -336,6 +375,7 @@ export const App: React.FC = () => {
       }
     }
   };
+  toggleSessionRef.current = toggleSession;
 
   // ── Speak and resume ──
   const speakAndResume = useCallback(async (text: string) => {
@@ -412,10 +452,10 @@ export const App: React.FC = () => {
     // ── Language switch ──
     if (routeResult.intent === 'lang.switch' && routeResult.entities?.language) {
       const newLang = routeResult.entities.language as Language;
-      setLanguage(newLang);
-      speakerRef.current?.setLang(newLang);
-      setPillCaption(`Language: ${newLang}`);
-      await speakAndResume(t(newLang).confirmed);
+      handleLanguageChange(newLang);
+      const line = voiceAck(newLang, 'langSwitched');
+      setPillCaption(line);
+      await speakAndResume(line);
       return;
     }
 
@@ -784,6 +824,38 @@ export const App: React.FC = () => {
   // ── Handle voice command ──
   const handleVoiceCommand = useCallback(async (text: string, startTs?: number) => {
     const ts = startTs || Date.now();
+    // Core phrases in en/hi/kn/mr ("ಹೌದು", "मागे", "ಕೆಳಗೆ" …) become the one canonical command the
+    // flows below already handle. Whole utterances only; the flows themselves are unchanged.
+    // Anuvaad is listening: hand the words to the translator (only "anuvaad band karo" / back stop it).
+    if (anuvaadActiveRef.current && currentScreenRef.current === 'anuvaad'
+      && !/^(anuvaad band karo|anuvaad band|translation band karo|stop translation|stop anuvaad|peeche jao|back|अनुवाद बंद करो|ಅನುವಾದ ನಿಲ್ಲಿಸಿ|भाषांतर थांबवा)$/i.test(text.trim())) {
+      window.dispatchEvent(new CustomEvent(ANUVAAD_HEARD_EVENT, { detail: { text } }));
+      voiceBus.emit('voice.action_done', { intent: 'anuvaad.heard', latencyMs: Date.now() - ts });
+      resumeListening();
+      return;
+    }
+    const canonical = canonicalCommand(text);
+    if (canonical) text = canonical;
+
+    // On the Anuvaad screen its own controls win ("anuvaad shuru karo" presses Start rather than
+    // re-opening the screen it is already on).
+    if (currentScreenRef.current === 'anuvaad') {
+      const said = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\s+/g, ' ').trim();
+      const own = actionRegistry.getForScreen('anuvaad').find((x) => x.screen === 'anuvaad' && x.aliases.some((al) => al.toLowerCase() === said));
+      const m = { action: own ?? null };
+      if (m.action) {
+        flashVoiceControl(m.action.dataVoiceId || '');
+        let pressed = false;
+        await ackThen(voiceAck(language, 'press', { name: actionLabel(m.action, language) }), async () => {
+          pressed = await pressControl(m.action!.id, 1500);
+        });
+        if (pressed) {
+          voiceBus.emit('voice.action_done', { intent: `press:${m.action.id}`, latencyMs: Date.now() - ts });
+          resumeListening();
+          return;
+        }
+      }
+    }
     // A new command cancels any multi-step plan still running (its speech is cancelled by the next speak())
     commandTokenRef.current++;
     sequenceRunningRef.current = false;
@@ -846,6 +918,18 @@ export const App: React.FC = () => {
           window.scrollBy({ top: isNext ? 400 : -400, behavior: 'smooth' })
         );
       }
+      resumeListening();
+      return;
+    }
+
+    // Language switch, from a phrase in any of the four languages: local, no network.
+    const switchTo = detectLanguageSwitch(normText);
+    if (switchTo) {
+      handleLanguageChange(switchTo);
+      const line = voiceAck(switchTo, 'langSwitched');
+      setPillCaption(line);
+      voiceBus.emit('voice.action_done', { intent: `lang:${switchTo}`, latencyMs: Date.now() - ts });
+      await ackThen(line);
       resumeListening();
       return;
     }
@@ -1241,11 +1325,15 @@ export const App: React.FC = () => {
 
       // ── Unknown intent → "Samjha nahi" with suggestions ──
       if (routeResult.intent === 'unknown') {
-        setPillCaption(t(language).notUnderstood);
         const screenSugs = SCREEN_SUGGESTIONS[currentScreen] || SCREEN_SUGGESTIONS['home'];
         setSuggestions(screenSugs);
         setShowSuggestions(true);
-        await speakAndResume(t(language).notUnderstood);
+        // Never fail silently: say so, then two commands that work on this screen (template + list).
+        const helpScreen = (HELP_SCREENS as string[]).includes(currentScreenRef.current) ? (currentScreenRef.current as HelpScreen) : 'home';
+        const two = HELP_COMMANDS[helpScreen].slice(0, 2);
+        const line = `${t(language).notUnderstood}. ${voiceAck(language, 'trySay', { name: two.join(` ${voiceAck(language, 'orWord')} `) })}`;
+        setPillCaption(line);
+        await speakAndResume(line);
         voiceBus.emit('voice.unknown', { text, currentScreen });
         return;
       }
@@ -1394,7 +1482,7 @@ export const App: React.FC = () => {
 
       {/* Typed Command Box for voice fallback and test automation */}
       <div className="bg-[#0f0f0f] border-b border-[#1f1f1f] px-6 md:px-12 py-2 flex items-center gap-3">
-        <span className="text-[11px] text-gray-500 font-mono hidden sm:inline">Awaaz ya Command:</span>
+        <span className="text-[11px] text-gray-500 font-mono hidden sm:inline">{tx("Awaaz ya Command:")}</span>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1419,7 +1507,7 @@ export const App: React.FC = () => {
             data-voice="debug-send"
             className="px-3.5 py-1.5 bg-[#FAFAFA] text-[#0A0A0A] hover:bg-white text-xs font-medium rounded transition"
           >
-            Bhejo
+            {tx("Bhejo")}
           </button>
         </form>
       </div>
@@ -1442,10 +1530,10 @@ export const App: React.FC = () => {
             </div>
             <section className="px-6 md:px-12 pt-16 md:pt-24 pb-12">
               <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-light tracking-[-0.04em] leading-[1.05] text-[#FAFAFA]">
-                Bolo. Zubaan sambhalega.
+                {tx("Bolo. Zubaan sambhalega.")}
               </h1>
               <p className="text-base sm:text-xl text-[#8A8A8A] font-light mt-6 max-w-xl">
-                Order, risk, bhugtaan aur customer ka jawab, sab awaaz se.
+                {tx("Order, risk, bhugtaan aur customer ka jawab, sab awaaz se.")}
               </p>
             </section>
 
@@ -1453,19 +1541,19 @@ export const App: React.FC = () => {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left">
                 <div>
                   <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.openPromises}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Open promises</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("Open promises")}</span>
                 </div>
                 <div>
                   <span className="text-4xl md:text-5xl font-light tracking-tight block text-[#F5A524]">{stats.itemsAtRisk}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Items at risk (anumaan)</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("Items at risk (anumaan)")}</span>
                 </div>
                 <div>
                   <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">₹{(stats.toCollect ?? 0).toLocaleString('en-IN')}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">To collect</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("To collect")}</span>
                 </div>
                 <div>
                   <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.dueThisWeek}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">Due this week</span>
+                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("Due this week")}</span>
                 </div>
               </div>
             </section>
@@ -1479,7 +1567,7 @@ export const App: React.FC = () => {
 
             <footer className="px-6 md:px-12 py-12 border-t border-[#1F1F1F] flex flex-col sm:flex-row justify-between items-center text-xs text-[#8A8A8A]">
               <span className="font-light tracking-tight text-white text-sm">Zubaan</span>
-              <span className="mt-2 sm:mt-0 font-mono">Timestamped record that supports a claim</span>
+              <span className="mt-2 sm:mt-0 font-mono">{tx("Timestamped record that supports a claim")}</span>
             </footer>
           </main>
         )}
@@ -1492,7 +1580,7 @@ export const App: React.FC = () => {
               className="mb-6 text-xs font-mono text-[#8A8A8A] hover:text-white flex items-center gap-1.5 transition"
               data-voice="global-back"
             >
-              ← Wapas (Peeche Jao)
+              {tx("← Wapas (Peeche Jao)")}
             </button>
 
             {(HELP_SCREENS as string[]).includes(currentScreen) && (
@@ -1529,6 +1617,7 @@ export const App: React.FC = () => {
               />
             )}
             {currentScreen === 'settings' && <Settings language={language} />}
+            {currentScreen === 'anuvaad' && <Anuvaad language={language} />}
             {currentScreen === 'checklist' && <ChecklistPage />}
           </div>
         )}
@@ -1542,7 +1631,7 @@ export const App: React.FC = () => {
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#16213e] text-white p-4 rounded-xl shadow-2xl max-w-md w-full border border-blue-500/40">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-mono uppercase bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded">
-              Awaaz Record • SHA-256: {replayAudio.audio_sha256?.slice(0, 16)}...
+              {tx("Awaaz Record • SHA-256:")}{' '}{replayAudio.audio_sha256?.slice(0, 16)}...
             </span>
             <button
               onClick={() => setReplayAudio(null)}
@@ -1613,7 +1702,7 @@ export const App: React.FC = () => {
         <div className="fixed top-28 right-6 z-50 bg-[#161616] text-white p-4 rounded-xl shadow-2xl max-w-sm border border-[#333333] animate-fadeIn">
           <div className="flex justify-between items-center mb-1.5">
             <span className="text-[10px] font-mono uppercase text-gray-400 tracking-wider">
-              Customer Link Ready
+              {tx("Customer Link Ready")}
             </span>
             <button
               onClick={() => setLastCreatedSendLink(null)}
@@ -1636,7 +1725,7 @@ export const App: React.FC = () => {
 
           {(lastCreatedSendLink.link.includes('localhost') || lastCreatedSendLink.link.includes('127.0.0.1')) && (
             <p className="text-[11px] text-amber-400 font-medium mb-3">
-              Ye link sirf is computer par chalega
+              {tx("Ye link sirf is computer par chalega")}
             </p>
           )}
 
@@ -1654,7 +1743,7 @@ export const App: React.FC = () => {
               data-voice="pl-copy-link"
               className="px-3 py-1.5 bg-[#262626] hover:bg-[#333] text-white text-xs font-mono rounded"
             >
-              📋 Link Copy Karo
+              {tx("📋 Link Copy Karo")}
             </button>
 
             <a
@@ -1665,7 +1754,7 @@ export const App: React.FC = () => {
               className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded flex items-center gap-1"
               data-voice="pl-whatsapp"
             >
-              💬 WhatsApp Kholo
+              {tx("💬 WhatsApp Kholo")}
             </a>
           </div>
         </div>

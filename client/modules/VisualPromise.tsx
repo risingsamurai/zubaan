@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { linkUi } from '@zubaan/shared';
 import { useDataChanged } from '../voice/dataChanged.js';
+import { tx } from '@zubaan/shared';
 
 export const VisualPromise: React.FC<{ language?: string; onOpenOrder?: (id: number) => void }> = ({ language, onOpenOrder }) => {
   const [specs, setSpecs] = useState<any[]>([]);
@@ -18,15 +19,15 @@ export const VisualPromise: React.FC<{ language?: string; onOpenOrder?: (id: num
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl flex justify-between items-center">
         <div>
-          <h2 className="text-lg font-bold text-white">VisualPromise (Design & Spec Agreement)</h2>
+          <h2 className="text-lg font-bold text-white">{tx("VisualPromise (Design & Spec Agreement)")}</h2>
           <p className="text-xs text-gray-400 mt-1">
-            Kaam shuru karne se pehle colour, cut, aur finish par grahak se aawaz dwara pushti.
+            {tx("Kaam shuru karne se pehle colour, cut, aur finish par grahak se aawaz dwara pushti.")}
           </p>
         </div>
       </div>
 
       <div className="bg-[#16213e] border border-[#0f3460] p-3 rounded-xl flex items-center justify-between text-xs text-gray-300">
-        <span className="font-semibold text-[#e94560]">Bolo (Voice commands):</span>
+        <span className="font-semibold text-[#e94560]">{tx("Bolo (Voice commands):")}</span>
         <span>"Kurte ka collar round, sleeve full, colour blue"</span>
         <span>"colour maroon kar do"</span>
         <span>"spec bhejo"</span>
@@ -35,7 +36,7 @@ export const VisualPromise: React.FC<{ language?: string; onOpenOrder?: (id: num
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {specs.length === 0 ? (
           <div className="col-span-2 bg-[#16213e] border border-[#0f3460] p-8 text-center rounded-xl text-gray-400 text-sm">
-            Koi specification card abhi exist nahi karta. Boliye: "Kurte ka collar round, sleeve full, colour blue"
+            {tx("Koi specification card abhi exist nahi karta. Boliye: \"Kurte ka collar round, sleeve full, colour blue\"")}
           </div>
         ) : (
           specs.map((s) => (
@@ -81,7 +82,7 @@ export const VisualPromise: React.FC<{ language?: string; onOpenOrder?: (id: num
                   data-voice="vp-share"
                   className="px-3 py-1 bg-[#e94560] text-white font-bold rounded"
                 >
-                  Spec Bhejo (Share Link)
+                  {tx("Spec Bhejo (Share Link)")}
                 </button>
               </div>
             </div>

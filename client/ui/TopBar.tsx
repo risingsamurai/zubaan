@@ -1,5 +1,6 @@
 import React from 'react';
 import type { SessionState, Language } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 interface TopBarProps {
   state: SessionState;
@@ -20,7 +21,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="h-14 border-b border-[#0f3460] bg-[#16213e] px-4 flex items-center justify-between">
       <div className="flex items-center space-x-3">
         <span className="font-bold text-lg text-white tracking-wide">ZUBAAN</span>
-        <span className="text-xs px-2 py-0.5 rounded bg-[#0f3460] text-gray-300">Voice-First</span>
+        <span className="text-xs px-2 py-0.5 rounded bg-[#0f3460] text-gray-300">{tx("Voice-First")}</span>
       </div>
 
       <div className="flex items-center space-x-3">
@@ -42,7 +43,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Speech Provider Chip */}
         <span className="text-xs px-2 py-1 rounded bg-[#1a1a2e] border border-[#0f3460] text-gray-300">
-          Provider: Browser
+          {tx("Provider: Browser")}
         </span>
 
         {/* Language Selector */}
@@ -68,7 +69,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               : 'border-[#0f3460] text-gray-400 hover:text-white'
           }`}
         >
-          Debug
+          {tx("Debug")}
         </button>
       </div>
     </header>

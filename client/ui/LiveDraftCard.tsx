@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PartialDraftResult } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 interface LiveDraftCardProps {
   draft: PartialDraftResult | null;
@@ -33,7 +34,7 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
           <span className="text-xs uppercase font-mono tracking-wider font-semibold text-[#111]">
-            Draft, abhi save nahi hua
+            {tx("Draft, abhi save nahi hua")}
           </span>
         </div>
         <span className="text-[11px] font-mono text-[#777]">
@@ -46,7 +47,7 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
         {/* Customer */}
         {fields.customer && (
           <div className={`transition-opacity duration-200 ${fields.customer.locked ? 'opacity-100 font-medium' : 'opacity-50'}`}>
-            <span className="text-[10px] font-mono uppercase text-[#666] block">Customer</span>
+            <span className="text-[10px] font-mono uppercase text-[#666] block">{tx("Customer")}</span>
             <span className="text-base text-[#0A0A0A] font-semibold">{fields.customer.value}</span>
             <span className="text-[9px] font-mono text-[#888] block">{fields.customer.locked ? '● locked' : '○ unconfirmed'}</span>
           </div>
@@ -55,7 +56,7 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
         {/* Item (if any) */}
         {fields.item && (
           <div className={`transition-opacity duration-200 ${fields.item.locked ? 'opacity-100 font-medium' : 'opacity-50'}`}>
-            <span className="text-[10px] font-mono uppercase text-[#666] block">Item / Item</span>
+            <span className="text-[10px] font-mono uppercase text-[#666] block">{tx("Item / Item")}</span>
             <span className="text-base text-[#0A0A0A]">{fields.item.value}</span>
           </div>
         )}
@@ -63,7 +64,7 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
         {/* Total */}
         {fields.total && (
           <div className={`transition-opacity duration-200 ${fields.total.locked ? 'opacity-100 font-medium' : 'opacity-50'}`}>
-            <span className="text-[10px] font-mono uppercase text-[#666] block">Total Amount</span>
+            <span className="text-[10px] font-mono uppercase text-[#666] block">{tx("Total Amount")}</span>
             <span className="text-base text-[#0A0A0A] font-semibold font-mono">₹{fields.total.value.toLocaleString('en-IN')}</span>
             <span className="text-[9px] font-mono text-[#888] block">{fields.total.locked ? '● locked' : '○ streaming'}</span>
           </div>
@@ -72,7 +73,7 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
         {/* Advance */}
         {fields.advance && (
           <div className={`transition-opacity duration-200 ${fields.advance.locked ? 'opacity-100 font-medium' : 'opacity-50'}`}>
-            <span className="text-[10px] font-mono uppercase text-[#666] block">Advance Paid</span>
+            <span className="text-[10px] font-mono uppercase text-[#666] block">{tx("Advance Paid")}</span>
             <span className="text-base text-[#0A0A0A] font-semibold font-mono">₹{fields.advance.value.toLocaleString('en-IN')}</span>
             <span className="text-[9px] font-mono text-[#888] block">{fields.advance.locked ? '● locked' : '○ streaming'}</span>
           </div>
@@ -81,7 +82,7 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
         {/* Balance (computed) */}
         {fields.balance && (
           <div className={`transition-opacity duration-200 ${fields.balance.locked ? 'opacity-100 font-medium' : 'opacity-50'}`}>
-            <span className="text-[10px] font-mono uppercase text-[#666] block">Baaki (Balance)</span>
+            <span className="text-[10px] font-mono uppercase text-[#666] block">{tx("Baaki (Balance)")}</span>
             <span className="text-base text-[#B91C1C] font-semibold font-mono">₹{fields.balance.value.toLocaleString('en-IN')}</span>
             <span className="text-[9px] font-mono text-[#888] block">{fields.balance.locked ? '● calculated' : '○ preview'}</span>
           </div>
@@ -90,7 +91,7 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
         {/* Due Date */}
         {fields.due && (
           <div className={`transition-opacity duration-200 ${fields.due.locked ? 'opacity-100 font-medium' : 'opacity-50'}`}>
-            <span className="text-[10px] font-mono uppercase text-[#666] block">Tareekh (Due)</span>
+            <span className="text-[10px] font-mono uppercase text-[#666] block">{tx("Tareekh (Due)")}</span>
             <span className="text-base text-[#0A0A0A] font-mono">{fields.due.value}</span>
             <span className="text-[9px] font-mono text-[#888] block">{fields.due.locked ? '● locked' : '○ streaming'}</span>
           </div>
@@ -99,8 +100,8 @@ export const LiveDraftCard: React.FC<LiveDraftCardProps> = ({ draft }) => {
 
       {/* Real-time hint */}
       <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-[#666] font-mono">
-        <span>Bolte rahiye... 700ms silence ya "bas" bolne par proposal banega.</span>
-        <span className="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-700">Live Interim</span>
+        <span>{tx("Bolte rahiye... 700ms silence ya \"bas\" bolne par proposal banega.")}</span>
+        <span className="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-700">{tx("Live Interim")}</span>
       </div>
     </div>
   );

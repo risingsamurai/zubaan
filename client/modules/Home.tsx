@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { tx } from '@zubaan/shared';
 
 interface HomeSummary {
   toCollect: number;
@@ -41,39 +42,39 @@ export const Home: React.FC<{ onNavigate: (mod: string) => void }> = ({ onNaviga
       {/* Real-data summary cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl">
-          <span className="text-xs text-gray-400 uppercase font-medium">Baaqi Paisa (To Collect)</span>
+          <span className="text-xs text-gray-400 uppercase font-medium">{tx("Baaqi Paisa (To Collect)")}</span>
           <h3 className="text-3xl font-black text-amber-400 mt-1">₹{summary.toCollect}</h3>
-          <p className="text-xs text-gray-500 mt-2">Sab commitments ka kul balance</p>
+          <p className="text-xs text-gray-500 mt-2">{tx("Sab commitments ka kul balance")}</p>
         </div>
 
         <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl">
-          <span className="text-xs text-gray-400 uppercase font-medium">Deliveries Due</span>
+          <span className="text-xs text-gray-400 uppercase font-medium">{tx("Deliveries Due")}</span>
           <h3 className="text-3xl font-black text-white mt-1">{summary.deliveriesDue}</h3>
-          <p className="text-xs text-gray-500 mt-2">Active pending orders</p>
+          <p className="text-xs text-gray-500 mt-2">{tx("Active pending orders")}</p>
         </div>
 
         <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl">
-          <span className="text-xs text-gray-400 uppercase font-medium">Items At Risk (Anumaan)</span>
+          <span className="text-xs text-gray-400 uppercase font-medium">{tx("Items At Risk (Anumaan)")}</span>
           <h3 className="text-3xl font-black text-[#e94560] mt-1">{summary.itemsAtRisk}</h3>
-          <p className="text-xs text-gray-500 mt-2">Parts delay ya high load ki wajah se</p>
+          <p className="text-xs text-gray-500 mt-2">{tx("Parts delay ya high load ki wajah se")}</p>
         </div>
       </div>
 
       {/* Recent Activity */}
       <div className="bg-[#16213e] border border-[#0f3460] rounded-xl p-5">
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-base font-bold text-white">Recent Customer Commitments</h2>
+          <h2 className="text-base font-bold text-white">{tx("Recent Customer Commitments")}</h2>
           <button
             onClick={() => onNavigate('promise-ledger')}
             data-voice="home-open-row"
             className="text-xs text-[#e94560] hover:underline"
           >
-            Sabhi Dekhein →
+            {tx("Sabhi Dekhein →")}
           </button>
         </div>
 
         {commitments.length === 0 ? (
-          <p className="text-sm text-gray-400 py-4 text-center">Abhi tak koi commitment nahi hai.</p>
+          <p className="text-sm text-gray-400 py-4 text-center">{tx("Abhi tak koi commitment nahi hai.")}</p>
         ) : (
           <div className="divide-y divide-[#0f3460]">
             {commitments.map((c) => (
@@ -83,8 +84,8 @@ export const Home: React.FC<{ onNavigate: (mod: string) => void }> = ({ onNaviga
                   <span className="text-xs text-gray-400 block">{c.item || 'Order'}</span>
                 </div>
                 <div className="text-right">
-                  <span className="font-bold text-gray-200 block">Total: ₹{c.total_amount}</span>
-                  <span className="text-xs text-amber-400 font-medium">Baaqi: ₹{c.balance}</span>
+                  <span className="font-bold text-gray-200 block">{tx("Total: ₹")}{c.total_amount}</span>
+                  <span className="text-xs text-amber-400 font-medium">{tx("Baaqi: ₹")}{c.balance}</span>
                 </div>
               </div>
             ))}

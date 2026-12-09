@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getAllLanguages, brainUi, type LanguageInfo } from '@zubaan/shared';
-import { checkSupportedVoices, type VoiceCheckResult, Speaker } from '../voice/speaker.js';
+import { checkSupportedVoices, type VoiceCheckResult, Speaker, getVoicePref, setVoicePref, type VoicePref } from '../voice/speaker.js';
+import { tx } from '@zubaan/shared';
 
 export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = 'hi-IN' }) => {
   const [config, setConfig] = useState<any>({});
@@ -37,6 +38,12 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
   // Voice check state
   const [deviceVoices, setDeviceVoices] = useState<VoiceCheckResult[]>([]);
   const [voiceTestFeedback, setVoiceTestFeedback] = useState<string>('');
+  const [voicePref, setVoicePrefState] = useState<VoicePref>(getVoicePref());
+  const chooseVoice = (pref: VoicePref) => {
+    setVoicePref(pref);
+    setVoicePrefState(pref);
+    handleTestVoice(uiLang);
+  };
 
   const updateVoices = () => {
     setDeviceVoices(checkSupportedVoices());
@@ -196,9 +203,9 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6 text-xs">
       <div className="bg-[#141414] border border-[#262626] p-5 rounded-xl">
-        <h2 className="text-xl font-light text-white tracking-tight">Settings & AI Brain Configuration</h2>
+        <h2 className="text-xl font-light text-white tracking-tight">{tx("Settings & AI Brain Configuration")}</h2>
         <p className="text-gray-400 mt-1">
-          Zubaan dual-brain controller (LLM AI Mode / Zero-network Classic Mode) aur provider settings.
+          {tx("Zubaan dual-brain controller (LLM AI Mode / Zero-network Classic Mode) aur provider settings.")}
         </p>
       </div>
 
@@ -206,7 +213,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
         {/* Brain Mode Selection */}
         <div className="py-2 border-b border-[#262626] space-y-2">
           <div className="flex justify-between items-center">
-            <span className="text-gray-200 font-medium text-sm">Controller Brain Mode:</span>
+            <span className="text-gray-200 font-medium text-sm">{tx("Controller Brain Mode:")}</span>
             <select
               value={brainMode}
               onChange={(e) => handleBrainModeChange(e.target.value)}
@@ -227,7 +234,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
 
         {/* LLM Status (Never exposes actual key) */}
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
-          <span className="text-gray-300 font-medium">LLM Provider Status:</span>
+          <span className="text-gray-300 font-medium">{tx("LLM Provider Status:")}</span>
           <div className="flex items-center gap-2">
             <span className="text-gray-400 font-mono text-[11px]">
               {config.has_llm_key
@@ -244,9 +251,9 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
         <div className="py-2.5 border-b border-[#262626] space-y-2">
           <div className="flex justify-between items-center">
             <div>
-              <span className="text-gray-300 font-medium">Test AI Brain:</span>
+              <span className="text-gray-300 font-medium">{tx("Test AI Brain:")}</span>
               <p className="text-gray-500 text-[11px] mt-0.5">
-                Sharma ji ka 5000 ka order test karein (secrets never exposed).
+                {tx("Sharma ji ka 5000 ka order test karein (secrets never exposed).")}
               </p>
             </div>
             <button
@@ -280,21 +287,21 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
 
         {/* Speech Providers */}
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
-          <span className="text-gray-300 font-medium">Active Speech Provider:</span>
+          <span className="text-gray-300 font-medium">{tx("Active Speech Provider:")}</span>
           <span className="font-mono text-white bg-[#1c1c1c] border border-[#2e2e2e] px-2.5 py-1 rounded">
             {config.speech_provider || 'Browser Web Speech'}
           </span>
         </div>
 
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
-          <span className="text-gray-300 font-medium">Sarvam AI Speech Integration:</span>
+          <span className="text-gray-300 font-medium">{tx("Sarvam AI Speech Integration:")}</span>
           <span className={config.has_sarvam ? 'text-emerald-400 font-mono text-[11px]' : 'text-gray-500 font-mono text-[11px]'}>
             {config.has_sarvam ? 'Key Detected' : 'No Key (Browser Fallback Active)'}
           </span>
         </div>
 
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
-          <span className="text-gray-300 font-medium">Wispr Flow API Integration:</span>
+          <span className="text-gray-300 font-medium">{tx("Wispr Flow API Integration:")}</span>
           <span className={config.has_wispr ? 'text-emerald-400 font-mono text-[11px]' : 'text-gray-500 font-mono text-[11px]'}>
             {config.has_wispr ? 'Key Detected' : 'No Key (Browser Fallback Active)'}
           </span>
@@ -303,11 +310,11 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
         {/* PUBLIC_BASE_URL */}
         <div className="py-2 border-b border-[#262626] space-y-2">
           <div className="flex justify-between items-center">
-            <span className="text-gray-300 font-medium">PUBLIC_BASE_URL (Guest & WhatsApp links):</span>
+            <span className="text-gray-300 font-medium">{tx("PUBLIC_BASE_URL (Guest & WhatsApp links):")}</span>
             {saveStatus && <span className="text-emerald-400 font-bold">{saveStatus}</span>}
           </div>
           <p className="text-gray-400 text-[11px]">
-            Agar localhost par chal raha hai to phone se kholne ke liye apna Cloudflare tunnel URL ya domain set karein.
+            {tx("Agar localhost par chal raha hai to phone se kholne ke liye apna Cloudflare tunnel URL ya domain set karein.")}
           </p>
           <div className="flex gap-2">
             <input
@@ -315,7 +322,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
               value={publicBaseUrl}
               onChange={(e) => setPublicBaseUrl(e.target.value)}
               data-voice="st-input-url"
-              placeholder="e.g. https://xyz.trycloudflare.com"
+              placeholder={tx("e.g. https://xyz.trycloudflare.com")}
               className="bg-[#181818] border border-[#2e2e2e] px-3 py-1.5 rounded text-white flex-1 font-mono text-xs focus:outline-none"
             />
             <button
@@ -323,23 +330,23 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
               data-voice="st-url"
               className="px-3 py-1.5 bg-white text-black font-medium rounded hover:bg-gray-200 transition"
             >
-              Save URL
+              {tx("Save URL")}
             </button>
           </div>
         </div>
 
         {/* Silence threshold */}
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
-          <span className="text-gray-300 font-medium">End of Utterance Silence Threshold:</span>
+          <span className="text-gray-300 font-medium">{tx("End of Utterance Silence Threshold:")}</span>
           <select
             value={silenceTimeout}
             onChange={(e) => setSilenceTimeout(e.target.value)}
             data-voice="st-silence"
             className="bg-[#1c1c1c] border border-[#2e2e2e] px-2 py-1 rounded text-white font-mono"
           >
-            <option value="800">800ms (Tez - Fast speech)</option>
-            <option value="1200">1200ms (Standard default)</option>
-            <option value="1800">1800ms (Araam se - Deliberate speech)</option>
+            <option value="800">{tx("800ms (Tez - Fast speech)")}</option>
+            <option value="1200">{tx("1200ms (Standard default)")}</option>
+            <option value="1800">{tx("1800ms (Araam se - Deliberate speech)")}</option>
           </select>
         </div>
 
@@ -347,20 +354,20 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
         <div className="py-3 border-b border-[#262626] space-y-3">
           <div className="flex justify-between items-start">
             <div>
-              <span className="text-gray-200 font-medium text-sm block">Data Management & Clean Start:</span>
+              <span className="text-gray-200 font-medium text-sm block">{tx("Data Management & Clean Start:")}</span>
               <span className="text-gray-400 text-[11px]">
-                Purana demo data hatakar fresh start karein ya dubara demo data load karein.
+                {tx("Purana demo data hatakar fresh start karein ya dubara demo data load karein.")}
               </span>
               {demoPreview && (
                 <div className="mt-2 text-[11px] text-gray-400 font-mono flex flex-wrap gap-x-4 gap-y-1">
-                  <span>Orders: <b className="text-white">{demoPreview.orders}</b></span>
-                  <span>Events: <b className="text-white">{demoPreview.events}</b></span>
-                  <span>Recordings: <b className="text-white">{demoPreview.recordings}</b></span>
-                  <span>Disputes: <b className="text-white">{demoPreview.disputes}</b></span>
-                  <span>Dependencies: <b className="text-white">{demoPreview.dependencies}</b></span>
-                  <span>Specs: <b className="text-white">{demoPreview.specs}</b></span>
-                  <span>Service: <b className="text-white">{demoPreview.service_entries}</b></span>
-                  <span>Total: <b className="text-emerald-400">{demoPreview.total}</b></span>
+                  <span>{tx("Orders:")}{' '}<b className="text-white">{demoPreview.orders}</b></span>
+                  <span>{tx("Events:")}{' '}<b className="text-white">{demoPreview.events}</b></span>
+                  <span>{tx("Recordings:")}{' '}<b className="text-white">{demoPreview.recordings}</b></span>
+                  <span>{tx("Disputes:")}{' '}<b className="text-white">{demoPreview.disputes}</b></span>
+                  <span>{tx("Dependencies:")}{' '}<b className="text-white">{demoPreview.dependencies}</b></span>
+                  <span>{tx("Specs:")}{' '}<b className="text-white">{demoPreview.specs}</b></span>
+                  <span>{tx("Service:")}{' '}<b className="text-white">{demoPreview.service_entries}</b></span>
+                  <span>{tx("Total:")}{' '}<b className="text-emerald-400">{demoPreview.total}</b></span>
                 </div>
               )}
             </div>
@@ -374,7 +381,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                 data-voice="st-clear-demo"
                 className="px-3 py-1.5 bg-red-900/60 hover:bg-red-800 text-red-200 border border-red-700/60 rounded font-medium transition text-xs"
               >
-                Purana demo data hatao
+                {tx("Purana demo data hatao")}
               </button>
               <button
                 onClick={handleSeedDemo}
@@ -401,11 +408,10 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
           {showClearConfirm && (
             <div className="p-4 bg-red-950/40 border border-red-800/80 rounded-lg space-y-3">
               <div className="text-red-200 font-medium text-xs">
-                ⚠️ Pushti karein: Kya aap sach mein data hatana chahte hain?
+                {tx("⚠️ Pushti karein: Kya aap sach mein data hatana chahte hain?")}
               </div>
               <p className="text-gray-300 text-[11px]">
-                Pehle poore database ka ek backup copy banaya jayega (<code className="text-white">data/zubaan.db.backup-*</code>).
-                Iske baad {demoPreview?.total ?? 0} records (orders, events, recordings, disputes, dependencies, specs, service entries) hataye jayenge.
+                {tx("Pehle poore database ka ek backup copy banaya jayega (")}<code className="text-white">data/zubaan.db.backup-*</code>{tx("). Iske baad")}{' '}{demoPreview?.total ?? 0} records (orders, events, recordings, disputes, dependencies, specs, service entries) hataye jayenge.
                 Schema aur owner surakshit rahenge. Naye orders ke hash chains fresh shuru honge.
               </p>
               <div className="flex items-center gap-3 pt-1">
@@ -422,19 +428,43 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                   data-voice="st-cancel-clear"
                   className="px-3.5 py-1.5 bg-[#222] hover:bg-[#333] text-gray-300 rounded font-medium text-xs transition"
                 >
-                  Radd Karo
+                  {tx("Radd Karo")}
                 </button>
               </div>
             </div>
           )}
         </div>
 
+        {/* Voice selector: browser female voice (default) or Gemini "Leda" through the server */}
+        <div className="py-3 border-b border-[#262626] space-y-2" data-testid="st-voice-selector">
+          <span className="text-gray-200 font-medium text-sm block">{tx("Awaaz (Voice):")}</span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => chooseVoice('browser')}
+              data-voice="st-voice-browser"
+              aria-pressed={voicePref === 'browser'}
+              className={`px-3 py-1.5 rounded text-xs border transition ${voicePref === 'browser' ? 'bg-white text-black border-white' : 'bg-[#222] text-gray-200 border-[#444] hover:bg-[#333]'}`}
+            >
+              {tx("Browser awaaz (ladki ki, device par)")}
+            </button>
+            <button
+              onClick={() => chooseVoice('gemini')}
+              data-voice="st-voice-gemini"
+              aria-pressed={voicePref === 'gemini'}
+              className={`px-3 py-1.5 rounded text-xs border transition ${voicePref === 'gemini' ? 'bg-white text-black border-white' : 'bg-[#222] text-gray-200 border-[#444] hover:bg-[#333]'}`}
+            >
+              {tx("Gemini awaaz (Leda)")}
+            </button>
+          </div>
+          <p className="text-[11px] text-gray-400">{tx("Gemini awaaz chunne par Zubaan ke jawab ka text Google ko jaata hai. Grahak ki awaaz kabhi nahi.")}</p>
+        </div>
+
         {/* Voice Check Section */}
         <div className="py-3 border-b border-[#262626] space-y-3">
           <div>
-            <span className="text-gray-200 font-medium text-sm block">Device TTS Voice Check:</span>
+            <span className="text-gray-200 font-medium text-sm block">{tx("Device TTS Voice Check:")}</span>
             <span className="text-gray-400 text-[11px]">
-              Aapke is device par Hindi, Kannada, Marathi, English ke local voices uplabdh hain ya nahi.
+              {tx("Aapke is device par Hindi, Kannada, Marathi, English ke local voices uplabdh hain ya nahi.")}
             </span>
           </div>
 
@@ -460,21 +490,21 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                       {v?.hasVoice ? (
                         <span className="text-emerald-400">✓ {v.voiceName || 'Local voice uplabdh'}</span>
                       ) : (
-                        <span className="text-amber-400">⚠ Is device par awaaz nahi hai</span>
+                        <span className="text-amber-400">{tx("⚠ Is device par awaaz nahi hai")}</span>
                       )}
                     </div>
                   </div>
                   {langItem.key === 'hi' && (
-                    <button onClick={() => handleTestVoice('hi-IN')} data-voice="st-test-voice-hi" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                    <button onClick={() => handleTestVoice('hi-IN')} data-voice="st-test-voice-hi" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">{tx("Test voice")}</button>
                   )}
                   {langItem.key === 'kn' && (
-                    <button onClick={() => handleTestVoice('kn-IN')} data-voice="st-test-voice-kn" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                    <button onClick={() => handleTestVoice('kn-IN')} data-voice="st-test-voice-kn" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">{tx("Test voice")}</button>
                   )}
                   {langItem.key === 'mr' && (
-                    <button onClick={() => handleTestVoice('mr-IN')} data-voice="st-test-voice-mr" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                    <button onClick={() => handleTestVoice('mr-IN')} data-voice="st-test-voice-mr" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">{tx("Test voice")}</button>
                   )}
                   {langItem.key === 'en' && (
-                    <button onClick={() => handleTestVoice('en-IN')} data-voice="st-test-voice-en" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">Test voice</button>
+                    <button onClick={() => handleTestVoice('en-IN')} data-voice="st-test-voice-en" className="px-2.5 py-1 bg-[#222] hover:bg-[#333] border border-[#444] rounded text-xs text-gray-200 transition font-mono">{tx("Test voice")}</button>
                   )}
                 </div>
               );
@@ -486,8 +516,8 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
         <div className="py-2 space-y-3">
           <div className="flex justify-between items-center">
             <div>
-              <span className="text-gray-200 font-medium text-sm block">22 Official Indian Languages Support Matrix:</span>
-              <span className="text-gray-400 text-[11px]">Bharatiya Samvidhan ki 22 bhashayein aur unki Zubaan capabilities.</span>
+              <span className="text-gray-200 font-medium text-sm block">{tx("22 Official Indian Languages Support Matrix:")}</span>
+              <span className="text-gray-400 text-[11px]">{tx("Bharatiya Samvidhan ki 22 bhashayein aur unki Zubaan capabilities.")}</span>
             </div>
             <button
               onClick={() => setShowMatrix(!showMatrix)}
@@ -503,14 +533,14 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
               <table className="w-full text-left text-xs font-mono text-gray-300 border-collapse">
                 <thead className="bg-[#0c0c0c] text-[10px] uppercase text-gray-400 border-b border-[#262626]">
                   <tr>
-                    <th className="p-2.5">Code</th>
-                    <th className="p-2.5">Bhasha (Language)</th>
-                    <th className="p-2.5">Lipi (Script)</th>
-                    <th className="p-2.5">Direction</th>
-                    <th className="p-2.5">STT Voice</th>
-                    <th className="p-2.5">TTS Voice</th>
-                    <th className="p-2.5">Number Words</th>
-                    <th className="p-2.5">Status</th>
+                    <th className="p-2.5">{tx("Code")}</th>
+                    <th className="p-2.5">{tx("Bhasha (Language)")}</th>
+                    <th className="p-2.5">{tx("Lipi (Script)")}</th>
+                    <th className="p-2.5">{tx("Direction")}</th>
+                    <th className="p-2.5">{tx("STT Voice")}</th>
+                    <th className="p-2.5">{tx("TTS Voice")}</th>
+                    <th className="p-2.5">{tx("Number Words")}</th>
+                    <th className="p-2.5">{tx("Status")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1f1f1f]">

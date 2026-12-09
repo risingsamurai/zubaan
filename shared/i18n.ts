@@ -706,7 +706,8 @@ export type VoiceAckKey =
   | 'filter' | 'search' | 'openOrder' | 'press' | 'readOut' | 'checking'
   | 'draftReady' | 'waitHaan' | 'notUnderstood' | 'notUnderstoodHint'
   | 'brainFallback' | 'stopped' | 'stepsSkipped' | 'noHistory' | 'notFound'
-  | 'riskCount' | 'toCollect' | 'whichOne';
+  | 'riskCount' | 'toCollect' | 'whichOne'
+  | 'langSwitched' | 'trySay' | 'orWord';
 
 export type VoiceAckLang = 'hi' | 'en' | 'kn' | 'mr';
 
@@ -738,6 +739,9 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} order risk mein (anumaan)',
     toCollect: 'Kul {n} rupaye baaki',
     whichOne: 'Kaun sa {name}?',
+    langSwitched: 'Ab Hindi mein baat',
+    trySay: 'Jaise: {name}',
+    orWord: 'ya',
   },
   en: {
     open: 'Opening {name}',
@@ -764,6 +768,9 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} orders may slip',
     toCollect: '{n} rupees to collect',
     whichOne: 'Which {name}?',
+    langSwitched: 'Now in English',
+    trySay: 'Try: {name}',
+    orWord: 'or',
   },
   kn: {
     open: '{name} ತೆರೆಯುತ್ತಿದ್ದೇನೆ',
@@ -790,6 +797,9 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} ಆರ್ಡರ್ ಅಪಾಯದಲ್ಲಿ (ಅಂದಾಜು)',
     toCollect: 'ಒಟ್ಟು {n} ರೂಪಾಯಿ ಬಾಕಿ',
     whichOne: 'ಯಾವ {name}?',
+    langSwitched: 'ಈಗ ಕನ್ನಡದಲ್ಲಿ',
+    trySay: 'ಹೀಗೆ ಹೇಳಿ: {name}',
+    orWord: 'ಅಥವಾ',
   },
   mr: {
     open: '{name} उघडत आहे',
@@ -816,6 +826,9 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} ऑर्डर धोक्यात (अंदाज)',
     toCollect: 'एकूण {n} रुपये बाकी',
     whichOne: 'कोणता {name}?',
+    langSwitched: 'आता मराठीत',
+    trySay: 'असे बोला: {name}',
+    orWord: 'किंवा',
   },
 };
 
@@ -1005,11 +1018,11 @@ export function linkUi(lang: string | null | undefined, key: LinkUiKey): string 
 // ─────────────────────────────────────────────────────────────
 export type HelpScreen =
   | 'home' | 'promise-ledger' | 'commitment-detail' | 'chainmind' | 'futuresight'
-  | 'visual-promise' | 'dispute-twin' | 'service-dna' | 'daily-hisaab' | 'settings' | 'guest';
+  | 'visual-promise' | 'dispute-twin' | 'service-dna' | 'daily-hisaab' | 'settings' | 'guest' | 'anuvaad';
 
 export const HELP_SCREENS: HelpScreen[] = [
   'home', 'promise-ledger', 'commitment-detail', 'chainmind', 'futuresight',
-  'visual-promise', 'dispute-twin', 'service-dna', 'daily-hisaab', 'settings', 'guest',
+  'visual-promise', 'dispute-twin', 'service-dna', 'daily-hisaab', 'settings', 'guest', 'anuvaad',
 ];
 
 export interface HelpContent { what: string[]; link?: string }
@@ -1026,6 +1039,7 @@ export const HELP_COMMANDS: Record<HelpScreen, string[]> = {
   'daily-hisaab': ['aaj ka hisaab', 'Sharma ji ne 500 diye', 'Promise Ledger kholo', 'peeche jao'],
   settings: ['gemini mode karo', 'classic mode karo', 'peeche jao'],
   guest: ['haan', 'nahi'],
+  anuvaad: ['anuvaad shuru karo', 'grahak ki bhasha kannada', 'bhasha palto', 'anuvaad band karo'],
 };
 
 const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
@@ -1040,6 +1054,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     'service-dna': { what: ['Grahak ki gaadi ya saamaan ki purani service.', 'Kya kaam hua, kitna kharch, agli service kab.'], link: 'Order ke andar "Service" row isi ko kholti hai.' },
     'daily-hisaab': { what: ['Kitna aaya, kitna baaki, kitna order hua.', 'Har payment ke baad turant badalta hai.'], link: 'Promise Ledger ke payment yahan judte hain.' },
     settings: { what: ['Dimaag ka mode chuniye: Gemini, Classic ya Auto.', 'Bina key ke Classic mode chalta hai.'] },
+    anuvaad: { what: ['Aap aur grahak baari-baari bolte hain; Gemini anuvaad karta hai aur bolta hai.', 'Rakam aur tareekh code check karta hai; gadbad ho to chetavni.', 'Kuch save nahi hota.'], link: 'Anuvaad check karein: yeh machine anuvaad hai.' },
     guest: { what: ['Dukaandar ne aapka order bheja hai.', 'Sahi ho to "Haan", galat ho to "Nahi" dabaiye ya boliye.'] },
   },
   en: {
@@ -1053,6 +1068,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     'service-dna': { what: ['Past service of a customer\'s vehicle or item.', 'Work done, cost and next service date.'], link: 'The "Service" row inside an order opens this.' },
     'daily-hisaab': { what: ['Collected, balance due and total booked.', 'Updates right after every payment.'], link: 'Payments from Promise Ledger land here.' },
     settings: { what: ['Choose the brain mode: Gemini, Classic or Auto.', 'Classic mode works without any key.'] },
+    anuvaad: { what: ['You and the customer take turns; Gemini translates and speaks it.', 'Code checks amounts and dates and warns if one is missing.', 'Nothing is saved.'], link: 'Check the translation: it is machine-made.' },
     guest: { what: ['The shop has sent you your order.', 'Tap or say "Haan" if it is right, "Nahi" if not.'] },
   },
   kn: {
@@ -1066,6 +1082,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     'service-dna': { what: ['ಗ್ರಾಹಕರ ವಾಹನದ ಹಳೆಯ ಸರ್ವೀಸ್.', 'ಕೆಲಸ, ಖರ್ಚು, ಮುಂದಿನ ಸರ್ವೀಸ್.'] },
     'daily-hisaab': { what: ['ಬಂದ ಹಣ, ಬಾಕಿ, ಒಟ್ಟು ಆರ್ಡರ್.', 'ಪ್ರತಿ ಪಾವತಿಯ ನಂತರ ತಕ್ಷಣ ಬದಲಾಗುತ್ತದೆ.'] },
     settings: { what: ['ಮೋಡ್ ಆಯ್ಕೆ: Gemini, Classic ಅಥವಾ Auto.', 'ಕೀ ಇಲ್ಲದೆ Classic ಮೋಡ್ ಕೆಲಸ ಮಾಡುತ್ತದೆ.'] },
+    anuvaad: { what: ['ನೀವು ಮತ್ತು ಗ್ರಾಹಕರು ಸರದಿಯಲ್ಲಿ ಮಾತನಾಡಿ; Gemini ಅನುವಾದಿಸಿ ಹೇಳುತ್ತದೆ.', 'ಮೊತ್ತ ಮತ್ತು ದಿನಾಂಕವನ್ನು ಕೋಡ್ ಪರಿಶೀಲಿಸುತ್ತದೆ.', 'ಏನನ್ನೂ ಉಳಿಸುವುದಿಲ್ಲ.'], link: 'ಅನುವಾದ ಪರಿಶೀಲಿಸಿ: ಇದು ಯಂತ್ರ ಅನುವಾದ.' },
     guest: { what: ['ಅಂಗಡಿಯವರು ನಿಮ್ಮ ಆರ್ಡರ್ ಕಳುಹಿಸಿದ್ದಾರೆ.', 'ಸರಿಯಾಗಿದ್ದರೆ "ಹಾಂ", ಇಲ್ಲದಿದ್ದರೆ "ಇಲ್ಲ".'] },
   },
   mr: {
@@ -1079,6 +1096,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     'service-dna': { what: ['ग्राहकाच्या वाहनाची जुनी सर्व्हिस.', 'काम, खर्च, पुढची सर्व्हिस.'] },
     'daily-hisaab': { what: ['आलेले पैसे, बाकी, एकूण ऑर्डर.', 'प्रत्येक पेमेंटनंतर लगेच बदलते.'] },
     settings: { what: ['मोड निवडा: Gemini, Classic किंवा Auto.', 'की शिवाय Classic मोड चालतो.'] },
+    anuvaad: { what: ['तुम्ही आणि ग्राहक आळीपाळीने बोला; Gemini भाषांतर करून बोलते.', 'रक्कम आणि तारीख कोड तपासतो; चूक असल्यास सूचना.', 'काहीही जतन होत नाही.'], link: 'भाषांतर तपासा: हे यंत्र भाषांतर आहे.' },
     guest: { what: ['दुकानदाराने तुमचा ऑर्डर पाठवला आहे.', 'बरोबर असेल तर "हो", नाहीतर "नाही".'] },
   },
 };
@@ -1107,4 +1125,119 @@ export function helpLabel(lang: string | null | undefined, key: HelpLabelKey): s
 export function helpSpoken(lang: string | null | undefined, screen: HelpScreen): string {
   const c = helpContent(lang, screen);
   return [...c.what, c.link || ''].filter(Boolean).join(' ');
+}
+
+// ─────────────────────────────────────────────────────────────
+// Ask your shop: spoken answers. Slots are filled by code (names, amounts, dates, counts).
+// kn/mr unreviewed. Banned words: proof, legally binding, guaranteed, will.
+// ─────────────────────────────────────────────────────────────
+export type AskKey =
+  | 'balanceOne' | 'balanceZero' | 'noCustomer' | 'whichCustomer' | 'dueSome' | 'dueNone'
+  | 'earnings' | 'statusLine' | 'noOrder' | 'riskSome' | 'riskNone' | 'disputesSome' | 'disputesNone'
+  | 'openHint' | 'andMore' | 'range.today' | 'range.tomorrow' | 'range.this_week' | 'range.this_month' | 'range.all'
+  | 'status.private_note' | 'status.confirmed' | 'status.disputed' | 'status.delivered' | 'status.draft' | 'noDate'
+  | 'title.customer_balance' | 'title.orders_due' | 'title.earnings' | 'title.order_status' | 'title.at_risk_orders' | 'title.open_disputes';
+
+export const ASK_UNREVIEWED: VoiceAckLang[] = ['kn', 'mr'];
+
+const ASK: Record<VoiceAckLang, Record<AskKey, string>> = {
+  hi: {
+    balanceOne: '{name} ka {amount} rupaye baaki hai',
+    balanceZero: '{name} ka kuch baaki nahi hai',
+    noCustomer: '{name} naam ka koi grahak nahi mila',
+    whichCustomer: 'Kaunse {name}? {options}',
+    dueSome: '{range} {n} order dene hain: {names}',
+    dueNone: '{range} koi order dena nahi hai',
+    earnings: '{range} {amount} rupaye jama hue',
+    statusLine: '{name} ka order: {status}, delivery {date}, baaki {amount} rupaye',
+    noOrder: '{name} ka koi order nahi mila',
+    riskSome: '{n} order risk mein ho sakte hain (anumaan): {names}',
+    riskNone: 'Koi order risk mein nahi dikh raha',
+    disputesSome: '{n} jhagde khule hain: {names}',
+    disputesNone: 'Koi jhagda khula nahi hai',
+    openHint: 'Kholne ke liye "kholo" boliye',
+    andMore: 'aur {n}',
+    'range.today': 'Aaj', 'range.tomorrow': 'Kal', 'range.this_week': 'Is hafte', 'range.this_month': 'Is mahine', 'range.all': 'Ab tak',
+    'status.private_note': 'grahak ki pushti baaki', 'status.confirmed': 'dono ne maana', 'status.disputed': 'jhagda khula',
+    'status.delivered': 'de diya', 'status.draft': 'draft', noDate: 'tay nahi',
+    'title.customer_balance': 'Grahak ka baaki', 'title.orders_due': 'Dene wale order', 'title.earnings': 'Jama hua',
+    'title.order_status': 'Order ka haal', 'title.at_risk_orders': 'Risk mein order (anumaan)', 'title.open_disputes': 'Khule jhagde',
+  },
+  en: {
+    balanceOne: '{name} owes {amount} rupees',
+    balanceZero: '{name} owes nothing',
+    noCustomer: 'No customer named {name}',
+    whichCustomer: 'Which {name}? {options}',
+    dueSome: '{n} orders due {range}: {names}',
+    dueNone: 'No orders due {range}',
+    earnings: '{amount} rupees collected {range}',
+    statusLine: "{name}'s order: {status}, delivery {date}, {amount} rupees due",
+    noOrder: 'No order found for {name}',
+    riskSome: '{n} orders may be at risk (anumaan): {names}',
+    riskNone: 'No order looks at risk',
+    disputesSome: '{n} open disputes: {names}',
+    disputesNone: 'No open disputes',
+    openHint: 'Say "kholo" to open it',
+    andMore: 'and {n} more',
+    'range.today': 'today', 'range.tomorrow': 'tomorrow', 'range.this_week': 'this week', 'range.this_month': 'this month', 'range.all': 'so far',
+    'status.private_note': 'waiting for the customer', 'status.confirmed': 'agreed by both', 'status.disputed': 'disputed',
+    'status.delivered': 'delivered', 'status.draft': 'draft', noDate: 'not set',
+    'title.customer_balance': 'Customer balance', 'title.orders_due': 'Orders due', 'title.earnings': 'Collected',
+    'title.order_status': 'Order status', 'title.at_risk_orders': 'Orders at risk (anumaan)', 'title.open_disputes': 'Open disputes',
+  },
+  kn: {
+    balanceOne: '{name} ಅವರ {amount} ರೂಪಾಯಿ ಬಾಕಿ ಇದೆ',
+    balanceZero: '{name} ಅವರದು ಏನೂ ಬಾಕಿ ಇಲ್ಲ',
+    noCustomer: '{name} ಎಂಬ ಗ್ರಾಹಕರು ಸಿಗಲಿಲ್ಲ',
+    whichCustomer: 'ಯಾವ {name}? {options}',
+    dueSome: '{range} {n} ಆರ್ಡರ್ ಕೊಡಬೇಕು: {names}',
+    dueNone: '{range} ಯಾವ ಆರ್ಡರ್ ಕೊಡಬೇಕಿಲ್ಲ',
+    earnings: '{range} {amount} ರೂಪಾಯಿ ಬಂದಿದೆ',
+    statusLine: '{name} ಅವರ ಆರ್ಡರ್: {status}, ಡೆಲಿವರಿ {date}, ಬಾಕಿ {amount} ರೂಪಾಯಿ',
+    noOrder: '{name} ಅವರ ಆರ್ಡರ್ ಸಿಗಲಿಲ್ಲ',
+    riskSome: '{n} ಆರ್ಡರ್ ಅಪಾಯದಲ್ಲಿರಬಹುದು (ಅಂದಾಜು): {names}',
+    riskNone: 'ಯಾವ ಆರ್ಡರ್ ಅಪಾಯದಲ್ಲಿ ಕಾಣುತ್ತಿಲ್ಲ',
+    disputesSome: '{n} ವಿವಾದಗಳು ತೆರೆದಿವೆ: {names}',
+    disputesNone: 'ಯಾವ ವಿವಾದವೂ ತೆರೆದಿಲ್ಲ',
+    openHint: 'ತೆರೆಯಲು "ತೆರೆಯಿರಿ" ಎನ್ನಿ',
+    andMore: 'ಮತ್ತು {n}',
+    'range.today': 'ಇಂದು', 'range.tomorrow': 'ನಾಳೆ', 'range.this_week': 'ಈ ವಾರ', 'range.this_month': 'ಈ ತಿಂಗಳು', 'range.all': 'ಇಲ್ಲಿಯವರೆಗೆ',
+    'status.private_note': 'ಗ್ರಾಹಕರ ಒಪ್ಪಿಗೆ ಬಾಕಿ', 'status.confirmed': 'ಇಬ್ಬರೂ ಒಪ್ಪಿದ್ದಾರೆ', 'status.disputed': 'ವಿವಾದ ತೆರೆದಿದೆ',
+    'status.delivered': 'ಕೊಟ್ಟಾಗಿದೆ', 'status.draft': 'ಕರಡು', noDate: 'ನಿಗದಿಯಾಗಿಲ್ಲ',
+    'title.customer_balance': 'ಗ್ರಾಹಕರ ಬಾಕಿ', 'title.orders_due': 'ಕೊಡಬೇಕಾದ ಆರ್ಡರ್', 'title.earnings': 'ಬಂದ ಹಣ',
+    'title.order_status': 'ಆರ್ಡರ್ ಸ್ಥಿತಿ', 'title.at_risk_orders': 'ಅಪಾಯದ ಆರ್ಡರ್ (ಅಂದಾಜು)', 'title.open_disputes': 'ತೆರೆದ ವಿವಾದಗಳು',
+  },
+  mr: {
+    balanceOne: '{name} यांचे {amount} रुपये बाकी आहेत',
+    balanceZero: '{name} यांचे काहीही बाकी नाही',
+    noCustomer: '{name} नावाचा ग्राहक सापडला नाही',
+    whichCustomer: 'कोणते {name}? {options}',
+    dueSome: '{range} {n} ऑर्डर द्यायच्या आहेत: {names}',
+    dueNone: '{range} कोणतीही ऑर्डर द्यायची नाही',
+    earnings: '{range} {amount} रुपये जमा झाले',
+    statusLine: '{name} यांची ऑर्डर: {status}, डिलिव्हरी {date}, बाकी {amount} रुपये',
+    noOrder: '{name} यांची ऑर्डर सापडली नाही',
+    riskSome: '{n} ऑर्डर धोक्यात असू शकतात (अंदाज): {names}',
+    riskNone: 'कोणतीही ऑर्डर धोक्यात दिसत नाही',
+    disputesSome: '{n} वाद चालू आहेत: {names}',
+    disputesNone: 'कोणताही वाद चालू नाही',
+    openHint: 'उघडण्यासाठी "उघडा" बोला',
+    andMore: 'आणि {n}',
+    'range.today': 'आज', 'range.tomorrow': 'उद्या', 'range.this_week': 'या आठवड्यात', 'range.this_month': 'या महिन्यात', 'range.all': 'आतापर्यंत',
+    'status.private_note': 'ग्राहकाची पुष्टी बाकी', 'status.confirmed': 'दोघांनी मान्य केले', 'status.disputed': 'वाद चालू',
+    'status.delivered': 'दिली', 'status.draft': 'मसुदा', noDate: 'ठरलेली नाही',
+    'title.customer_balance': 'ग्राहकाची बाकी', 'title.orders_due': 'द्यायच्या ऑर्डर', 'title.earnings': 'जमा',
+    'title.order_status': 'ऑर्डर स्थिती', 'title.at_risk_orders': 'धोक्यातील ऑर्डर (अंदाज)', 'title.open_disputes': 'चालू वाद',
+  },
+};
+
+/** An answer line from its template; every {slot} is filled by code. */
+export function askText(lang: string | null | undefined, key: AskKey, vars: Record<string, string | number> = {}): string {
+  const l = voiceAckLang(lang);
+  const tpl = ASK[l][key] ?? ASK.hi[key];
+  return tpl.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ''));
+}
+
+export function allAskTemplates(): Array<{ lang: VoiceAckLang; key: AskKey; text: string }> {
+  return (Object.keys(ASK) as VoiceAckLang[]).flatMap((lang) => (Object.keys(ASK[lang]) as AskKey[]).map((key) => ({ lang, key, text: ASK[lang][key] })));
 }

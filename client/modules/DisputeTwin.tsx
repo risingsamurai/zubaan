@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDataChanged } from '../voice/dataChanged.js';
 import { linkUi } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 function versionRows(json: string | null | undefined): Array<[string, string]> {
   try {
@@ -37,18 +38,18 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div className="bg-[#16213e] border border-[#0f3460] p-4 rounded-xl flex justify-between items-center">
         <div>
-          <h2 className="text-lg font-bold text-white">DisputeTwin (Version Conflict & Resolution)</h2>
+          <h2 className="text-lg font-bold text-white">{tx("DisputeTwin (Version Conflict & Resolution)")}</h2>
           <p className="text-xs text-gray-400 mt-1">
-            Zubaan kabhi faisla nahi karta ki kaun sahi hai — dono accounts aamne-saamne dikhata hai.
+            {tx("Zubaan kabhi faisla nahi karta ki kaun sahi hai — dono accounts aamne-saamne dikhata hai.")}
           </p>
         </div>
         <span className="text-xs bg-[#1a1a2e] px-3 py-1.5 rounded border border-[#0f3460] text-amber-400 font-mono">
-          Open: {disputes.filter((d) => d.status === 'open').length}
+          {tx("Open:")}{' '}{disputes.filter((d) => d.status === 'open').length}
         </span>
       </div>
 
       <div className="bg-[#16213e] border border-[#0f3460] p-3 rounded-xl flex items-center justify-between text-xs text-gray-300">
-        <span className="font-semibold text-[#e94560]">Bolo (Voice commands):</span>
+        <span className="font-semibold text-[#e94560]">{tx("Bolo (Voice commands):")}</span>
         <span>"Gupta ji ka dispute dikhao"</span>
         <span>"resolution propose karo"</span>
         <span>"dispute band karo"</span>
@@ -56,13 +57,13 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
 
       {disputes.length === 0 ? (
         <div className="bg-[#16213e] border border-[#0f3460] p-8 text-center rounded-xl text-gray-400 text-sm">
-          Koi active dispute nahi hai. Sabhi commitments par dono paksh sehmat hain.
+          {tx("Koi active dispute nahi hai. Sabhi commitments par dono paksh sehmat hain.")}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Dispute List */}
           <div className="bg-[#16213e] border border-[#0f3460] rounded-xl p-4 space-y-2">
-            <span className="text-xs text-gray-400 uppercase font-bold">Dispute Cases</span>
+            <span className="text-xs text-gray-400 uppercase font-bold">{tx("Dispute Cases")}</span>
             {disputes.map((d) => (
               <button
                 key={d.id}
@@ -75,7 +76,7 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
                 }`}
               >
                 <div className="font-bold">{d.customer_name || `Commitment #${d.commitment_id}`}</div>
-                <div className="text-[11px] text-gray-400 mt-1">Status: {d.status}</div>
+                <div className="text-[11px] text-gray-400 mt-1">{tx("Status:")}{' '}{d.status}</div>
               </button>
             ))}
           </div>
@@ -85,7 +86,7 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
             <div className="md:col-span-2 bg-[#16213e] border border-[#0f3460] rounded-xl p-5 space-y-4">
               <div className="flex justify-between items-center pb-3 border-b border-[#0f3460]">
                 <h3 className="font-bold text-white text-sm">
-                  Side-by-Side Account: {selectedDispute.customer_name}
+                  {tx("Side-by-Side Account:")}{' '}{selectedDispute.customer_name}
                 </h3>
                 <span className="text-xs px-2 py-0.5 rounded bg-red-950 text-red-300 border border-red-500/40 uppercase">
                   {selectedDispute.status}
@@ -145,7 +146,7 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
                   data-voice="dt-close"
                   className="px-3 py-1.5 bg-[#2ecc71] hover:bg-[#27ae60] text-white font-bold rounded"
                 >
-                  Dispute Band Karo (Resolve)
+                  {tx("Dispute Band Karo (Resolve)")}
                 </button>
               </div>
             </div>

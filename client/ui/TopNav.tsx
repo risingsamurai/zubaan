@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Language } from '@zubaan/shared';
+import { tx } from '@zubaan/shared';
 
 interface TopNavProps {
   language: Language;
@@ -39,7 +40,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       <div className="flex items-center space-x-3">
         <span className="text-xl font-light tracking-[-0.03em] text-[#FAFAFA]">Zubaan</span>
         {isSessionActive && (
-          <span className="w-2 h-2 rounded-full bg-[#F5A524] animate-pulse" title="Voice Session Active" />
+          <span className="w-2 h-2 rounded-full bg-[#F5A524] animate-pulse" title={tx("Voice Session Active")} />
         )}
 
         {/* Brain Chip (Section 10 & Requirement 1) */}
@@ -94,7 +95,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Speech Provider Chip */}
         <span className="hidden sm:inline-block px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-gray-400">
-          Provider: {activeProvider}
+          {tx("Provider:")}{' '}{activeProvider}
         </span>
 
         {/* Hotkey hint */}
@@ -127,7 +128,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             data-voice="global-trace"
             className="px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-emerald-400 hover:bg-[#1a1a1a] transition"
           >
-            Trace
+            {tx("Trace")}
           </button>
         )}
       </div>
