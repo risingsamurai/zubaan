@@ -59,3 +59,4 @@ export type { Deal, DealSpan, DealSpeaker, DealQuestion, DealFieldName, DealText
 export { canMove as panchCanMove, PANCH_STATES, PANCH_SIDE_SECONDS, PANCH_HAAN_SECONDS, PANCH_SESSION_MINUTES, DEFAULT_PANCH_POLICY, PanchPolicySchema, concessionLimit, PANCH_TOPICS, PanchClaimSchema, PanchClaimsSchema, claimsFromStatements, topicOf, parseClaims, assess as panchAssess, buildOptions as panchOptions, detectPanchCommand, panchText, panchLang, findingLine, optionLine, optionsSpeech, allPanchTemplates, PANCH_BANNED, PANCH_UNREVIEWED, inrText } from './panch.js';
 export type { PanchState, PanchPolicy, PanchTopic, PanchSide, PanchClaim, ParsedClaim, PanchRecord, IntegrityCode, Finding, Assessment, OptionKind, PanchOption, PanchCommand, PanchLang, PanchKey } from './panch.js';
 export { readbackFor, readbackScript, readbackMoney, readbackDate, specDetails, serviceDetails } from './readback.js';
+export * from './liveVoice.js';
