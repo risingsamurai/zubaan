@@ -13,6 +13,7 @@ type Line = { who: 'ai' | 'them'; text: string };
 interface CallView {
   id: number; contact_name: string; phone_masked: string; intent: 'ask' | 'tell'; topic: string; status: string; live: boolean; ended: boolean;
   transcript: Line[]; answer_text: string | null; answer_date_text: string | null; dependency_name: string | null; ripple_status: string | null; error_code: string | null;
+  answered_at: string | null; ended_at: string | null; limit_seconds: number;
 }
 interface CallErr { error: string; message: string; next_step: string; fallback: { whatsapp: string } | null }
 
@@ -21,6 +22,10 @@ const STATUS_KEY: Record<string, Parameters<typeof callText>[1]> = {
   busy: 'busy', failed: 'failed', timeout: 'timeout', hung_up: 'hungUp', cancelled: 'cancelled', expired: 'expired',
 };
 const YES = 'haan';
+function elapsed(from: string | null, to: string | null, fixed?: number): string {
+  const sec = fixed ?? Math.max(0, Math.floor(((to ? Date.parse(to) : Date.now()) - Date.parse(from || '')) / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
 const NO = 'nahi';
 
 export const CallCard: React.FC<{ language: string }> = ({ language }) => {
@@ -29,6 +34,7 @@ export const CallCard: React.FC<{ language: string }> = ({ language }) => {
   const [answerLine, setAnswerLine] = useState<string | null>(null);
   const [error, setError] = useState<CallErr | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [, setTick] = useState(0);
   const planRef = useRef<{ id: number; token: string } | null>(null);
   const announcedRef = useRef<Set<number>>(new Set());
   const offeredRef = useRef<Set<number>>(new Set());
@@ -71,6 +77,12 @@ export const CallCard: React.FC<{ language: string }> = ({ language }) => {
   }, [offerRipple]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  // the timer only re-renders; the start time and the limit come from the server
+  useEffect(() => {
+    if (!call?.live || !call.answered_at) return;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [call?.live, call?.answered_at]);
   useDataChanged(refresh);
 
   const handle = useCallback(async (text: string, proposalPending: boolean): Promise<CallReply | null> => {
@@ -148,7 +160,11 @@ export const CallCard: React.FC<{ language: string }> = ({ language }) => {
       {call && !error && (
         <>
           <div className="text-zinc-400">{call.intent === 'ask' ? '?' : '→'} "{call.topic}"</div>
-          <div data-testid="call-status">{callText(L, 'statusLabel')}: <span className="text-zinc-100">{statusText}</span></div>
+          <div data-testid="call-status">{callText(L, 'statusLabel')}: <span className="text-zinc-100">{statusText}</span>
+            {call.answered_at && (call.live || call.ended_at) && (
+              <span className="ml-2 font-mono text-zinc-400" data-testid="call-timer">{elapsed(call.answered_at, call.live ? null : call.ended_at)} / {elapsed(null, null, call.limit_seconds)}</span>
+            )}
+          </div>
           {call.status === 'planned' && (
             <div className="flex gap-2">
               <button type="button" data-voice="call-dial-yes" className={btn} onClick={() => tap(YES)}>{tx('Haan')}</button>

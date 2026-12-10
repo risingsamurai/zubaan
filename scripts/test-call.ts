@@ -165,6 +165,8 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[data-testid="call-card"]')?.getAttribute('data-status') === 'in_progress', null, { timeout: 8000 }).catch(() => {});
     check('card shows the call in progress', (await card.getAttribute('data-status')) === 'in_progress');
     check('"Call band karo" button while live', (await page.locator('[data-voice="call-hangup"]').count()) === 1);
+    const timer = await page.locator('[data-testid="call-timer"]').innerText().catch(() => '');
+    check('timer shows elapsed time against the 90 s limit', /^\d:\d\d \/ 1:30$/.test(timer), timer);
     check('Gemini Live: setup with only record_answer + end_call, hi-IN', JSON.stringify(live.setup?.msg?.tools?.[0]?.functionDeclarations?.map((f: any) => f.name)) === '["record_answer","end_call"]' && live.setup?.msg?.speechConfig?.languageCode === 'hi-IN');
     check('Gemini Live key passed server-side only (not in page)', /key=mock-key-not-real/.test(live.setup?.url || '') && !(await page.content()).includes('mock-key-not-real'));
 

@@ -406,7 +406,8 @@ export function publicCall(row: CallRow) {
     status: row.status, live: LIVE_STATES.includes(row.status), ended: END_STATES.includes(row.status), transcript,
     answer_text: row.answer_text, answer_date: row.answer_date, answer_date_text: row.answer_date ? callDateText(row.answer_date, row.lang) : null,
     dependency_name: dep?.name || null, dependency_expected: dep?.expected_date || null,
-    ripple_status: row.ripple_status, error_code: row.error_code, created_at: row.created_at, ended_at: row.ended_at,
+    ripple_status: row.ripple_status, error_code: row.error_code, created_at: row.created_at, answered_at: row.answered_at, ended_at: row.ended_at,
+    limit_seconds: CALL_MAX_SECONDS,
   };
 }
 
