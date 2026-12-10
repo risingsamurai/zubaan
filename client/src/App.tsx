@@ -2136,7 +2136,7 @@ export const App: React.FC = () => {
 
       {/* Typed Command Box for voice fallback and test automation */}
       <div className="bg-[#0f0f0f] border-b border-[#1f1f1f] px-6 md:px-12 py-2 flex items-center gap-3">
-        <span className="text-xs text-gray-500 font-mono hidden sm:inline">{tx("Awaaz ya Command:")}</span>
+        <span className="text-xs text-gray-400 font-mono hidden sm:inline">{tx("Awaaz ya Command:")}</span>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -2217,7 +2217,7 @@ export const App: React.FC = () => {
                   const statLabel = f.stat === 'open' ? tx("Open promises") : f.stat === 'risk' ? tx("Items at risk (anumaan)") : f.stat === 'collect' ? tx("To collect") : f.stat === 'week' ? tx("Due this week") : '';
                   return (
                     <article key={f.id} data-testid="home-feature-card" data-feature={f.id} data-status={f.status}
-                      className={`z-card flex flex-col gap-2 p-4 ${ready ? '' : 'opacity-55 grayscale'}`}>
+                      className={`z-card flex flex-col gap-2 p-4 ${ready ? '' : 'grayscale border-dashed'}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 text-base font-semibold text-[var(--z-text,#F1F5F9)]"><span aria-hidden="true" className="text-xl">{f.icon}</span>{f.name}</div>
                         <span className={`z-tag ${ready ? 'z-tag-ok' : ''}`}>{ready ? tx("Working") : tx("In progress")}</span>

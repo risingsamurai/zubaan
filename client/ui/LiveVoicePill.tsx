@@ -97,7 +97,7 @@ export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: m
       )}
 
       {engineText && state !== 'ended' && (
-        <span className="font-mono text-xs uppercase tracking-wider text-white/45 whitespace-nowrap hidden sm:inline">{engineText}</span>
+        <span className="font-mono text-xs uppercase tracking-wider text-white/60 whitespace-nowrap hidden sm:inline">{engineText}</span>
       )}
 
       {(state === 'listening' || state === 'waiting-haan') && onCancel && (
@@ -138,7 +138,7 @@ export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: m
           onClick={onEnd}
           data-voice="voice-pill-end"
           aria-label={tx('Session band karo')}
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF5D22] hover:bg-[#ff7240] text-white font-mono text-xs font-semibold uppercase cursor-pointer focus:outline-none focus:ring-1 focus:ring-white"
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF5D22] hover:bg-[#ff7240] text-[#0A0A0A] font-mono text-xs font-semibold uppercase cursor-pointer focus:outline-none focus:ring-1 focus:ring-white"
         >
           <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M10.7 13.3a16 16 0 0 0 3.4 2.6l1.3-1.3a2 2 0 0 1 2.1-.5c.8.3 1.7.5 2.6.6a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.5 2.1L7.9 9.7M22 2L2 22" />

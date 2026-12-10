@@ -82,7 +82,7 @@ export const IntelligenceLayer: React.FC<IntelligenceLayerProps> = ({
               <div className="flex flex-col items-end">
                 <span
                   className={`text-xl md:text-2xl font-light tracking-tight leading-none transition-colors duration-250 ${
-                    isSelected ? 'text-[#0A0A0A]' : 'text-[#1E1E1E]'
+                    isSelected ? 'text-[#0A0A0A]' : 'text-[#D4D4D4]'
                   }`}
                 >
                   {row.giantValue}
