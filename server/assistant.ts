@@ -1,5 +1,5 @@
 import { db } from './db.js';
-import { numberToHindiWords, numberToWords } from '@zubaan/shared';
+import { numberToHindiWords, numberToWords, readbackFor } from '@zubaan/shared';
 
 export interface ProposalPayload {
   kind?: string;
@@ -127,6 +127,9 @@ function localizedReadback(kind: string, payload: ProposalPayload, lang: Readbac
 }
 
 export function generateReadbackText(kind: string, payload: ProposalPayload, lang?: string | null): string {
+  // Hindi and English: shared one-script templates that name exactly what will be saved (shared/readback.ts)
+  const shared = readbackFor(kind, payload, lang);
+  if (shared) return shared;
   const rbLang = normalizeReadbackLang(lang);
   if (rbLang !== 'hi') {
     const localized = localizedReadback(kind, payload, rbLang);
