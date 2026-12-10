@@ -330,6 +330,20 @@ export const UI_TEXT: Record<string, [en: string, kn: string, mr: string]> = {
   '💬 WhatsApp Kholo': ['💬 Open WhatsApp', '💬 WhatsApp ತೆರೆಯಿರಿ', '💬 WhatsApp उघडा'],
   '💬 WhatsApp Kholo (Send to': ['💬 Open WhatsApp (send to', '💬 WhatsApp ತೆರೆಯಿರಿ (ಕಳುಹಿಸಿ', '💬 WhatsApp उघडा (पाठवा'],
   '📋 Link Copy Karo': ['📋 Copy link', '📋 ಲಿಂಕ್ ನಕಲಿಸಿ', '📋 लिंक कॉपी करा'],
+  // Bottom voice pill (LiveVoicePill)
+  'Sun rahi hoon': ['Listening', 'ಕೇಳುತ್ತಿದ್ದೇನೆ', 'ऐकत आहे'],
+  'Soch rahi hoon': ['Thinking', 'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ', 'विचार करत आहे'],
+  'Bol rahi hoon': ['Speaking', 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ', 'बोलत आहे'],
+  'Haan ka intezaar': ['Waiting for haan', 'ಹೌದು ಗಾಗಿ ಕಾಯುತ್ತಿದೆ', 'होयची वाट पाहत आहे'],
+  'Session khatam': ['Ended', 'ಮುಗಿಯಿತು', 'संपले'],
+  'Mic band hai': ['Mic off', 'ಮೈಕ್ ಆಫ್', 'माइक बंद'],
+  'Mic band karo': ['Mute mic', 'ಮೈಕ್ ಆಫ್ ಮಾಡಿ', 'माइक बंद करा'],
+  'Mic chalu karo': ['Unmute mic', 'ಮೈಕ್ ಆನ್ ಮಾಡಿ', 'माइक चालू करा'],
+  'Session band karo': ['End session', 'ಸೆಷನ್ ಮುಗಿಸಿ', 'सत्र संपवा'],
+  'End': ['End', 'ಮುಗಿಸಿ', 'संपवा'],
+  'Gemini awaaz': ['Gemini voice', 'Gemini ಧ್ವನಿ', 'Gemini आवाज'],
+  'Browser awaaz': ['Browser voice', 'ಬ್ರೌಸರ್ ಧ್ವನಿ', 'ब्राउझर आवाज'],
+  'Jod rahi hoon': ['Connecting', 'ಸಂಪರ್ಕಿಸುತ್ತಿದೆ', 'जोडत आहे'],
 };
 
 let currentUiLang: UiLang = 'hi';

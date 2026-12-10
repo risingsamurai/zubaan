@@ -1,0 +1,125 @@
+// client/ui/LiveVoicePill.tsx — the bottom voice pill ("BOL RAHI HOON · mic · END"), shared by every
+// screen that runs the owner's voice session. Same look as ChalkTalk's pill (VOICE_WORKFLOW.md §4),
+// with Zubaan's five states. It has no position of its own: the parent places it (fixed at the bottom
+// of the main app, or under a mascot/illustration elsewhere).
+import React, { useEffect, useState } from 'react';
+import { tx, type PillState } from '@zubaan/shared';
+
+export interface LiveVoicePillProps {
+  state: PillState;
+  /** 0..1, from the live mic (bars move only while listening). */
+  micLevel?: number;
+  micMuted?: boolean;
+  /** 'live' = Gemini voice, 'browser' = device voice fallback, 'connecting' while Gemini starts. */
+  engine?: 'live' | 'browser' | 'connecting' | 'off';
+  onToggleMic?: () => void;
+  onEnd?: () => void;
+  /** Instead of micLevel: a source the pill subscribes to (keeps the parent from re-rendering per frame). */
+  micLevelSource?: { subscribeMicLevel: (fn: (level: number) => void) => () => void } | null;
+}
+
+const LABEL: Record<PillState, string> = {
+  listening: 'Sun rahi hoon',
+  thinking: 'Soch rahi hoon',
+  speaking: 'Bol rahi hoon',
+  'waiting-haan': 'Haan ka intezaar',
+  ended: 'Session khatam',
+};
+
+const DOT: Record<PillState, string> = {
+  listening: 'bg-[#94A3B8]',
+  thinking: 'bg-[#F5B841] animate-pulse',
+  speaking: 'bg-[#4ADE80] animate-pulse',
+  'waiting-haan': 'bg-[#F5B841] animate-pulse',
+  ended: 'bg-[#64748B]',
+};
+
+export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: micLevelProp = 0, micMuted = false, engine = 'off', onToggleMic, onEnd, micLevelSource }) => {
+  const [subscribedLevel, setSubscribedLevel] = useState(0);
+  useEffect(() => {
+    if (!micLevelSource) return;
+    let last = -1;
+    return micLevelSource.subscribeMicLevel((l) => {
+      const q = Math.round(l * 10) / 10; // re-render only when the meter would change
+      if (q !== last) { last = q; setSubscribedLevel(q); }
+    });
+  }, [micLevelSource]);
+  const micLevel = micLevelSource ? subscribedLevel : micLevelProp;
+  const label = micMuted && (state === 'listening' || state === 'waiting-haan') ? 'Mic band hai' : LABEL[state];
+  const dot = state === 'listening' && !micMuted && micLevel > 0.1 ? 'bg-[#FF5D22]' : DOT[state];
+  const engineText = engine === 'live' ? tx('Gemini awaaz') : engine === 'browser' ? tx('Browser awaaz') : engine === 'connecting' ? tx('Jod rahi hoon') : '';
+
+  return (
+    <div
+      data-pill-state={state}
+      data-pill-engine={engine}
+      role="status"
+      aria-live="polite"
+      className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0D1520] text-[#FFFFFF] shadow-md select-none"
+    >
+      <span className={`w-2 h-2 rounded-full ${dot}`} />
+      <span className="font-mono text-[10px] uppercase tracking-wider font-semibold whitespace-nowrap">{tx(label)}</span>
+
+      {state === 'listening' && !micMuted && (
+        <span className="inline-flex items-end gap-[2px] h-2.5" aria-hidden="true">
+          {[0.1, 0.3, 0.55, 0.8].map((thresh, i) => (
+            <span key={i} className={`w-[2.5px] rounded-[1px] transition-all ${micLevel >= thresh ? 'bg-[#FF5D22] h-2.5' : 'bg-white/25 h-1'}`} />
+          ))}
+        </span>
+      )}
+      {state === 'thinking' && (
+        <span className="inline-flex items-center gap-[3px] h-2.5" aria-hidden="true">
+          {[0, 150, 300].map((d) => (
+            <span key={d} className="w-[3px] h-[3px] rounded-full bg-white/70 animate-bounce" style={{ animationDelay: `${d}ms` }} />
+          ))}
+        </span>
+      )}
+      {state === 'speaking' && (
+        <span className="inline-flex items-end gap-[2px] h-2.5" aria-hidden="true">
+          {[0, 120, 240, 360].map((d) => (
+            <span key={d} className="w-[2.5px] h-2.5 rounded-[1px] bg-[#4ADE80] animate-pulse" style={{ animationDelay: `${d}ms` }} />
+          ))}
+        </span>
+      )}
+
+      {engineText && state !== 'ended' && (
+        <span className="font-mono text-[9px] uppercase tracking-wider text-white/45 whitespace-nowrap hidden sm:inline">{engineText}</span>
+      )}
+
+      {state !== 'ended' && onToggleMic && (
+        <button
+          type="button"
+          onClick={onToggleMic}
+          data-voice="voice-pill-mic"
+          aria-label={micMuted ? tx('Mic chalu karo') : tx('Mic band karo')}
+          title={micMuted ? tx('Mic chalu karo') : tx('Mic band karo')}
+          className="p-1 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer focus:outline-none focus:ring-1 focus:ring-white"
+        >
+          {micMuted ? (
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 2l20 20M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.7M19 11a7 7 0 0 1-1.2 3.9M5 11a7 7 0 0 0 11 5.7M12 18v4" />
+            </svg>
+          ) : (
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v4" />
+            </svg>
+          )}
+        </button>
+      )}
+      {state !== 'ended' && onEnd && (
+        <button
+          type="button"
+          onClick={onEnd}
+          data-voice="voice-pill-end"
+          aria-label={tx('Session band karo')}
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF5D22] hover:bg-[#ff7240] text-white font-mono text-[10px] font-semibold uppercase cursor-pointer focus:outline-none focus:ring-1 focus:ring-white"
+        >
+          <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10.7 13.3a16 16 0 0 0 3.4 2.6l1.3-1.3a2 2 0 0 1 2.1-.5c.8.3 1.7.5 2.6.6a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.5 2.1L7.9 9.7M22 2L2 22" />
+          </svg>
+          {tx('End')}
+        </button>
+      )}
+    </div>
+  );
+};

@@ -239,6 +239,22 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'global-mic',
   },
   {
+    id: 'global.voice-pill-mic',
+    labels: { en: 'Mute / unmute mic', hi: 'माइक बंद/चालू करो' },
+    aliases: ['mic mute karo', 'mute mic', 'unmute mic', 'mic chalu karo'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'voice-pill-mic',
+  },
+  {
+    id: 'global.voice-pill-end',
+    labels: { en: 'End voice session', hi: 'सेशन खत्म करो' },
+    aliases: ['end session', 'session khatam karo', 'session end karo'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'voice-pill-end',
+  },
+  {
     id: 'global.trace',
     labels: { en: 'Voice Trace Panel', hi: 'ट्रेस पैनल खोलो' },
     aliases: ['trace dikhao', 'voice trace', 'show trace', 'trace'],

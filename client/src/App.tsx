@@ -7,7 +7,9 @@ import {
   detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, detectGallaCommand, detectDealCommand, detectPanchCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
-import { RobustRecognizer } from '../voice/robustRecognizer.js';
+import { HybridEar, type EarMode } from '../voice/hybridEar.js';
+import { LiveVoicePill } from '../ui/LiveVoicePill.js';
+import { pillStateOf } from '@zubaan/shared';
 import { Speaker } from '../voice/speaker.js';
 import { setupHotkeys } from '../voice/hotkey.js';
 import { voiceBus } from '../voice/bus.js';
@@ -176,7 +178,11 @@ export const App: React.FC = () => {
   useDataChanged(refreshShopPending);
   const [noVoiceBanner, setNoVoiceBanner] = useState<{ text: string; lang: string } | null>(null);
 
-  const recognizerRef = useRef<RobustRecognizer | null>(null);
+  // Gemini Live (hi/en) with the browser recognizer as fallback; same interface as RobustRecognizer.
+  const recognizerRef = useRef<HybridEar | null>(null);
+  const [earMode, setEarMode] = useState<EarMode>('off');
+  const [micMuted, setMicMuted] = useState(false);
+  const [pillEnded, setPillEnded] = useState(false);
   const handleVoiceCommandRef = useRef<(text: string, startTs?: number) => Promise<void> | void>(() => {});
   const speakerRef = useRef<Speaker | null>(null);
   const sessionActiveRef = useRef(false);  // tracks if session should persist
@@ -326,7 +332,12 @@ export const App: React.FC = () => {
     );
     speakerRef.current = spk;
 
-    const rec = new RobustRecognizer({
+    const rec = new HybridEar({
+      onMode: (mode, detail) => {
+        setEarMode(mode);
+        if (mode === 'browser' && detail) voiceBus.emit('voice.engine', { engine: 'browser', reason: detail, timestamp: Date.now() });
+        if (mode === 'live') voiceBus.emit('voice.engine', { engine: 'gemini-live', detail, timestamp: Date.now() });
+      },
       onInterim: (text) => {
         // The owner talking over a reply stops it (its own echo does not).
         if (speakerRef.current?.isBargeIn(text)) speakerRef.current.stop();
@@ -369,6 +380,7 @@ export const App: React.FC = () => {
     });
     recognizerRef.current = rec;
     rec.setLanguage(languageRef.current); // the saved language, before any session starts
+    spk.setLive(rec.live); // replies go to the Gemini voice while its session is up
 
     const cleanupHotkeys = setupHotkeys(
       () => toggleSession(),
@@ -382,6 +394,29 @@ export const App: React.FC = () => {
     };
     // Created once: a language switch must not tear down a live session (handleLanguageChange
     // retargets the recognizer and speaker instead).
+  }, []);
+
+  // Bottom pill: show "ended" for a moment after a session closes (any way it closes).
+  const wasSessionActiveRef = useRef(false);
+  useEffect(() => {
+    if (sessionState !== 'IDLE') {
+      wasSessionActiveRef.current = true;
+      setPillEnded(false);
+      return;
+    }
+    if (!wasSessionActiveRef.current) return;
+    wasSessionActiveRef.current = false;
+    setPillEnded(true);
+    const timer = setTimeout(() => setPillEnded(false), 2500);
+    return () => clearTimeout(timer);
+  }, [sessionState]);
+
+  const toggleMicMute = useCallback(() => {
+    setMicMuted((prev) => {
+      const next = !prev;
+      recognizerRef.current?.setMuted(next);
+      return next;
+    });
   }, []);
 
   // ── Toggle session ──
@@ -399,7 +434,9 @@ export const App: React.FC = () => {
         // Audio stream is optional (used for visualizer); recognition runs independently
       }
       sessionActiveRef.current = true;
-      recognizerRef.current?.start(listenLang());
+      setMicMuted(false);
+      recognizerRef.current?.setMuted(false);
+      void recognizerRef.current?.startSession(listenLang()); // Gemini Live for hi/en, else browser
       setSessionState('LISTENING');
       setPillCaption(t(languageRef.current).listening + '...');
     } else {
@@ -2141,6 +2178,27 @@ export const App: React.FC = () => {
         audioStream={audioStream}
         errorMessage={pillError}
       />
+
+      {/* Bottom voice pill (state · mic · END), sitting just above the confirm/cancel pill */}
+      {(() => {
+        const ps = pillStateOf({ sessionState, awaitingHaan: Boolean(pendingProposal), ended: pillEnded });
+        if (!ps) return null;
+        return (
+          <div
+            className="fixed z-50 left-1/2 -translate-x-1/2 pointer-events-auto"
+            style={{ bottom: ps === 'ended' ? 'max(16px, env(safe-area-inset-bottom))' : 'calc(max(16px, env(safe-area-inset-bottom)) + 76px)' }}
+          >
+            <LiveVoicePill
+              state={ps}
+              micMuted={micMuted}
+              engine={earMode}
+              micLevelSource={recognizerRef.current}
+              onToggleMic={toggleMicMute}
+              onEnd={() => { if (sessionActiveRef.current) void toggleSessionRef.current(); }}
+            />
+          </div>
+        );
+      })()}
 
       {/* Voice Trace Diagnostics Panel (Ctrl+Shift+D or TopNav Trace button) */}
       <VoiceTracePanel
