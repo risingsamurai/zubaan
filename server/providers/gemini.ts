@@ -204,7 +204,7 @@ export class GeminiProvider implements LlmAdapter {
 export async function warmGemini(): Promise<void> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return;
-  const model = process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL;
+  const model = process.env.GEMINI_BRAIN_MODEL || process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL;
   const started = Date.now();
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}`, {
@@ -222,7 +222,8 @@ export function createGeminiFromEnv(): GeminiProvider | null {
   if (!key) return null;
   const timeout = parseInt(process.env.GEMINI_TIMEOUT_MS || '', 10);
   return new GeminiProvider(key, {
-    model: process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL,
+    // GEMINI_BRAIN_MODEL picks the text-brain model (GEMINI_MODEL still works for older .env files)
+    model: process.env.GEMINI_BRAIN_MODEL || process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL,
     timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : GEMINI_DEFAULT_TIMEOUT_MS,
   });
 }

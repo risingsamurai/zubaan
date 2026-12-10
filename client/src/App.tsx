@@ -147,6 +147,15 @@ export const App: React.FC = () => {
   const [clarificationState, setClarificationState] = useState<{ question: string; options: string[] } | null>(null);
   // Visible notice when the AI brain falls back to Classic (code + plain message + next step)
   const [brainNotice, setBrainNoticeState] = useState<{ code: string; message: string; next_step: string } | null>(null);
+  // Gemini text brain paused (quota / repeated failures): until this time Classic answers at once
+  const [geminiPausedUntil, setGeminiPausedUntil] = useState(0);
+  useEffect(() => {
+    if (!geminiPausedUntil) return;
+    const ms = geminiPausedUntil - Date.now();
+    if (ms <= 0) { setGeminiPausedUntil(0); return; }
+    const id = setTimeout(() => setGeminiPausedUntil(0), ms);
+    return () => clearTimeout(id);
+  }, [geminiPausedUntil]);
   const brainNoticeRef = useRef<{ code: string; message: string; next_step: string } | null>(null);
   const setBrainNotice = useCallback((n: { code: string; message: string; next_step: string } | null) => {
     brainNoticeRef.current = n;
@@ -257,6 +266,8 @@ export const App: React.FC = () => {
     return { input: c, reply: c, screen: c };
   });
   const cmdLangsRef = useRef(cmdLangs);
+  // the last line Gemini Live itself heard (its final); anything else typed in /command is sent to Live
+  const liveHeardRef = useRef('');
   useEffect(() => { cmdLangsRef.current = cmdLangs; }, [cmdLangs]);
   const runCommandToolRef = useRef<(call: { id: string; name: string; args: Record<string, unknown> }, heard: string) => Promise<CommandToolResult>>(async () => ({ ok: false, say: '', error: 'NOT_READY' }));
   const applyCommandLanguageRef = useRef<(sw: LangSwitch) => CommandToolResult>(() => ({ ok: false, say: '' }));
@@ -264,7 +275,7 @@ export const App: React.FC = () => {
   const commandHooksRef = useRef<CommandModeHooks>({
     isHolding: () => Boolean(pendingProposalRefEarly.current),
     onToolCall: (call, heard) => runCommandToolRef.current(call, heard),
-    onOwnerLine: (text, final) => emitCommandEvent({ type: 'owner-line', text, final, lang: cmdLangsRef.current.input }),
+    onOwnerLine: (text, final) => { if (final) liveHeardRef.current = text; emitCommandEvent({ type: 'owner-line', text, final, lang: cmdLangsRef.current.input }); },
     onModelLine: (text, final) => emitCommandEvent({ type: 'model-line', text, final, lang: cmdLangsRef.current.reply }),
     onNumberMismatch: (lines, _spoken, extra) => {
       // Logged without audio or text: only which numbers were added. The code-made lines are said again.
@@ -1210,7 +1221,13 @@ export const App: React.FC = () => {
         // Gemini Live in tool mode already heard this turn and chose not to act (it answered by voice):
         // the old pipeline must not run it a second time.
         const ear = recognizerRef.current;
-        if (ear?.getCommand() && ear.getMode() === 'live') { resumeListening(); return; }
+        if (ear?.getCommand() && ear.getMode() === 'live') {
+          // typed text or a suggestion chip: Gemini Live handles it as the owner's turn (the text brain is not used here)
+          if (liveHeardRef.current !== text) (ear as any).live?.sendOwnerText?.(text);
+          liveHeardRef.current = '';
+          resumeListening();
+          return;
+        }
       }
     }
     // Core phrases in en/hi/kn/mr ("ಹೌದು", "मागे", "ಕೆಳಗೆ" …) become the one canonical command the
@@ -1788,7 +1805,11 @@ export const App: React.FC = () => {
           setLastFallbackReason(brainData.reason || 'AI unavailable');
           setLastRealProvider(null);
           setPillCaption(`[Classic] ${t(language).thinking}...`);
-          if (brainData.error?.code) {
+          if (brainData.paused?.until) setGeminiPausedUntil(Number(brainData.paused.until));
+          if (String(brainData.error?.code || '').startsWith('GEMINI_')) {
+            // Gemini text brain: a small calm chip, no long message and no spoken line on every command
+            if (!brainData.paused?.until) setGeminiPausedUntil((u) => (u > Date.now() ? u : Date.now() + 15_000));
+          } else if (brainData.error?.code) {
             const firstOfOutage = !brainNoticeRef.current;
             const notice = { code: brainData.error.code, message: brainData.error.message, next_step: brainData.error.next_step };
             brainNoticeRef.current = notice;
@@ -2026,7 +2047,7 @@ export const App: React.FC = () => {
       <TopNav
         language={language}
         onLanguageChange={handleLanguageChange}
-        activeProvider={activeProvider}
+        activeProvider={earMode === 'live' ? `Gemini · ${String(earDetail || '').split(' · ')[1] || 'Live'}` : earMode === 'connecting' ? 'connecting…' : activeProvider}
         isSessionActive={sessionState !== 'IDLE'}
         onOpenVoiceTest={() => navigateTo('voice-test')}
         onOpenChecklist={() => navigateTo('checklist')}
@@ -2255,6 +2276,12 @@ export const App: React.FC = () => {
           <div className="text-xs text-amber-400 font-mono">
             {tKey(language, 'noVoiceNotice', { lang: noVoiceBanner.lang })}
           </div>
+        </div>
+      )}
+
+      {geminiPausedUntil > 0 && (
+        <div role="status" data-testid="gemini-paused-chip" className="fixed top-[4.5rem] left-6 z-50 rounded-full border border-white/15 bg-[var(--z-surface,#121821)] px-3 py-1 text-xs text-white/70" title="Gemini is tried again after the pause">
+          Classic mode · Gemini paused
         </div>
       )}
 

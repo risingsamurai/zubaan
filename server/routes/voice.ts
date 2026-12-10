@@ -14,11 +14,13 @@ voiceRouter.post('/voice/live-token', async (req, res) => {
   const refused = checkTokenRequest({ origin: req.get('origin'), host: req.get('host'), client: req.ip || req.socket.remoteAddress || 'unknown' }, limiter);
   if (refused) {
     const { status, ...rest } = refused;
+    console.warn(`[live-token] refused ${status} ${(rest as any).code || ''}`);
     return res.status(status).json(rest);
   }
   const result = await mintLiveToken(req.body?.lang, { mode: req.body?.mode === 'command' ? 'command' : 'voice', reply: req.body?.reply, resumeHandle: req.body?.resume_handle });
   if (!result.ok) {
     const { status, ...rest } = result;
+    console.warn(`[live-token] failed ${status} ${(rest as any).code || ''}`); // code only, never the key
     return res.status(status).json(rest);
   }
   const { ok: _ok, ...rest } = result;

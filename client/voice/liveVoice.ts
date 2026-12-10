@@ -96,7 +96,7 @@ export function isStopWords(text: string): boolean {
   return words.every((w) => /^(ruko|ruk|jao|stop|bas|karo|chup|रुको|रुक|जाओ|बस|करो|चुप)$/.test(w)) && words.some((w) => /^(ruko|ruk|stop|bas|chup|रुको|रुक|बस|चुप)$/.test(w));
 }
 
-const CONNECT_TIMEOUT_MS = 7000;
+const CONNECT_TIMEOUT_MS = 4500;
 const NO_AUDIO_TIMEOUT_MS = 5000;
 const TURN_REPLY_TIMEOUT_MS = 12000;
 
@@ -169,7 +169,7 @@ export class LiveVoiceEngine {
 
     let tok: any;
     try {
-      const r = await fetch('/api/voice/live-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command ? { lang: command.input, mode: 'command', reply: command.reply, resume_handle: command.resume ? this.resumeHandle : undefined } : { lang }) });
+      const r = await fetch('/api/voice/live-token', { method: 'POST', signal: AbortSignal.timeout(4000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command ? { lang: command.input, mode: 'command', reply: command.reply, resume_handle: command.resume ? this.resumeHandle : undefined } : { lang }) });
       tok = await r.json().catch(() => ({}));
       if (!r.ok || !tok?.token) {
         this.lastError = tok?.code || `LIVE_TOKEN_HTTP_${r.status}`;
@@ -265,6 +265,20 @@ export class LiveVoiceEngine {
       if (this.pendingToolId) this.answerTurn(text);
       else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: sayTurn(text) }] }], turnComplete: true } });
     });
+  }
+
+  /** Command mode: a typed line (or a suggestion chip) goes to Gemini as the owner's turn, like speech. */
+  public sendOwnerText(text: string): boolean {
+    const t = text.trim();
+    if (!t || !this.isReady() || this.mode !== 'command' || !this.cmd) return false;
+    if (this.say && !this.say.started) this.finishSay({ interrupted: true });
+    this.stopPlayback();
+    this.resetTurn();
+    this.turn.heard = t;
+    this.turn.ownerSpoke = true;
+    this.cmd.onOwnerLine?.(t, false);
+    this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: t }] }], turnComplete: true } });
+    return true;
   }
 
   /** Can the Gemini voice say a line written for this app language? */

@@ -9,6 +9,8 @@ import { LiveVoiceEngine, type CommandModeHooks } from './liveVoice.js';
 export interface CommandEarConfig { input: string; reply: string; hooks: CommandModeHooks }
 
 export type EarMode = 'off' | 'connecting' | 'live' | 'browser';
+/** Gemini Live must be connected within this time, else the browser voice is used (shown as OFFLINE). */
+export const LIVE_CONNECT_DEADLINE_MS = 5000;
 
 export interface HybridEarCallbacks extends RecognizerCallbacks {
   onMode?: (mode: EarMode, detail?: string) => void;
@@ -112,9 +114,19 @@ export class HybridEar {
     }
     this.robust.abort(false);
     this.setMode('connecting', resume ? 'switching' : undefined);
-    const ok = await this.live.connect(liveLang, cmd ? { input: cmd.input, reply: cmd.reply, hooks: { ...cmd.hooks, onGoAway: () => { void this.connectFor(this.lang, true); } }, resume } : undefined);
+    // Never stuck on "connecting"/"switching": Gemini connected within 5 s, or the browser voice takes over.
+    let timedOut = false;
+    const ok = await Promise.race([
+      this.live.connect(liveLang, cmd ? { input: cmd.input, reply: cmd.reply, hooks: { ...cmd.hooks, onGoAway: () => { void this.connectFor(this.lang, true); } }, resume } : undefined),
+      new Promise<boolean>((r) => setTimeout(() => { timedOut = true; r(false); }, LIVE_CONNECT_DEADLINE_MS)),
+    ]);
     if (seq !== this.connectSeq || !this.active) {
-      if (seq === this.connectSeq) this.live.disconnect();
+      if (seq === this.connectSeq) { this.live.disconnect(); if (!this.active) this.setMode('off'); }
+      return this.mode;
+    }
+    if (timedOut) {
+      this.live.disconnect();
+      this.useBrowser(lang, 'LIVE_CONNECT_TIMEOUT');
       return this.mode;
     }
     if (!ok) {

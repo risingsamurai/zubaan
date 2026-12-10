@@ -59,6 +59,7 @@ import {
 } from '../providers/llm.js';
 import { buildContextPack } from '../brain/contextPacker.js';
 import { executePlan } from '../brain/executor.js';
+import { breakerAllows, breakerFailure, breakerState, breakerSuccess } from '../brain/geminiBreaker.js';
 import {
   writeOrderEventSlip,
   insertSlipMessage,
@@ -166,6 +167,7 @@ apiRouter.get('/config', (req, res) => {
     has_gemini_key: Boolean(process.env.GEMINI_API_KEY),
     llm_provider: brain.provider,
     llm_model: brain.model,
+    gemini_paused: breakerState().paused ? { until: breakerState().until, reason: breakerState().reason } : null,
     demo_mode: process.env.DEMO_MODE !== 'false',
     demo_db: isDemoDb,
     tz: process.env.TZ || 'Asia/Kolkata',
@@ -1868,9 +1870,22 @@ apiRouter.post('/brain/plan', async (req, res) => {
   const adapter = wantsGemini ? getLlmAdapter('gemini') : getLlmAdapter();
   const isGemini = adapter.name === 'gemini';
   const started = Date.now();
+  // Circuit breaker: Gemini paused (quota or repeated failures) -> Classic at once, no timeout wait
+  if (isGemini && !breakerAllows()) {
+    const st = breakerState();
+    return res.json({
+      mode: 'classic',
+      fallback: true,
+      paused: { until: st.until, reason: st.reason },
+      reason: `GEMINI_PAUSED: ${st.reason}`,
+      error: { code: 'GEMINI_PAUSED', message: 'Gemini is paused for a few minutes.', next_step: 'Classic mode handles commands; Gemini is tried again after the pause.' },
+      telemetry: { provider: adapter.name, model: adapter.model, latency_ms: 0, fallback: true, fallback_reason: 'GEMINI_PAUSED' },
+    });
+  }
   try {
     incrementRateCounters(sessionId);
     const result = await adapter.plan(contextPack);
+    if (isGemini) breakerSuccess();
 
     // 7. Validate plan (Gemini: strict args — required + enum)
     const validation = validatePlan(result.plan, undefined, { strictArgs: isGemini });
@@ -1918,8 +1933,11 @@ apiRouter.post('/brain/plan', async (req, res) => {
     });
   } catch (err: any) {
     if (err instanceof GeminiError) {
-      console.warn(`[brain] Gemini fallback ${err.code}${err.status ? ` (${err.status})` : ''}: ${err.message}`);
-      return res.json(brainFallback(err, adapter.name, adapter.model, Date.now() - started));
+      const opened = breakerFailure(err.code);
+      console.warn(`[brain] Gemini fallback ${err.code}${err.status ? ` (${err.status})` : ''}: ${err.message}${opened ? ' — Gemini paused for 5 min' : ''}`);
+      const body: any = brainFallback(err, adapter.name, adapter.model, Date.now() - started);
+      if (opened) { const st = breakerState(); body.paused = { until: st.until, reason: st.reason }; }
+      return res.json(body);
     }
     return res.json({
       mode: 'classic',

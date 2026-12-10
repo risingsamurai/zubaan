@@ -77,6 +77,7 @@ async function main() {
     const sockets: number[] = [];
     const toolResponses: Array<{ id: string; name: string; response: any; at: number }> = [];
     const toolCallAt: Record<string, number> = {};
+    const ownerTexts: string[] = [];
     await page.routeWebSocket(/live\.mock\.invalid/, (ws: WebSocketRoute) => {
       socket = ws;
       sockets.push(Date.now());
@@ -86,6 +87,7 @@ async function main() {
         if (m.toolResponse) for (const f of m.toolResponse.functionResponses || []) toolResponses.push({ ...f, at: Date.now() });
         // A line the app asks Gemini to say (SAY: …): spoken back as written, then the turn ends.
         const t = m.clientContent?.turns?.[0]?.parts?.[0]?.text;
+        if (typeof t === 'string' && !t.startsWith('SAY:')) ownerTexts.push(t);
         if (typeof t === 'string' && t.startsWith('SAY:')) {
           ws.send(JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: silenceB64 } }] } } }));
           ws.send(JSON.stringify({ serverContent: { outputTranscription: { text: t.slice(4).trim() } } }));
@@ -252,6 +254,16 @@ async function main() {
     await page.waitForTimeout(600);
 
     console.log('\n[9] exit_command_center returns to the screen before');
+    console.log('\n[9b] Typed text / suggestion chips go to Gemini Live (not the text brain); the top bar names Gemini');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('zubaan:command-say', { detail: { text: 'Ravi ka hisaab batao' } })));
+    for (let i = 0; i < 30 && !ownerTexts.includes('Ravi ka hisaab batao'); i++) await sleep(100);
+    check("typed line sent to the Live session as the owner's turn", ownerTexts.includes('Ravi ka hisaab batao'), JSON.stringify(ownerTexts.slice(-3)));
+    const prov = await page.evaluate(() => document.body.innerText.match(/Provider:\s*([^\n]+)/)?.[1] || '');
+    check('top bar shows "Provider: Gemini · <voice>" while live', /^Gemini · \w+/.test(prov.trim()), prov);
+    // close the typed turn so the next steps start clean
+    socket?.send(JSON.stringify({ serverContent: { turnComplete: true } }));
+    await page.waitForTimeout(300);
+
     owner('back');
     const id10 = call('exit_command_center');
     await waitResp(id10);
@@ -273,6 +285,18 @@ async function main() {
     for (let i = 0; i < 40; i++) { eng = await p2.locator('[data-testid="command-engine"]').innerText().catch(() => ''); if (/offline/i.test(eng)) break; await sleep(150); }
     check('Command Center falls back to the browser voice + existing brain', /offline · browser voice/i.test(eng), eng);
     await p2.close();
+
+    console.log('\n[11] Token endpoint hangs → OFFLINE · browser voice within 5 s (never stuck on connecting/switching)');
+    const p3 = await context.newPage();
+    await p3.route('**/api/voice/live-token', () => { /* never answers */ });
+    await p3.goto(`${BASE}/command`);
+    await p3.locator('[data-testid="command"]').waitFor({ timeout: 8000 });
+    const t11 = Date.now();
+    let eng3 = '';
+    for (let i = 0; i < 70; i++) { eng3 = await p3.locator('[data-testid="command-engine"]').innerText().catch(() => ''); if (/offline/i.test(eng3)) break; await sleep(100); }
+    const waited = Date.now() - t11;
+    check('offline shown within 5 s of opening', /offline · browser voice/i.test(eng3) && waited <= 5500, `${eng3} after ${waited} ms`);
+    await p3.close();
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
