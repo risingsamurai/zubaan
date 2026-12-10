@@ -23,18 +23,37 @@ export const PhoneContacts: React.FC = () => {
   useEffect(() => { refresh(); }, [refresh]);
   useDataChanged(refresh);
 
-  const add = async () => {
+  const add = async (v?: { name: string; phone: string; role: string }): Promise<boolean> => {
     setMsg(null);
-    const r = await fetch('/api/contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone, role, language: lang }) });
+    const body = { name: v?.name ?? name, phone: v?.phone ?? phone, role: v?.role ?? role, language: lang };
+    const r = await fetch('/api/contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setMsg(`${j.error}: ${j.message} ${j.next_step || ''}`); return; }
+    if (!r.ok) { setMsg(`${j.error}: ${j.message} ${j.next_step || ''}`); return false; }
     setName(''); setPhone('');
     refresh();
+    return true;
   };
   const remove = async (id: number) => {
     await fetch(`/api/contacts/${id}/remove`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     refresh();
   };
+  // Voice (App parses, asks "haan" first): fill the form, then press the same Add / Remove handlers as the buttons
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      const c = d.contact;
+      if (!c) return;
+      if (d.action === 'fill' && c.kind === 'add') { setName(c.name); setPhone(c.phone); setRole(c.role); return; }
+      if (d.action !== 'confirm') return;
+      if (c.kind === 'add') { void add({ name: c.name, phone: c.phone, role: c.role }).then((ok) => d.done?.(ok)); return; }
+      const hit = contacts.find((x) => x.name.toLowerCase() === String(c.name).toLowerCase()) || contacts.find((x) => x.name.toLowerCase().includes(String(c.name).toLowerCase()));
+      if (!hit) { d.done?.(false); return; }
+      void remove(hit.id).then(() => d.done?.(true));
+    };
+    window.addEventListener('zubaan:contact-voice', on);
+    return () => window.removeEventListener('zubaan:contact-voice', on);
+  });
+
   const input = 'rounded border border-[#333] bg-transparent px-2 py-1 text-xs text-zinc-100';
 
   return (

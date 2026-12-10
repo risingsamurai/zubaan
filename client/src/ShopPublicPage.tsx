@@ -2,7 +2,7 @@
 // order-by-voice). The visitor's speech is recognised by their own browser; only the text reaches our
 // server, and it is never sent to Gemini. The helper can only ask questions or submit a request.
 import React, { useEffect, useRef, useState } from 'react';
-import { shopText, colourName, type ShopTextKey } from '@zubaan/shared';
+import { shopText, colourName, type ShopTextKey , SHOP_TYPE_PHRASE } from '@zubaan/shared';
 
 type Lang = 'hi' | 'en' | 'kn' | 'mr';
 const LOCALE: Record<Lang, string> = { hi: 'hi-IN', en: 'en-IN', kn: 'kn-IN', mr: 'mr-IN' };
@@ -86,6 +86,7 @@ const ProductPage: React.FC<{ id: number }> = ({ id }) => {
   const [typed, setTyped] = useState('');
   const [started, setStarted] = useState(false);
   const recRef = useRef<any>(null);
+  const typeRef = useRef<HTMLInputElement | null>(null);
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
   useEffect(() => {
@@ -118,7 +119,12 @@ const ProductPage: React.FC<{ id: number }> = ({ id }) => {
     const rec = new SR();
     rec.lang = LOCALE[lang];
     rec.interimResults = false;
-    rec.onresult = (e: any) => { const t = e.results?.[0]?.[0]?.transcript || ''; if (t) void send(t); };
+    rec.onresult = (e: any) => {
+      const t = e.results?.[0]?.[0]?.transcript || '';
+      // "likho" / "type karna hai": the visitor wants to type, so the text box gets the focus
+      if (SHOP_TYPE_PHRASE.test(t.trim())) { typeRef.current?.focus(); return; }
+      if (t) void send(t);
+    };
     rec.onend = () => setListening(false);
     rec.onerror = () => setListening(false);
     recRef.current = rec;
@@ -162,7 +168,7 @@ const ProductPage: React.FC<{ id: number }> = ({ id }) => {
                       {SR
                         ? <button type="button" data-voice="shop-pub-mic" className={btn} onClick={listen} disabled={listening}>{listening ? T('c.listening') : '🎙'}</button>
                         : <p className="text-xs text-amber-300">{T('c.noSpeech')}</p>}
-                      <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={T('c.typeInstead')} data-voice="shop-pub-input"
+                      <input ref={typeRef} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={T('c.typeInstead')} data-voice="shop-pub-input"
                         className="min-w-0 flex-1 rounded-md border border-[#333] bg-transparent px-2 py-1 text-sm" />
                       <button type="button" data-voice="shop-pub-send" className={btn} onClick={() => { const t = typed.trim(); if (t) { setTyped(''); void send(t); } }}>{T('c.send')}</button>
                     </div>

@@ -33,6 +33,7 @@ import { CallCard, callController } from '../ui/CallCard.js';
 import { PanchOverlay, panchController } from '../ui/PanchOverlay.js';
 import { CommandMode, commandController, emitCommandEvent } from '../modules/CommandMode.js';
 import { recordLatency } from '../voice/latencyStats.js';
+import { parseContactVoice, contactReadback, isExactConfirmPhrase, classifyReplyOffline, type ContactVoice } from '@zubaan/shared';
 import { COMMAND_OPEN, commandText, isCommandClientTool, liveCmdLang, parseLanguageSwitch, langSwitchLine, type CommandToolResult, type LangSwitch } from '@zubaan/shared';
 import type { CommandModeHooks } from '../voice/liveVoice.js';
 import { Galla, gallaController } from '../modules/Galla.js';
@@ -268,6 +269,8 @@ export const App: React.FC = () => {
   const cmdLangsRef = useRef(cmdLangs);
   // the last line Gemini Live itself heard (its final); anything else typed in /command is sent to Live
   const liveHeardRef = useRef('');
+  // a contact waiting for the owner's "haan" (Settings → Phone contacts by voice)
+  const pendingContactRef = useRef<ContactVoice | null>(null);
   useEffect(() => { cmdLangsRef.current = cmdLangs; }, [cmdLangs]);
   const runCommandToolRef = useRef<(call: { id: string; name: string; args: Record<string, unknown> }, heard: string) => Promise<CommandToolResult>>(async () => ({ ok: false, say: '', error: 'NOT_READY' }));
   const applyCommandLanguageRef = useRef<(sw: LangSwitch) => CommandToolResult>(() => ({ ok: false, say: '' }));
@@ -1228,6 +1231,37 @@ export const App: React.FC = () => {
           resumeListening();
           return;
         }
+      }
+    }
+    // ── Phone contacts by voice: the form is filled, read back with the number from code, saved only after "haan" ──
+    if (pendingContactRef.current) {
+      const c = pendingContactRef.current;
+      const lbl = classifyReplyOffline(text);
+      if (isExactConfirmPhrase(text) && lbl.intent === 'yes') {
+        pendingContactRef.current = null;
+        const ok = await new Promise<boolean>((done) => {
+          window.dispatchEvent(new CustomEvent('zubaan:contact-voice', { detail: { action: 'confirm', contact: c, done } }));
+          setTimeout(() => done(false), 4000);
+        });
+        const en = String(language).startsWith('en');
+        await speakAndResume(ok ? (en ? 'Done.' : 'Ho gaya.') : (en ? `Could not ${c.kind === 'add' ? 'save' : 'find'} ${c.name}.` : `${c.name} ${c.kind === 'add' ? 'save nahi hua' : 'nahi mila'}.`));
+        return;
+      }
+      if (isExactConfirmPhrase(text) && lbl.intent === 'no') {
+        pendingContactRef.current = null;
+        await speakAndResume(String(language).startsWith('en') ? 'Cancelled.' : 'Radd kar diya.');
+        return;
+      }
+      pendingContactRef.current = null; // anything else: the contact is dropped and the command runs normally
+    }
+    {
+      const cv = !commandOpenRef.current ? parseContactVoice(text) : null;
+      if (cv) {
+        if (currentScreenRef.current !== 'settings') navigateTo('settings');
+        setTimeout(() => window.dispatchEvent(new CustomEvent('zubaan:contact-voice', { detail: { action: 'fill', contact: cv } })), 400);
+        pendingContactRef.current = cv;
+        await speakAndResume(contactReadback(cv, String(language).startsWith('en') ? 'en' : 'hi'));
+        return;
       }
     }
     // Core phrases in en/hi/kn/mr ("ಹೌದು", "मागे", "ಕೆಳಗೆ" …) become the one canonical command the

@@ -51,7 +51,8 @@
     "probe:live": "tsx scripts/live-probe.ts",
     "test:command-live": "tsx scripts/test-command-live.ts",
     "eval:command": "tsx scripts/eval-command.ts",
-    "test:latency-panel": "tsx scripts/test-latency-panel.ts"
+    "test:latency-panel": "tsx scripts/test-latency-panel.ts",
+    "test:voice-contacts": "tsx scripts/test-voice-contacts.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

@@ -63,3 +63,4 @@ export * from './liveVoice.js';
 export { CONFIRM_MIN_CONFIDENCE, CONFIRM_WINDOW_MS, ConfirmLabelSchema, classifyReplyOffline, decideConfirm, isExactConfirmPhrase, normaliseReply, type ConfirmLabel, type ConfirmDecision } from './confirmIntent.js';
 export { COMMAND_FEATURES, commandText, commandTextTable, commandLang, stepLabel, commandSuggestions, COMMAND_OPEN, COMMAND_EXIT, COMMAND_STOP, COMMAND_CAPABILITIES, COMMAND_WHAT_IS, type CommandFeature, type CommandLang } from './commandText.js';
 export * from './commandLive.js';
+export * from './contactVoice.js';
