@@ -2,7 +2,7 @@
 // Gemini sees ONLY the pending proposal's read-back and the owner's reply, and returns a label
 // {intent: yes|no|change|unclear, confidence, change_text}. It has no tools, cannot create or edit a proposal,
 // and its label is checked by code (shared/confirmIntent.ts decideConfirm). Key stays on the server.
-import { ConfirmLabelSchema, classifyReplyOffline, type ConfirmLabel } from '@zubaan/shared';
+import { ConfirmLabelSchema, classifyReplyOffline, isExactConfirmPhrase, type ConfirmLabel } from '@zubaan/shared';
 import { GEMINI_DEFAULT_MODEL } from './gemini.js';
 
 const base = () => process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta';
@@ -29,6 +29,13 @@ const SCHEMA = {
 
 export interface ConfirmClassifyResult { label: ConfirmLabel; source: 'gemini' | 'offline'; latency_ms: number; error?: string }
 
+/** Offline label where a yes counts only if the whole reply is a fixed yes word ("haan", "ha ji", "ಹೌದು" …). */
+export function fixedWordsOnly(reply: string): ConfirmLabel {
+  const l = classifyReplyOffline(reply);
+  if (l.intent === 'yes' && !isExactConfirmPhrase(reply)) return { intent: 'unclear', confidence: 0 };
+  return l;
+}
+
 export async function classifyConfirmReply(readback: string, reply: string, fetchImpl: typeof fetch = fetch): Promise<ConfirmClassifyResult> {
   const started = Date.now();
   const key = process.env.GEMINI_API_KEY;
@@ -53,7 +60,9 @@ export async function classifyConfirmReply(readback: string, reply: string, fetc
     if (!parsed.success) throw new Error('CONFIRM_BAD_REPLY');
     return { label: parsed.data, source: 'gemini', latency_ms: Date.now() - started };
   } catch (e: any) {
-    return { label: classifyReplyOffline(reply), source: 'offline', latency_ms: Date.now() - started, error: e?.name === 'AbortError' ? 'CONFIRM_TIMEOUT' : String(e?.message || e) };
+    // Gemini failed (quota 429, timeout, network): the yes is never decided from a loose sentence.
+    // Only the fixed yes words count; anything else is 'unclear' and the owner says "haan" or taps the button.
+    return { label: fixedWordsOnly(reply), source: 'offline', latency_ms: Date.now() - started, error: e?.name === 'AbortError' ? 'CONFIRM_TIMEOUT' : String(e?.message || e) };
   } finally {
     clearTimeout(timer);
   }
