@@ -31,6 +31,8 @@ import { Saakh, type SaakhAction, type SaakhShareInfo } from '../modules/Saakh.j
 import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindow.js';
 import { CallCard, callController } from '../ui/CallCard.js';
 import { PanchOverlay, panchController } from '../ui/PanchOverlay.js';
+import { CommandMode, commandController, emitCommandEvent } from '../modules/CommandMode.js';
+import { COMMAND_OPEN, commandText } from '@zubaan/shared';
 import { Galla, gallaController } from '../modules/Galla.js';
 import { BaatPakki, dealController, DEAL_TRACE_EVENT } from '../modules/BaatPakki.js';
 import { useDataChanged } from '../voice/dataChanged.js';
@@ -121,6 +123,8 @@ export const App: React.FC = () => {
   const [pillError, setPillError] = useState<string | null>(null);
   const [sessionEndReason, setSessionEndReason] = useState<string | null>(null);
   const [pendingProposal, setPendingProposal] = useState<any | null>(null);
+  const pendingProposalRef = useRef<any | null>(null);
+  useEffect(() => { pendingProposalRef.current = pendingProposal; }, [pendingProposal]);
   const [liveDraft, setLiveDraft] = useState<PartialDraftResult | null>(null);
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
   const [linkStatusSent, setLinkStatusSent] = useState(false);
@@ -237,6 +241,30 @@ export const App: React.FC = () => {
   const selectedCommitmentRef = useRef<number | null>(null);
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
   useEffect(() => { selectedCommitmentRef.current = selectedCommitmentId; }, [selectedCommitmentId]);
+  // ── Zubaan Command (route /command): a full-screen section on top of the same pipeline ──
+  const [commandOpen, setCommandOpen] = useState<boolean>(() => typeof window !== 'undefined' && window.location.pathname === '/command');
+  const commandOpenRef = useRef<boolean>(commandOpen);
+  useEffect(() => { commandOpenRef.current = commandOpen; }, [commandOpen]);
+  const commandReturnRef = useRef<{ screen: string; commitmentId: number | null; path: string } | null>(null);
+  const commandHistoryRef = useRef<Array<{ user: string; assistant: string }>>([]);
+  const openCommand = useCallback(() => {
+    if (commandOpenRef.current) return;
+    commandReturnRef.current = { screen: currentScreenRef.current, commitmentId: selectedCommitmentRef.current, path: window.location.pathname === '/command' ? '/' : window.location.pathname };
+    try { window.history.pushState({ zubaanCommand: true }, '', '/command'); } catch { /* */ }
+    commandOpenRef.current = true;
+    setCommandOpen(true);
+  }, []);
+  const exitCommand = useCallback(() => {
+    if (!commandOpenRef.current) return;
+    const back = commandReturnRef.current || { screen: 'home', commitmentId: null, path: '/' };
+    commandOpenRef.current = false;
+    setCommandOpen(false);
+    try { window.history.pushState({}, '', back.path || '/'); } catch { /* */ }
+    selectedCommitmentRef.current = back.commitmentId;
+    setSelectedCommitmentId(back.commitmentId);
+    currentScreenRef.current = back.screen;
+    setCurrentScreen(back.screen);
+  }, []);
 
   const pushHistory = useCallback(() => {
     historyRef.current.push({ screen: currentScreenRef.current, commitmentId: selectedCommitmentRef.current });
@@ -463,6 +491,10 @@ export const App: React.FC = () => {
 
   // ── Speak and resume ──
   const speakAndResume = useCallback(async (text: string) => {
+    if (commandOpenRef.current) {
+      emitCommandEvent({ type: 'say', text });
+      const h = commandHistoryRef.current; if (h.length) h[h.length - 1].assistant = text;
+    }
     setSessionState('SPEAKING');
     // Temporarily pause recognizer while speaking to prevent echo
     recognizerRef.current?.abort(true);
@@ -489,6 +521,7 @@ export const App: React.FC = () => {
 
   // ── Execute a single route result ──
   const executeRouteResult = useCallback(async (routeResult: RouterResult, data: any, startTs: number) => {
+    if (commandOpenRef.current) emitCommandEvent({ type: 'route', intent: routeResult.intent });
     const captionTs = Date.now();
     voiceBus.emit('voice.dispatch', { intent: routeResult.intent, latencyMs: captionTs - startTs });
 
@@ -611,6 +644,7 @@ export const App: React.FC = () => {
     // ── Cancelled proposal ──
     if (data.cancelled_proposal) {
       setPendingProposal(null);
+      if (commandOpenRef.current) emitCommandEvent({ type: 'rejected' });
       setPillCaption(t(language).cancelled);
       await speakAndResume(t(language).cancelled);
       return;
@@ -728,6 +762,7 @@ export const App: React.FC = () => {
     try {
       for (const r of results) {
         if (stale()) return;
+        if (commandOpenRef.current) emitCommandEvent({ type: 'step', index: results.indexOf(r), result: { skipped: r.skipped, success: r.success, proposal: Boolean(r.proposal) } });
         const tool = String(r.step?.tool || '');
         const args = r.step?.args || {};
         const data = r.result_data || {};
@@ -897,6 +932,7 @@ export const App: React.FC = () => {
         await ackThen(brainData.execution.overall_reply);
       }
       voiceBus.emit('voice.action_done', { intent: 'brain.plan', latencyMs: Date.now() - ts });
+      if (commandOpenRef.current) emitCommandEvent({ type: 'steps-done' });
     } finally {
       if (!stale()) {
         sequenceRunningRef.current = false;
@@ -933,6 +969,11 @@ export const App: React.FC = () => {
     };
     window.addEventListener(DEAL_TRACE_EVENT, onTrace);
     return () => window.removeEventListener(DEAL_TRACE_EVENT, onTrace);
+  }, []);
+  useEffect(() => {
+    const onCmd = (e: Event) => { void handleVoiceCommandRef.current(String((e as CustomEvent).detail?.text || ''), Date.now()); };
+    window.addEventListener('zubaan:command-say', onCmd);
+    return () => window.removeEventListener('zubaan:command-say', onCmd);
   }, []);
   useEffect(() => {
     const onSay = (e: Event) => { void presentShopReply((e as CustomEvent).detail as ShopReply); };
@@ -1017,6 +1058,23 @@ export const App: React.FC = () => {
 
   const handleVoiceCommand = useCallback(async (text: string, startTs?: number) => {
     const ts = startTs || Date.now();
+    // ── Zubaan Command: "command kholo" from anywhere; inside it, natural replies to a pending write are labelled by
+    //    the restricted classifier and then the plain "haan"/"nahi"/correction continues down the EXISTING flow. ──
+    if (!commandOpenRef.current && COMMAND_OPEN.test(text.trim().replace(/[.!?]/g, ''))) {
+      openCommand();
+      await speakAndResume(commandText(language, 'welcome'));
+      return;
+    }
+    if (commandOpenRef.current && commandController.handle && !panchController.active() && dealController.stage() !== 'listening') {
+      const cr = await commandController.handle(text, Boolean(pendingProposalRef.current));
+      if (cr.handled) {
+        voiceBus.emit('voice.action_done', { intent: 'command.local', latencyMs: Date.now() - ts });
+        if (cr.say) await speakAndResume(cr.say); else resumeListening();
+        return;
+      }
+      if (cr.forward) text = cr.forward;
+      else { commandHistoryRef.current = [...commandHistoryRef.current, { user: text, assistant: '' }].slice(-3); }
+    }
     // Core phrases in en/hi/kn/mr ("ಹೌದು", "मागे", "ಕೆಳಗೆ" …) become the one canonical command the
     // flows below already handle. Whole utterances only; the flows themselves are unchanged.
     // Anuvaad is listening: hand the words to the translator (only "anuvaad band karo" / back stop it).
@@ -1463,7 +1521,8 @@ export const App: React.FC = () => {
     // Send to router / AI Brain controller
     setSessionState('THINKING');
 
-    const isAiMode = brainMode === 'ai' || brainMode === 'auto' || brainMode === 'gemini';
+    const effectiveBrainMode = commandOpenRef.current ? 'auto' : brainMode;
+    const isAiMode = effectiveBrainMode === 'ai' || effectiveBrainMode === 'auto' || effectiveBrainMode === 'gemini';
     if (isAiMode) {
       setPillCaption(`● ● ● ${t(language).thinking}...`);
       try {
@@ -1472,21 +1531,26 @@ export const App: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             text,
-            mode: brainMode,
+            mode: effectiveBrainMode,
             context: {
               current_screen: currentScreen,
               language,
               selected_commitment_id: selectedCommitmentId,
+              ...(commandOpenRef.current ? { history: commandHistoryRef.current.slice(0, -1) } : {}),
             },
           }),
         });
         const brainData = await brainRes.json();
+        if (commandOpenRef.current) emitCommandEvent({ type: 'plan', data: brainData, text });
 
         // Gemini answered but picked no valid tool: say so (template), suggest, never guess
         if (brainData.mode === 'not_understood') {
           setLastFallbackReason(null);
           setBrainNotice(null);
-          const msg = `${brainData.reply}. ${brainData.hint}`;
+          // In Command: one short natural question instead of "not understood"
+          const msg = commandOpenRef.current
+            ? (selectedCustomer ? commandText(language, 'unclearWithOrder', { name: selectedCustomer }) : commandText(language, 'unclearNoContext'))
+            : `${brainData.reply}. ${brainData.hint}`;
           setPillCaption(msg);
           setSuggestions(SCREEN_SUGGESTIONS[currentScreen] || SCREEN_SUGGESTIONS['home']);
           setShowSuggestions(true);
@@ -1689,6 +1753,7 @@ export const App: React.FC = () => {
       });
       const data = await res.json();
       setPendingProposal(null);
+      if (commandOpenRef.current) emitCommandEvent({ type: 'confirmed', result: data.result });
       navigateTo('promise-ledger');
       setPillCaption(t(language).orderAdded);
       fetchStats();
@@ -1800,6 +1865,19 @@ export const App: React.FC = () => {
       )}
       <CallCard language={language} />
       <PanchOverlay language={language} />
+      {commandOpen && (
+        <CommandMode
+          language={language}
+          sessionState={sessionState}
+          pendingProposal={pendingProposal}
+          selectedName={selectedCustomer}
+          onExit={exitCommand}
+          stopSpeech={() => { speakerRef.current?.stop(); }}
+          navigateTo={navigateTo}
+          runBrainData={(data, txt) => runBrainSteps(data, txt, Date.now())}
+          panelHostId="zc-panel-slot"
+        />
+      )}
       {serverConfig?.demo_db && (
         <div data-testid="demo-badge" className="fixed right-3 top-16 z-50 rounded-full border border-amber-500/60 bg-[#1b1608] px-2 py-0.5 text-[11px] text-amber-300 print:hidden">{tx('Demo data')}</div>
       )}
@@ -1815,6 +1893,7 @@ export const App: React.FC = () => {
         lastRealProvider={lastRealProvider}
         fallbackReason={lastFallbackReason}
         onOpenSettings={() => navigateTo('settings')}
+        onOpenCommand={openCommand}
       />
 
       {/* Typed Command Box for voice fallback and test automation */}
@@ -1858,6 +1937,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Error Boundary wrapping screens to prevent any white screen */}
+      <div className={commandOpen ? 'zc-panel' : undefined} data-testid={commandOpen ? 'command-panel' : undefined}>
       <ErrorBoundary screen={currentScreen}>
         {askAnswer && (
           <div className="max-w-7xl mx-auto px-6 md:px-12 pt-4">
@@ -1985,6 +2065,7 @@ export const App: React.FC = () => {
           </div>
         )}
       </ErrorBoundary>
+      </div>
 
       {/* Live streaming draft card during utterance */}
       <LiveDraftCard draft={liveDraft} />

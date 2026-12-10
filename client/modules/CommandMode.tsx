@@ -1,0 +1,298 @@
+// client/modules/CommandMode.tsx — Zubaan Command: a full-screen section (route /command) where the owner speaks
+// naturally and the existing pipeline does the work. A robot in the centre; the live plan as circles around it.
+// Every circle lights ONLY when its real event arrives (App dispatches COMMAND_EVENT at each real step: plan received,
+// step executed, read-back pending, confirmed/rejected, spoken). No timers fake progress. The right panel is App's own
+// module screen (reused as is, moved there with CSS). Writes still stop for "haan" — the yes is recognised by the
+// restricted classifier (/api/command/confirm) and then the plain "haan" goes through the EXISTING confirmation flow.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  COMMAND_FEATURES, commandText, stepLabel, commandSuggestions, commandLang,
+  COMMAND_EXIT, COMMAND_STOP, COMMAND_CAPABILITIES, COMMAND_WHAT_IS, type CommandFeature,
+} from '@zubaan/shared';
+
+export const COMMAND_EVENT = 'zubaan:command-event';
+export function emitCommandEvent(detail: Record<string, unknown>) {
+  window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { ...detail, at: performance.now() } }));
+}
+
+export interface CommandReply { handled: boolean; say?: string; forward?: string }
+export const commandController: {
+  handle: ((text: string, hasPending: boolean) => Promise<CommandReply>) | null;
+} = { handle: null };
+
+type NodeStatus = 'active' | 'ok' | 'wait' | 'fail' | 'skipped';
+interface PlanNode { id: string; kind: 'heard' | 'understood' | 'step' | 'confirm' | 'done'; icon: string; label: string; status: NodeStatus; ms: number | null; detail?: string }
+type RobotState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'waiting' | 'done' | 'error';
+
+interface Props {
+  language: string;
+  sessionState: string;
+  pendingProposal: { id: number; readback_text?: string } | null;
+  selectedName?: string | null;
+  onExit: () => void;
+  stopSpeech: () => void;
+  navigateTo: (screen: string) => void;
+  runBrainData: (data: any, text: string) => Promise<void>;
+  /** App's existing module screen for the current step (moved into the right panel) */
+  panelHostId: string;
+}
+
+export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingProposal, selectedName, onExit, stopSpeech, navigateTo, runBrainData, panelHostId }) => {
+  const L = commandLang(language);
+  const T = (k: Parameters<typeof commandText>[1], v?: Record<string, string | number>) => commandText(language, k, v);
+  const [nodes, setNodes] = useState<PlanNode[]>([]);
+  const [transcript, setTranscript] = useState('');
+  const [reply, setReply] = useState('');
+  const [robot, setRobot] = useState<RobotState>('idle');
+  const [detail, setDetail] = useState<PlanNode | CommandFeature | null>(null);
+  const [lastKind, setLastKind] = useState<{ tools?: string[]; kind?: string } | null>(null);
+  const heardAt = useRef<number>(0);
+  const nodesRef = useRef<PlanNode[]>([]);
+  const lastPlan = useRef<{ steps: any[]; results: any[]; text: string } | null>(null);
+  const finalRef = useRef<RobotState | null>(null);
+  const pendingRef = useRef(pendingProposal);
+  pendingRef.current = pendingProposal;
+  const setN = (f: (n: PlanNode[]) => PlanNode[]) => { nodesRef.current = f(nodesRef.current); setNodes(nodesRef.current); };
+  const since = (at?: number) => Math.max(0, Math.round((at ?? performance.now()) - heardAt.current));
+
+  // Real events from App's pipeline
+  useEffect(() => {
+    const on = async (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      const ms = since(d.at);
+      if (d.type === 'plan') {
+        const data = d.data || {};
+        if (data.mode === 'not_understood') {
+          setN((n) => n.map((x) => (x.kind === 'understood' ? { ...x, status: 'fail', ms } : x)));
+          setRobot('waiting');
+          return;
+        }
+        // a "haan"/"nahi" answered by the fast path is not a new plan: keep the circles and the waiting steps
+        if (data.mode === 'fast_path') return;
+        const steps: any[] = data.plan?.steps || [];
+        lastPlan.current = { steps, results: data.execution?.results || [], text: d.text || '' };
+        setLastKind({ tools: steps.map((s) => s.tool) });
+        setN((n) => [
+          ...n.map((x) => (x.kind === 'understood' ? { ...x, status: 'ok' as NodeStatus, ms, detail: `${data.telemetry?.provider || data.mode} ${data.telemetry?.model || ''}`.trim() } : x)),
+          ...steps.map((s, i) => { const sl = stepLabel(s.tool, language); return { id: `step-${i}`, kind: 'step' as const, icon: sl.icon, label: sl.label, status: 'active' as NodeStatus, ms: null, detail: JSON.stringify(s.args || {}) }; }),
+        ]);
+      } else if (d.type === 'route') {
+        setLastKind({ kind: d.intent });
+        setN((n) => [
+          ...n.map((x) => (x.kind === 'understood' ? { ...x, status: 'ok' as NodeStatus, ms, detail: 'classic' } : x)),
+          { id: 'step-0', kind: 'step', icon: '•', label: String(d.intent || '').replace(/[._]/g, ' ').slice(0, 22), status: 'ok', ms },
+        ]);
+      } else if (d.type === 'step') {
+        const r = d.result || {};
+        const st: NodeStatus = r.skipped ? 'skipped' : r.proposal ? 'wait' : r.success === false ? 'fail' : 'ok';
+        setN((n) => n.map((x) => (x.id === `step-${d.index}` ? { ...x, status: st, ms } : x)));
+      } else if (d.type === 'say') {
+        setReply(String(d.text || ''));
+      } else if (d.type === 'confirmed') {
+        setN((n) => n.map((x) => (x.kind === 'confirm' ? { ...x, status: 'ok', ms } : x.status === 'wait' ? { ...x, status: 'ok' } : x)));
+        // steps that waited behind the write: run them now through the same executor (it stops at any further write)
+        const lp = lastPlan.current;
+        const waiting = lp ? lp.steps.filter((_, i) => lp.results[i]?.skipped) : [];
+        lastPlan.current = null;
+        if (waiting.length) {
+          try {
+            const res = await fetch('/api/command/run-steps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ steps: waiting, text: lp!.text, context: { language } }) });
+            const data = await res.json();
+            if (res.ok) {
+              const offset = lp!.steps.length - waiting.length;
+              (data.execution?.results || []).forEach((r: any, i: number) => {
+                const st: NodeStatus = r.skipped ? 'skipped' : r.proposal ? 'wait' : r.success === false ? 'fail' : 'ok';
+                setN((n) => n.map((x) => (x.id === `step-${offset + i}` ? { ...x, status: st, ms: since() } : x)));
+              });
+              await runBrainData(data, lp!.text);
+            }
+          } catch { /* the owner can say it again */ }
+        }
+        setN((n) => (n.some((x) => x.kind === 'done') ? n : [...n, { id: 'done', kind: 'done', icon: '✓', label: T('finished'), status: 'ok', ms: since() }]));
+        finalRef.current = 'done';
+        setRobot('done');
+      } else if (d.type === 'rejected') {
+        setN((n) => n.map((x) => (x.kind === 'confirm' ? { ...x, status: 'fail', ms } : x)));
+        setRobot('idle');
+      } else if (d.type === 'steps-done') {
+        if (!pendingRef.current) {
+          setN((n) => (n.some((x) => x.kind === 'done') || n.some((x) => x.status === 'wait') ? n : [...n, { id: 'done', kind: 'done', icon: '✓', label: T('finished'), status: 'ok', ms }]));
+          finalRef.current = 'done';
+          setRobot('done');
+        }
+      } else if (d.type === 'error') {
+        finalRef.current = 'error';
+        setRobot('error');
+        setReply(String(d.text || T('error')));
+      }
+    };
+    window.addEventListener(COMMAND_EVENT, on);
+    return () => window.removeEventListener(COMMAND_EVENT, on);
+  }, [language, runBrainData]);
+
+  // A read-back is waiting: the Pushti circle turns amber
+  useEffect(() => {
+    if (!pendingProposal) return;
+    setN((n) => (n.some((x) => x.kind === 'confirm' && x.status === 'wait')
+      ? n
+      : [...n, { id: `confirm-${pendingProposal.id}`, kind: 'confirm', icon: '✋', label: T('confirm'), status: 'wait', ms: since(), detail: pendingProposal.readback_text }]));
+    setRobot('waiting');
+  }, [pendingProposal?.id]);
+
+  // Robot follows the real session state
+  useEffect(() => {
+    if (sessionState === 'SPEAKING') setRobot('speaking');
+    else if (sessionState === 'THINKING') setRobot('thinking');
+    else if (pendingRef.current) setRobot('waiting');
+    else if (sessionState === 'LISTENING') setRobot(finalRef.current || 'listening');
+  }, [sessionState]);
+
+  // Pre-warm: voices, server config (and with it the Gemini connection on the server)
+  useEffect(() => {
+    try { window.speechSynthesis?.getVoices(); } catch { /* */ }
+    void fetch('/api/config').catch(() => {});
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onExit(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onExit]);
+
+  const featureByName = (said: string) => COMMAND_FEATURES.find((f) => f.names.includes(said) || f.label.hi.toLowerCase() === said || f.label.en.toLowerCase() === said);
+
+  const handle = useCallback(async (text: string, hasPending: boolean): Promise<CommandReply> => {
+    const said = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\s+/g, ' ').trim();
+    heardAt.current = performance.now();
+    finalRef.current = null;
+    setTranscript(text);
+    if (COMMAND_STOP.test(said)) { stopSpeech(); setRobot('idle'); return { handled: true, say: '' }; }
+    if (COMMAND_EXIT.test(said)) { onExit(); return { handled: true, say: T('bye') }; }
+    // a new command: fresh circles, starting with "Suna" (a reply to a pending write keeps the plan's circles)
+    if (!hasPending) setN(() => [
+      { id: 'heard', kind: 'heard', icon: '👂', label: T('heard'), status: 'ok', ms: 0, detail: text },
+      { id: 'understood', kind: 'understood', icon: '🧠', label: T('understood'), status: 'active', ms: null },
+    ]);
+    setDetail(null);
+    if (COMMAND_CAPABILITIES.test(said)) {
+      setN((n) => n.map((x) => (x.kind === 'understood' ? { ...x, status: 'ok', ms: since() } : x)));
+      const lines = COMMAND_FEATURES.filter((f) => f.verdict === 'working').map((f) => `${f.label[L]}: ${f.line[L]}`);
+      return { handled: true, say: `${T('capabilitiesIntro')} ${lines.join(' ')}` };
+    }
+    if (COMMAND_WHAT_IS.test(said)) {
+      const last = [...nodesRef.current].reverse().find((x) => x.kind !== 'heard' && x.kind !== 'understood');
+      return { handled: true, say: last ? T('nodeDetail', { label: last.label, ms: last.ms ?? 0 }) : T('noNode') };
+    }
+    const f = featureByName(said);
+    if (f) {
+      setN((n) => n.map((x) => (x.kind === 'understood' ? { ...x, status: 'ok', ms: since() } : x)));
+      if (f.verdict !== 'working') return { handled: true, say: T('greyed', { label: f.label[L], reason: f.reason?.[L] || '' }) };
+      navigateTo(f.screen);
+      setN((n) => [...n, { id: 'step-0', kind: 'step', icon: f.icon, label: f.label[L], status: 'ok', ms: since() }]);
+      return { handled: true, say: T('featureOpen', { label: f.label[L] }) };
+    }
+    if (hasPending) {
+      setRobot('thinking');
+      try {
+        const res = await fetch('/api/command/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reply: text, owner_id: 1 }) });
+        if (res.status !== 409) {
+          const j = await res.json();
+          setN((n) => n.map((x) => (x.kind === 'confirm' ? { ...x, detail: `${x.detail || ''} — ${j.label?.intent} ${j.label?.confidence} (${j.source})` } : x)));
+          const dcs = j.decision || { action: 'ask_again', reason: 'unclear' };
+          if (dcs.action === 'confirm') return { handled: false, forward: 'haan' };
+          if (dcs.action === 'reject') return { handled: false, forward: 'nahi' };
+          if (dcs.action === 'change') return { handled: false, forward: dcs.text };
+          setRobot('waiting');
+          return { handled: true, say: T(`askAgain_${dcs.reason}` as any) };
+        }
+      } catch { /* fall through to the existing flow */ }
+    }
+    setRobot('thinking');
+    return { handled: false };
+  }, [language, onExit, stopSpeech, navigateTo]);
+
+  useEffect(() => { commandController.handle = handle; return () => { commandController.handle = null; }; }, [handle]);
+
+  const suggestions = commandSuggestions(lastKind, language);
+  const say = (t: string) => { window.dispatchEvent(new CustomEvent('zubaan:command-say', { detail: { text: t } })); };
+  const ring = nodes.length ? nodes : [];
+  // while a write waits for the owner's answer the robot stays amber
+  const shownRobot: RobotState = pendingProposal ? 'waiting' : robot;
+  const R = 210;
+
+  return (
+    <div className="zc-root fixed inset-0 z-40 flex flex-col bg-[#05070a] text-white" data-testid="command" data-robot={shownRobot}>
+      <header className="flex items-center justify-between gap-4 px-6 py-3 border-b border-white/10">
+        <div className="flex items-center gap-3 text-2xl font-semibold tracking-tight">🤖 {T('title')}</div>
+        <div className="flex flex-wrap gap-2" data-testid="command-suggestions">
+          {suggestions.map((s) => (
+            <button key={s} type="button" data-voice="cmd-suggest" onClick={() => say(s)}
+              className="rounded-full border border-sky-400/40 bg-sky-500/10 px-4 py-2 text-base text-sky-100 hover:bg-sky-500/20">{s}</button>
+          ))}
+        </div>
+        <button type="button" data-voice="cmd-exit" onClick={onExit} className="rounded-lg border border-white/20 px-4 py-2 text-lg hover:bg-white/10">✕ {T('exit')}</button>
+      </header>
+
+      <div className="flex flex-1 min-h-0">
+        <section className="relative flex-1 flex items-center justify-center overflow-hidden" data-testid="command-stage">
+          {/* idle: every feature as a small circle */}
+          {!ring.length && COMMAND_FEATURES.map((f, i) => {
+            const a = (i / COMMAND_FEATURES.length) * Math.PI * 2 - Math.PI / 2;
+            return (
+              <button key={f.id} type="button" data-voice="cmd-feature" data-testid="cmd-feature" data-feature={f.id} data-verdict={f.verdict}
+                onClick={() => setDetail(f)} title={f.line[L]}
+                style={{ transform: `translate(${Math.cos(a) * (R + 40)}px, ${Math.sin(a) * (R + 40)}px)` }}
+                className={`zc-feature absolute flex h-20 w-20 flex-col items-center justify-center rounded-full border text-center text-[11px] leading-tight ${f.verdict === 'working' ? 'border-sky-400/50 bg-sky-500/10 text-sky-50' : 'border-white/10 bg-white/5 text-white/40 grayscale'}`}>
+                <span className="text-xl">{f.icon}</span>{f.label[L]}
+              </button>
+            );
+          })}
+          {/* live plan ring */}
+          {ring.map((n, i) => {
+            const a = (i / Math.max(ring.length, 5)) * Math.PI * 2 - Math.PI / 2;
+            const x = Math.cos(a) * R; const y = Math.sin(a) * R;
+            return (
+              <React.Fragment key={n.id}>
+                <svg className="pointer-events-none absolute left-1/2 top-1/2 overflow-visible" width="1" height="1"><line x1="0" y1="0" x2={x} y2={y} className={`zc-link zc-${n.status}`} /></svg>
+                <button type="button" data-voice="cmd-node" data-testid="cmd-node" data-kind={n.kind} data-status={n.status} onClick={() => setDetail(n)}
+                  style={{ transform: `translate(${x}px, ${y}px)` }}
+                  className={`zc-node zc-${n.status} absolute flex h-24 w-24 flex-col items-center justify-center rounded-full border-2 text-center text-sm font-medium leading-tight`}>
+                  <span className="text-2xl">{n.icon}</span>{n.label}
+                </button>
+              </React.Fragment>
+            );
+          })}
+          <Robot state={shownRobot} label={T(shownRobot)} />
+          {detail && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 max-w-lg rounded-xl border border-white/15 bg-black/80 p-4 text-base" data-testid="command-detail">
+              {'kind' in detail
+                ? <p><b>{detail.label}</b> — {detail.ms ?? 0} ms{detail.detail ? <><br /><span className="text-white/70 text-sm break-all">{detail.detail}</span></> : null}</p>
+                : <p><b>{detail.icon} {detail.label[L]}</b> — {detail.line[L]}{detail.reason ? <><br /><span className="text-amber-300 text-sm">{detail.reason[L]}</span></> : null}</p>}
+              <button type="button" data-voice="cmd-detail-close" onClick={() => setDetail(null)} className="mt-2 text-sm text-white/60">✕</button>
+            </div>
+          )}
+        </section>
+        {/* right panel: App's own module screen is placed here (see .zc-panel-host) */}
+        <aside id={panelHostId} className="hidden lg:block w-[42vw] border-l border-white/10" aria-hidden="true" />
+      </div>
+
+      <footer className="grid grid-cols-2 gap-6 border-t border-white/10 px-6 py-4 text-xl" data-testid="command-footer">
+        <p className="truncate"><span className="text-sm uppercase text-white/50">{T('transcript')}</span><br /><span data-testid="command-transcript">{transcript || '…'}</span></p>
+        <p className="truncate"><span className="text-sm uppercase text-white/50">{T('reply')}</span><br /><span data-testid="command-reply">{reply || '…'}</span></p>
+      </footer>
+    </div>
+  );
+};
+
+const Robot: React.FC<{ state: RobotState; label: string }> = ({ state, label }) => (
+  <div className={`zc-robot zc-robot-${state} relative z-10 flex flex-col items-center`} data-testid="command-robot" data-state={state}>
+    <svg viewBox="0 0 120 120" width="180" height="180" aria-hidden="true">
+      <circle className="zc-halo" cx="60" cy="60" r="56" />
+      <circle className="zc-ring" cx="60" cy="60" r="50" fill="none" strokeWidth="3" strokeDasharray="40 20" />
+      <rect x="28" y="34" width="64" height="52" rx="16" className="zc-head" />
+      <circle cx="47" cy="58" r="6" className="zc-eye" />
+      <circle cx="73" cy="58" r="6" className="zc-eye" />
+      <rect x="46" y="72" width="28" height="5" rx="2.5" className="zc-mouth" />
+      <line x1="60" y1="34" x2="60" y2="22" stroke="currentColor" strokeWidth="3" />
+      <circle cx="60" cy="19" r="4" className="zc-eye" />
+    </svg>
+    <span className="mt-1 text-xl font-medium" data-testid="command-robot-label">{label}</span>
+  </div>
+);

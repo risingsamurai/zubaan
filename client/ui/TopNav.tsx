@@ -14,6 +14,7 @@ interface TopNavProps {
   lastRealProvider?: string | null;
   fallbackReason?: string | null;
   onOpenSettings?: () => void;
+  onOpenCommand?: () => void;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -28,6 +29,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   lastRealProvider,
   fallbackReason,
   onOpenSettings,
+  onOpenCommand,
 }) => {
   // Requirement 1: Show "AI: <provider>" only when a real provider answered the last request.
   // When no key is set or the adapter is fake, show "Classic" and NEVER "AI: Fake".
@@ -104,6 +106,18 @@ export const TopNav: React.FC<TopNavProps> = ({
         </span>
 
         {/* Checklist link */}
+        {onOpenCommand && (
+          <button
+            type="button"
+            onClick={onOpenCommand}
+            data-voice="nav-command"
+            data-testid="nav-command"
+            className="px-2.5 py-1.5 rounded bg-sky-500/15 border border-sky-400/40 text-sky-100 hover:bg-sky-500/25 transition"
+          >
+            🤖 Zubaan Command
+          </button>
+        )}
+
         <button
           onClick={onOpenChecklist}
           data-voice="nav-checklist"

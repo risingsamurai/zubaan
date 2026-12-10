@@ -46,7 +46,8 @@
     "test:deal": "tsx scripts/test-deal.ts",
     "test:panch": "tsx scripts/test-panch.ts",
     "test:readbacks": "tsx scripts/test-readbacks.ts",
-    "test:ravi-day": "tsx scripts/test-ravi-day.ts"
+    "test:ravi-day": "tsx scripts/test-ravi-day.ts",
+    "test:command": "tsx scripts/test-command.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

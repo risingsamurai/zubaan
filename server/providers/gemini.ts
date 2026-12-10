@@ -145,7 +145,7 @@ export class GeminiProvider implements LlmAdapter {
 
     let resp;
     try {
-      resp = await this.fetchImpl(`${GEMINI_BASE_URL}/models/${encodeURIComponent(this.model)}:generateContent`, {
+      resp = await this.fetchImpl(`${process.env.GEMINI_API_BASE || GEMINI_BASE_URL}/models/${encodeURIComponent(this.model)}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
         body: JSON.stringify(buildGeminiRequestBody(contextPack)),
