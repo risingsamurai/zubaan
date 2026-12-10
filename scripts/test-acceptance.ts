@@ -10,7 +10,7 @@ interface AcceptanceResult {
   details: string;
 }
 
-const BASE_URL = 'http://localhost:4000';
+const BASE_URL = process.env.BASE_URL || 'http://localhost:4000';
 
 async function runSuite() {
   console.log('===============================================================');

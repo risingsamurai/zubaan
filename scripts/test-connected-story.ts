@@ -6,7 +6,15 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const LOCAL_BASE_URL = 'http://localhost:4000';
+const LOCAL_BASE_URL = process.env.BASE_URL || 'http://localhost:4000';
+
+// The module buttons are on Home only: use the button when it is on screen, else open the module by voice.
+async function openModule(page: any, id: string, phrase: string) {
+  const b = page.locator(`[data-voice="nav-${id}"]`);
+  if ((await b.count()) && (await b.first().isVisible())) { await b.first().click(); return; }
+  await page.evaluate((p: string) => (window as any).__zubaanRecognizer.feedFinal(p, 0.95), phrase);
+  await page.waitForTimeout(1500);
+}
 
 async function runConnectedStoryTest() {
   console.log('========================================================================================');
@@ -63,7 +71,7 @@ async function runConnectedStoryTest() {
     // --------------------------------------------------------------------------------------
     console.log('\n[Step 2] Navigating to Order Detail to link part "Screen Glass"...');
     // Open Promise Ledger and click the order
-    await ownerPage.click('[data-voice="nav-promise-ledger"]');
+    await openModule(ownerPage, 'promise-ledger', 'Promise Ledger kholo');
     await ownerPage.waitForTimeout(500);
 
     // Open first row or row with Karan
@@ -102,7 +110,7 @@ async function runConnectedStoryTest() {
     // Click global back to go home, then open ChainMind to verify
     await ownerPage.click('[data-voice="global-back"]');
     await ownerPage.waitForTimeout(500);
-    await ownerPage.click('[data-voice="nav-chainmind"]');
+    await openModule(ownerPage, 'chainmind', 'ChainMind kholo');
     await ownerPage.waitForTimeout(500);
 
     // Assert ChainMind displays delayed status
@@ -116,7 +124,7 @@ async function runConnectedStoryTest() {
     console.log('\n[Step 4] Opening FutureSight to assert risk forecast for Karan ji...');
     await ownerPage.click('[data-voice="global-back"]');
     await ownerPage.waitForTimeout(500);
-    await ownerPage.click('[data-voice="nav-futuresight"]');
+    await openModule(ownerPage, 'futuresight', 'FutureSight kholo');
     await ownerPage.waitForTimeout(500);
 
     // Check risk API and UI card
@@ -143,7 +151,7 @@ async function runConnectedStoryTest() {
     await guestPage.goto(guestUrl, { waitUntil: 'networkidle' });
 
     // Assert order summary loads
-    await guestPage.locator('text=Karan ji').waitFor({ state: 'visible', timeout: 5000 });
+    await guestPage.locator('text=Karan ji').first().waitFor({ state: 'visible', timeout: 5000 });
     console.log('  Guest page loaded order summary for Karan ji');
 
     // Press "Nahi, galat hai"
@@ -153,7 +161,7 @@ async function runConnectedStoryTest() {
     await guestPage.waitForTimeout(1000);
 
     // Assert guest screen confirms note recorded
-    await guestPage.locator('text=/Apekshit Vivaran/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await guestPage.locator('text=/Objection noted|आपत्तिजनक विवरण|Apekshit Vivaran/i').first().waitFor({ state: 'visible', timeout: 5000 });
     console.log('✓ Step 5 Passed: Customer pressed "Nahi", response recorded');
 
     // --------------------------------------------------------------------------------------
@@ -162,7 +170,7 @@ async function runConnectedStoryTest() {
     console.log('\n[Step 6] Opening DisputeTwin to assert active dispute for Karan ji...');
     await ownerPage.click('[data-voice="global-back"]');
     await ownerPage.waitForTimeout(500);
-    await ownerPage.click('[data-voice="nav-dispute-twin"]');
+    await openModule(ownerPage, 'dispute-twin', 'Dispute Twin kholo');
     await ownerPage.waitForTimeout(500);
 
     const disputesRes = await (await ownerPage.request.get(`${LOCAL_BASE_URL}/api/disputes`)).json();
@@ -182,7 +190,7 @@ async function runConnectedStoryTest() {
     console.log('\n[Step 7 & 8] Checking Daily Hisaab initial values before payment...');
     await ownerPage.click('[data-voice="global-back"]');
     await ownerPage.waitForTimeout(500);
-    await ownerPage.click('[data-voice="nav-daily-hisaab"]');
+    await openModule(ownerPage, 'daily-hisaab', 'Daily Hisaab kholo');
     await ownerPage.waitForTimeout(500);
 
     const initialComms = await (await ownerPage.request.get(`${LOCAL_BASE_URL}/api/commitments`)).json();
@@ -204,7 +212,7 @@ async function runConnectedStoryTest() {
     // Re-open Daily Hisaab to see updated data
     await ownerPage.click('[data-voice="global-back"]');
     await ownerPage.waitForTimeout(500);
-    await ownerPage.click('[data-voice="nav-daily-hisaab"]');
+    await openModule(ownerPage, 'daily-hisaab', 'Daily Hisaab kholo');
     await ownerPage.waitForTimeout(500);
 
     const updatedComms = await (await ownerPage.request.get(`${LOCAL_BASE_URL}/api/commitments`)).json();

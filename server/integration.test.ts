@@ -4,6 +4,10 @@ import { seedData } from './seed.js';
 import { route } from '@zubaan/shared';
 import { verifyChain, computeHash, type StoredEvent } from './hashchain.js';
 
+// HTTP checks run only against a server you name (own port, temp DB): never the owner's real server on 4000.
+const LIVE_BASE = process.env.ZUBAAN_TEST_BASE || '';
+const itLive = LIVE_BASE ? it : it.skip;
+
 describe('Zubaan End-to-End Acceptance Tests', () => {
   beforeAll(() => {
     initDb();
@@ -49,8 +53,8 @@ describe('Zubaan End-to-End Acceptance Tests', () => {
     expect(delayedDep.length).toBeGreaterThan(0);
   });
 
-  it('5. POST /api/brain/plan generates structured plan via Fake adapter', async () => {
-    const res = await fetch('http://localhost:4000/api/brain/plan', {
+  itLive('5. POST /api/brain/plan generates structured plan via Fake adapter', async () => {
+    const res = await fetch(`${LIVE_BASE}/api/brain/plan`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: 'Promise Ledger kholo', mode: 'ai' }),
@@ -61,8 +65,8 @@ describe('Zubaan End-to-End Acceptance Tests', () => {
     expect(['nav_screen', 'nav_open', 'nav_home']).toContain(data.plan.steps[0].tool);
   });
 
-  it('6. POST /api/brain/plan handles fast-path stop immediately', async () => {
-    const res = await fetch('http://localhost:4000/api/brain/plan', {
+  itLive('6. POST /api/brain/plan handles fast-path stop immediately', async () => {
+    const res = await fetch(`${LIVE_BASE}/api/brain/plan`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: 'ruko', mode: 'ai' }),
@@ -73,8 +77,8 @@ describe('Zubaan End-to-End Acceptance Tests', () => {
     expect(data.fast_path.handled).toBe(true);
   });
 
-  it('7. POST /api/brain/plan falls back cleanly in classic mode', async () => {
-    const res = await fetch('http://localhost:4000/api/brain/plan', {
+  itLive('7. POST /api/brain/plan falls back cleanly in classic mode', async () => {
+    const res = await fetch(`${LIVE_BASE}/api/brain/plan`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: 'Promise Ledger kholo', mode: 'classic' }),

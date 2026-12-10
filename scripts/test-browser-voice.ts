@@ -18,7 +18,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const LOCAL_BASE_URL = 'http://localhost:4000';
+const LOCAL_BASE_URL = process.env.BASE_URL || 'http://localhost:4000';
 // Quick-tunnel addresses change every restart. Pass the live one as PUBLIC_BASE_URL to open the
 // customer page over the tunnel; otherwise the link is still checked to carry this public base,
 // and the customer page is opened locally at the same /c/<token> path.
@@ -92,7 +92,7 @@ async function runBrowserTests() {
     await sleep(150);
     await page.keyboard.press('CapsLock');
 
-    const pillCaptionLocator = page.locator('[aria-live="polite"]');
+    const pillCaptionLocator = page.locator('[aria-live="polite"]:not([data-pill-state])');
     await pillCaptionLocator.waitFor({ state: 'visible', timeout: 3000 });
     const initialCaption = await pillCaptionLocator.innerText();
     console.log(`  ✓ Double CapsLock triggered voice session! Caption: "${initialCaption}"`);
