@@ -60,3 +60,4 @@ export { canMove as panchCanMove, PANCH_STATES, PANCH_SIDE_SECONDS, PANCH_HAAN_S
 export type { PanchState, PanchPolicy, PanchTopic, PanchSide, PanchClaim, ParsedClaim, PanchRecord, IntegrityCode, Finding, Assessment, OptionKind, PanchOption, PanchCommand, PanchLang, PanchKey } from './panch.js';
 export { readbackFor, readbackScript, readbackMoney, readbackDate, specDetails, serviceDetails } from './readback.js';
 export * from './liveVoice.js';
+export { CONFIRM_MIN_CONFIDENCE, CONFIRM_WINDOW_MS, ConfirmLabelSchema, classifyReplyOffline, decideConfirm, isExactConfirmPhrase, normaliseReply, type ConfirmLabel, type ConfirmDecision } from './confirmIntent.js';
