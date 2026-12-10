@@ -32,6 +32,7 @@ import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindo
 import { CallCard, callController } from '../ui/CallCard.js';
 import { PanchOverlay, panchController } from '../ui/PanchOverlay.js';
 import { CommandMode, commandController, emitCommandEvent } from '../modules/CommandMode.js';
+import { recordLatency } from '../voice/latencyStats.js';
 import { COMMAND_OPEN, commandText, isCommandClientTool, liveCmdLang, parseLanguageSwitch, langSwitchLine, type CommandToolResult, type LangSwitch } from '@zubaan/shared';
 import type { CommandModeHooks } from '../voice/liveVoice.js';
 import { Galla, gallaController } from '../modules/Galla.js';
@@ -519,6 +520,9 @@ export const App: React.FC = () => {
     }
   };
   toggleSessionRef.current = toggleSession;
+
+  // p50/p90 on /voice-test: every finished voice action records its time from the end of speech
+  useEffect(() => voiceBus.on('voice.action_done', (d) => { if (typeof d?.latencyMs === 'number') recordLatency('action', d.latencyMs); }), []);
 
   // Command Center, offline, reply language with no voice here (not hi/en/kn/mr): text only, never Hindi in its place.
   useEffect(() => {

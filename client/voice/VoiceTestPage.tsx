@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { route } from '@zubaan/shared';
+import { latencySummary } from './latencyStats.js';
 
 interface TestResult {
   id: string;
@@ -289,6 +290,23 @@ export const VoiceTestPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Speed: p50/p90 from real events in this tab (actions, Command circles, "ruko") */}
+      <div className="p-4 bg-[#111111] border border-[#1F1F1F] rounded space-y-2" data-testid="vt-latency">
+        <span className="text-gray-400 font-bold block uppercase text-[10px]">Voice speed in this tab (p50 / p90, ms)</span>
+        <table className="w-full text-[11px] text-gray-300">
+          <tbody>
+            {latencySummary().map((r) => (
+              <tr key={r.kind} data-latency={r.kind}>
+                <td className="py-1 pr-4">{r.label}</td>
+                <td className="py-1 pr-4 text-right">{r.n ? `${r.p50} / ${r.p90}` : 'no samples yet'}</td>
+                <td className="py-1 text-right text-gray-500">n={r.n}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-[10px] text-gray-500">Measured in this browser only. Use the app (or Command Center) first, then open this page in the same tab.</p>
+      </div>
 
       {/* Results List */}
       <div className="space-y-3">

@@ -11,6 +11,7 @@ import {
   liveCmdLang, type LangSwitch,
 } from '@zubaan/shared';
 import { HelpCard } from '../ui/HelpCard.js';
+import { recordLatency } from '../voice/latencyStats.js';
 
 export const COMMAND_EVENT = 'zubaan:command-event';
 export function emitCommandEvent(detail: Record<string, unknown>) {
@@ -98,6 +99,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
         if (data.mode === 'fast_path') return;
         const steps: any[] = data.plan?.steps || [];
         lastPlan.current = { steps, results: data.execution?.results || [], text: d.text || '' };
+        if (steps.length && heardAt.current) recordLatency('first-step', ms);
         setLastKind({ tools: steps.map((s) => s.tool) });
         setN((n) => [
           ...n.map((x) => (x.kind === 'understood' ? { ...x, status: 'ok' as NodeStatus, ms, detail: `${data.telemetry?.provider || data.mode} ${data.telemetry?.model || ''}`.trim() } : x)),
@@ -167,6 +169,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
       } else if (d.type === 'tool-start') {
         const sl = stepLabel(String(d.name), language);
         const id = `tool-${++toolSeq.current}`;
+        if (heardAt.current && !nodesRef.current.some((x) => x.kind === 'step')) recordLatency('first-step', ms);
         setN((n) => {
           let next = n.some((x) => x.kind === 'heard') ? n : [{ id: 'heard', kind: 'heard' as const, icon: '👂', label: T('heard'), status: 'ok' as NodeStatus, ms: 0, detail: String(d.heard || '') }, ...n];
           next = next.map((x) => (x.kind === 'heard' && x.status === 'active' ? { ...x, status: 'ok' as NodeStatus, ms } : x));
@@ -200,6 +203,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
       } else if (d.type === 'number-guard') {
         setNote(L === 'en' ? 'A number was said differently: the line is repeated by the device voice.' : 'Ek number alag bola gaya: line device awaaz mein dobara.');
       } else if (d.type === 'stopped') {
+        recordLatency('stop', Number(d.ms) || 0);
         setRobot('idle');
         setNote(`ruko: ${Math.round(Number(d.ms) || 0)} ms`);
       } else if (d.type === 'unclear') {
