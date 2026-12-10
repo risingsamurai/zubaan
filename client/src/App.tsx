@@ -286,6 +286,13 @@ export const App: React.FC = () => {
       emitCommandEvent({ type: 'number-guard', extra });
       if (lines.length) void speakerRef.current?.speak(lines.join(' '), { deviceOnly: true });
     },
+    onWrongLanguage: (lines) => {
+      // Gemini opened in English though the reply language is not English: its audio was cut; the app's own
+      // code-made line (already in the reply language) is said instead. Only the fact is logged, no text.
+      fetch('/api/command/guard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'language', lines: lines.length }) }).catch(() => {});
+      emitCommandEvent({ type: 'language-guard', lines: lines.length });
+      if (lines.length) void speakerRef.current?.speak(lines.join(' '), { deviceOnly: true });
+    },
     onStopHeard: (ms) => { speakerRef.current?.stop(); emitCommandEvent({ type: 'stopped', ms }); },
     onWrongScript: (heard) => {
       emitCommandEvent({ type: 'unclear', text: heard });

@@ -201,6 +201,8 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
             setRobot('done');
           }
         }
+      } else if (d.type === 'language-guard') {
+        setNote(L === 'en' ? 'Gemini began in English: cut, and the line is said in your reply language.' : 'Gemini ne English mein shuru kiya: roka, line aapki bhasha mein boli gayi.');
       } else if (d.type === 'number-guard') {
         setNote(L === 'en' ? 'A number was said differently: the line is repeated by the device voice.' : 'Ek number alag bola gaya: line device awaaz mein dobara.');
       } else if (d.type === 'stopped') {

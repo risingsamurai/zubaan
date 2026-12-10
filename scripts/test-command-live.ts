@@ -198,6 +198,31 @@ async function main() {
     turnEnd();
     await page.waitForTimeout(300);
 
+    console.log('\n[5b] Language guard: reply language Hindi, Gemini opens in English → audio cut, the app line said instead');
+    await page.evaluate(() => { (window as any).__zubaanUtteredLog.length = 0; (window as any).__cmdEvents.length = 0; });
+    owner('Promise Ledger kholo');
+    const id5b = call('nav_open', { target: 'promise-ledger' });
+    const r5b = await waitResp(id5b);
+    const line5b = String(r5b?.response?.say || '');
+    speak('Opening the Promise Ledger for you.');
+    turnEnd();
+    await page.waitForTimeout(900);
+    const ev5b = await page.evaluate(() => (window as any).__cmdEvents.map((e: any) => e.type));
+    const utt5b = await page.evaluate(() => (window as any).__zubaanUtteredLog.slice());
+    check('English opening under a Hindi reply is caught (language-guard event)', ev5b.includes('language-guard'), JSON.stringify(ev5b.slice(-6)));
+    check('the app line (reply language) is said by the device voice instead', Boolean(line5b) && utt5b.some((u: string) => u === line5b), `${JSON.stringify(utt5b)} vs ${line5b}`);
+    const glog5b = await getJson('/api/command/guard');
+    check('logged as a language guard (no text)', Array.isArray(glog5b) && glog5b.some((g: any) => g.kind === 'language') && !JSON.stringify(glog5b).includes('Opening'), JSON.stringify(glog5b.slice(-2)));
+    check('only that one turn flagged (the app\'s own Hindi lines in earlier turns are never flagged)', glog5b.filter((g: any) => g.kind === 'language').length === 1, String(glog5b.filter((g: any) => g.kind === 'language').length));
+    await page.evaluate(() => { (window as any).__cmdEvents.length = 0; });
+    owner('ChainMind kholo');
+    const id5c = call('nav_open', { target: 'chainmind' });
+    await waitResp(id5c);
+    speak('ChainMind khol rahi hoon.');
+    turnEnd();
+    await page.waitForTimeout(700);
+    check('a Hindi opening is not flagged', !(await page.evaluate(() => (window as any).__cmdEvents.map((e: any) => e.type))).includes('language-guard'));
+
     console.log('\n[6] Not ready / other script');
     owner('Ravi ko link bhejo');
     const id6 = call('send_to_customer', { customer_name: 'Ravi' });

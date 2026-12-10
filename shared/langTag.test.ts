@@ -27,3 +27,26 @@ describe('langTag', () => {
     expect(detectLineLang('5000', 'kn')).toBe('kn');
   });
 });
+
+import { languageLeadIn } from './langTag';
+describe('languageLeadIn', () => {
+  it('an English opening before a Hindi reply is wrong', () => {
+    expect(languageLeadIn('Opening the Promise Ledger...Promise Ledger khol raha hoon', 'hi')).toBe('wrong');
+    expect(languageLeadIn('Sure, here are the accounts.', 'hi')).toBe('wrong');
+  });
+  it('a Hindi (or Hinglish) opening is fine; brand names do not count as English', () => {
+    expect(languageLeadIn('Promise Ledger khol rahi hoon.', 'hi')).toBe('ok');
+    expect(languageLeadIn('प्रॉमिस लेजर खोल रही हूँ', 'hi')).toBe('ok');
+    expect(languageLeadIn('ಪ್ರಾಮಿಸ್ ಲೆಡ್ಜರ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ', 'kn')).toBe('ok');
+  });
+  it('waits for 3 words; English replies are never flagged', () => {
+    expect(languageLeadIn('Opening', 'hi')).toBe('wait');
+    expect(languageLeadIn('Opening the ledger now', 'en')).toBe('ok');
+  });
+  it('never flags the app\'s own line spoken as given', () => {
+    expect(languageLeadIn('Ravi ka order.', 'hi')).toBe('wrong'); // alone it reads as English
+    expect(languageLeadIn('Ravi ka order.', 'hi', ['Ravi ka order'])).toBe('ok');
+    expect(languageLeadIn('Kul 1,100 rupaye baaki.', 'hi', ['Kul 1,100 rupaye baaki'])).toBe('ok');
+    expect(languageLeadIn('Opening the ledger. Ravi ka order', 'hi', ['Ravi ka order'])).toBe('wrong');
+  });
+});

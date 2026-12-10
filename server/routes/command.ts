@@ -90,10 +90,12 @@ commandRouter.post('/command/tool', (req, res) => {
 export const guardLog: Array<{ at: string; extra: number[]; lines: number }> = [];
 commandRouter.post('/command/guard', (req, res) => {
   const extra = (Array.isArray(req.body?.extra) ? req.body.extra : []).map(Number).filter(Number.isFinite).slice(0, 10);
-  const entry = { at: new Date().toISOString(), extra, lines: Number(req.body?.lines) || 0 };
+  const kind = req.body?.kind === 'language' ? 'language' : 'number';
+  const entry = { at: new Date().toISOString(), kind, extra, lines: Number(req.body?.lines) || 0 };
   guardLog.push(entry);
   if (guardLog.length > 100) guardLog.shift();
-  console.warn(`[command] number guard: Gemini said ${extra.join(', ') || '?'} not in the code-made line(s); line re-said in the device voice`);
+  if (kind === 'language') console.warn('[command] language guard: Gemini opened in English though the reply language is not English; audio cut, the app line said instead');
+  else console.warn(`[command] number guard: Gemini said ${extra.join(', ') || '?'} not in the code-made line(s); line re-said in the device voice`);
   res.json({ logged: true });
 });
 commandRouter.get('/command/guard', (_req, res) => res.json(guardLog));

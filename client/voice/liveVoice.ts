@@ -8,7 +8,7 @@
 //   - If a number in what it said differs from the line, speak() reports numbersOk=false and the
 //     Speaker re-says the line in the device voice.
 //   - Thought parts are dropped (liveAudioParts) and model text is never shown.
-import { liveAudioParts, spokenNumbersMatch, sayTurn, LIVE_TURN_TOOL, LIVE_IN_RATE, LIVE_OUT_RATE, numberGuard, transcriptFitsInput, liveLanguageCode, type LiveLang, type CommandToolResult } from '@zubaan/shared';
+import { liveAudioParts, spokenNumbersMatch, sayTurn, LIVE_TURN_TOOL, LIVE_IN_RATE, LIVE_OUT_RATE, numberGuard, transcriptFitsInput, languageLeadIn, liveLanguageCode, type LiveLang, type CommandToolResult } from '@zubaan/shared';
 
 /** Command Center mode: Gemini operates the app through tools (shared/commandLive.ts). */
 export interface CommandModeHooks {
@@ -22,6 +22,8 @@ export interface CommandModeHooks {
   onModelLine?: (text: string, final: boolean) => void;
   /** Gemini said a number that is not in the code-made lines: audio was cut; say the lines in the device voice. */
   onNumberMismatch?: (lines: string[], spoken: string, extra: number[]) => void;
+  /** Gemini opened its reply in the wrong language (an English lead-in before a Hindi reply): its audio was cut. */
+  onWrongLanguage?: (lines: string[], spoken: string) => void;
   /** "ruko" heard while Gemini talks: audio already stopped (local, no round trip). */
   onStopHeard?: (ms: number) => void;
   /** The owner's speech was in a script the input language does not use: nothing was run. */
@@ -109,7 +111,7 @@ export class LiveVoiceEngine {
   /** Latest session-resumption handle (valid 2 h after the session ends, per the Live docs). */
   public resumeHandle: string | null = null;
   private cmd: CommandModeHooks | null = null;
-  private turn = { heard: '', spoken: '', barge: '', lines: [] as string[], tools: 0, suppressed: false, ownerSpoke: false, flagged: false };
+  private turn = { heard: '', spoken: '', barge: '', lines: [] as string[], tools: 0, suppressed: false, ownerSpoke: false, flagged: false, langChecked: false, langWrong: false };
   private toolChain: Promise<void> = Promise.resolve();
   public voice = '';
   public model = '';
@@ -333,7 +335,7 @@ export class LiveVoiceEngine {
   }
 
   private resetTurn() {
-    this.turn = { heard: '', spoken: '', barge: '', lines: [], tools: 0, suppressed: false, ownerSpoke: false, flagged: false };
+    this.turn = { heard: '', spoken: '', barge: '', lines: [], tools: 0, suppressed: false, ownerSpoke: false, flagged: false, langChecked: false, langWrong: false };
   }
 
   private onCommandMessage(m: any) {
@@ -403,6 +405,20 @@ export class LiveVoiceEngine {
       else if (!this.turn.suppressed) {
         this.turn.spoken += piece;
         hooks.onModelLine?.(this.turn.spoken.trim(), false);
+        // Language guard: a non-English reply must not open in English. Cut Gemini's audio at once; the app's own
+        // code-made line (already in the reply language) is said instead.
+        if (!this.turn.langChecked && !this.turn.flagged) {
+          const v = languageLeadIn(this.turn.spoken, this.reply, this.turn.lines);
+          if (v !== 'wait') {
+            this.turn.langChecked = true;
+            if (v === 'wrong') {
+              this.turn.flagged = true;
+              this.turn.suppressed = true;
+              this.stopPlayback();
+              this.turn.langWrong = true; // the app's line is said when the turn completes (the tool may still be running)
+            }
+          }
+        }
         const g = numberGuard(this.turn.lines, this.turn.spoken, false, !['hi', 'en'].includes(this.reply));
         if (!g.ok && !this.turn.flagged) {
           this.turn.flagged = true;
@@ -424,7 +440,8 @@ export class LiveVoiceEngine {
           const g = numberGuard(t.lines, t.spoken, true, !['hi', 'en'].includes(this.reply));
           if (!g.ok) { t.flagged = true; this.stopPlayback(); hooks.onNumberMismatch?.([...t.lines], t.spoken, g.extra); }
         }
-        if (t.spoken.trim()) hooks.onModelLine?.(t.spoken.trim(), true);
+        if (t.langWrong) { hooks.onWrongLanguage?.([...t.lines], t.spoken); if (t.lines.length) hooks.onModelLine?.(t.lines.join(' '), true); }
+        else if (t.spoken.trim()) hooks.onModelLine?.(t.spoken.trim(), true);
         const heard = t.heard.trim();
         if (heard) {
           hooks.onOwnerLine?.(heard, true);

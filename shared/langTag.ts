@@ -45,3 +45,23 @@ export function detectLineLang(text: string, fallback: string): string {
   if (strong >= 1 || hits >= 2) return fallback === 'mr' ? 'mr' : 'hi';
   return 'en';
 }
+
+/**
+ * Did Gemini open its reply in the wrong language? Looks at the first words of the spoken transcript.
+ * 'wait' until there are 3 words (or a sentence end); 'wrong' when the reply language is not English but the
+ * opening is English ("Opening the Promise Ledger…" before the Hindi line); otherwise 'ok'.
+ */
+export function languageLeadIn(spoken: string, reply: string, known: string[] = []): 'ok' | 'wrong' | 'wait' {
+  if (!reply || reply === 'en') return 'ok';
+  const s = String(spoken || '').trim();
+  // The app's own code-made lines are already in the reply language ("Ravi ka order"): never flag them.
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const ns = norm(s);
+  if (ns && known.some((l) => { const nl = norm(l); return !!nl && (ns.startsWith(nl.slice(0, 24)) || nl.startsWith(ns)); })) return 'ok';
+  const firstSentence = s.split(/[.!?।…]/)[0] || '';
+  const words = firstSentence.split(/\s+/).filter(Boolean);
+  const ended = /[.!?।…]/.test(s);
+  if (words.length < 3 && !ended) return 'wait';
+  const head = words.slice(0, 6).join(' ');
+  return detectLineLang(head, reply) === 'en' ? 'wrong' : 'ok';
+}

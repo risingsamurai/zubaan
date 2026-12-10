@@ -44,7 +44,7 @@ export async function mintLiveToken(
   const voice = browserLiveVoice(env);
   const handle = typeof opts.resumeHandle === 'string' && /^[\w\-./=+]{1,512}$/.test(opts.resumeHandle) ? opts.resumeHandle : null;
   const setup = mode === 'command'
-    ? buildCommandLiveSetup({ model, voice, input: cmdIn!.code, reply: cmdReply!.code, systemText: commandLiveSystemText(), resumeHandle: handle })
+    ? buildCommandLiveSetup({ model, voice, input: cmdIn!.code, reply: cmdReply!.code, systemText: commandLiveSystemText(cmdReply!.name), resumeHandle: handle })
     : buildBrowserLiveSetup({ lang: lang as 'hi-IN' | 'en-IN', model, voice });
   const now = opts.now || new Date();
   const expiresAt = new Date(now.getTime() + 30 * 60_000).toISOString();
