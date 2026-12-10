@@ -5,7 +5,7 @@
 // the English table is returned with fallback: true, and the badge says so.
 import fs from 'node:fs';
 import path from 'node:path';
-import { commandTextTable, finalReplyText, liveCmdLang } from '@zubaan/shared';
+import { commandTextTable, finalReplyText, liveCmdLang, DO_NOT_TRANSLATE, namesKept } from '@zubaan/shared';
 import { GEMINI_DEFAULT_MODEL } from './gemini.js';
 import { dataDir } from '../db.js';
 
@@ -22,7 +22,8 @@ export function placeholdersKept(src: Record<string, string>, out: Record<string
   for (const k of Object.keys(src)) {
     const a = (src[k].match(/\{\w+\}/g) || []).sort().join();
     const b = (String(out[k] ?? '').match(/\{\w+\}/g) || []).sort().join();
-    if (a !== b || !String(out[k] ?? '').trim()) return false;
+    // A key that is empty in the source (en 'stopped') may stay empty.
+    if (a !== b || (String(src[k] ?? '').trim() && !String(out[k] ?? '').trim())) return false;
   }
   return true;
 }
@@ -36,7 +37,7 @@ export async function commandUiText(langIn: string, fetchImpl: typeof fetch = fe
   if (hit) return { lang: lang.code, strings: hit, reviewed: false, fallback: false };
   try {
     const cached = JSON.parse(fs.readFileSync(cacheFile(lang.code), 'utf8'));
-    if (placeholdersKept(en, cached)) { memo.set(lang.code, cached); return { lang: lang.code, strings: cached, reviewed: false, fallback: false }; }
+    if (placeholdersKept(en, cached) && namesKept(en, cached)) { memo.set(lang.code, cached); return { lang: lang.code, strings: cached, reviewed: false, fallback: false }; }
   } catch { /* not cached yet */ }
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { lang: lang.code, strings: en, reviewed: false, fallback: true, code: 'UI_TEXT_OFFLINE' };
@@ -47,7 +48,7 @@ export async function commandUiText(langIn: string, fetchImpl: typeof fetch = fe
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `Translate the values of this JSON object of short app screen labels into ${lang.name}, simple and polite, for a small shop owner. Keep every key. Keep every {placeholder} exactly. Keep "Zubaan", "haan", "Gemini" as they are. Return only the JSON object.` }] },
+        systemInstruction: { parts: [{ text: `Translate the values of this JSON object of short app screen labels into ${lang.name}, simple and polite, for a small shop owner. Keep every key. Keep every {placeholder} exactly. Never translate these names, keep them exactly as written: ${DO_NOT_TRANSLATE.join(', ')}. Return only the JSON object.` }] },
         contents: [{ role: 'user', parts: [{ text: JSON.stringify(en) }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 2000 },
       }),
@@ -56,7 +57,7 @@ export async function commandUiText(langIn: string, fetchImpl: typeof fetch = fe
     if (!r.ok) return { lang: lang.code, strings: en, reviewed: false, fallback: true, code: r.status === 429 ? 'UI_TEXT_RATE_LIMIT' : 'UI_TEXT_UPSTREAM' };
     const j: any = await r.json();
     const out = JSON.parse(finalReplyText(j?.candidates?.[0]?.content?.parts) || '{}');
-    if (!placeholdersKept(en, out) || Object.values(out).some((v) => BANNED.test(String(v)))) return { lang: lang.code, strings: en, reviewed: false, fallback: true, code: 'UI_TEXT_REJECTED' };
+    if (!placeholdersKept(en, out) || !namesKept(en, out) || Object.values(out).some((v) => BANNED.test(String(v)))) return { lang: lang.code, strings: en, reviewed: false, fallback: true, code: 'UI_TEXT_REJECTED' };
     memo.set(lang.code, out);
     try { fs.writeFileSync(cacheFile(lang.code), JSON.stringify(out)); } catch { /* cache is optional */ }
     return { lang: lang.code, strings: out, reviewed: false, fallback: false };

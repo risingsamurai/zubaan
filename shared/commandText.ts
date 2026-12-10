@@ -32,7 +32,7 @@ export const COMMAND_FEATURES: CommandFeature[] = [
 
 const T = {
   hi: {
-    title: 'Zubaan Command', exit: 'Bahar jao', listening: 'Sun rahi hoon', thinking: 'Samajh rahi hoon', speaking: 'Bol rahi hoon',
+    title: 'Zubaan Command', exit: 'Wapas', listening: 'Sun rahi hoon', thinking: 'Samajh rahi hoon', speaking: 'Bol rahi hoon',
     waiting: 'Aapki haan ka intezaar', done: 'Ho gaya', error: 'Gadbad hui', idle: 'Boliye, main sun rahi hoon',
     heard: 'Suna', understood: 'Samjha', confirm: 'Pushti', finished: 'Ho gaya',
     welcome: 'Zubaan Command khula. Jo karna hai, seedha boliye.', bye: 'Command band. Wahin wapas.',
@@ -43,7 +43,7 @@ const T = {
     nodeDetail: '{label}: {ms} ms', noNode: 'Abhi koi kadam nahi hai.', transcript: 'Aapne kaha', reply: 'Zubaan', suggestions: 'Aage kya',
   },
   en: {
-    title: 'Zubaan Command', exit: 'Exit', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking',
+    title: 'Zubaan Command', exit: 'Back', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking',
     waiting: 'Waiting for your yes', done: 'Done', error: 'Something failed', idle: 'Speak, I am listening',
     heard: 'Heard', understood: 'Understood', confirm: 'Confirm', finished: 'Done',
     welcome: 'Zubaan Command is open. Just say what you need.', bye: 'Command closed. Back where you were.',
