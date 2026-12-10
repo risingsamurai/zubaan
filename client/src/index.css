@@ -34,7 +34,7 @@ body {
 }
 
 /* ── Zubaan Command (/command) ─────────────────────────────────────────── */
-.zc-panel { position: fixed; z-index: 45; top: 72px; right: 0; bottom: 108px; width: 42vw; overflow: auto; background: #0A0A0A; border-left: 1px solid rgba(255,255,255,.1); zoom: .82; }
+.zc-panel { position: fixed; z-index: 45; top: 196px; right: 0; bottom: 108px; width: 42vw; overflow: auto; background: #0A0A0A; border-left: 1px solid rgba(255,255,255,.1); zoom: .72; }
 @media (max-width: 1023px) { .zc-panel { display: none; } }
 .zc-node, .zc-feature { transition: background-color .25s, border-color .25s, box-shadow .25s, transform .45s cubic-bezier(.2,.8,.2,1); will-change: transform; }
 .zc-node.zc-active { border-color: rgba(125,211,252,.5); background: rgba(14,165,233,.08); color: #e0f2fe; animation: zc-pulse 1.2s ease-in-out infinite; }
@@ -68,6 +68,10 @@ body {
 @media (max-width: 767px) {
   .zc-root header { flex-wrap: wrap; padding: 0.5rem 0.75rem; }
   .zc-root .zc-node { width: 4.5rem; height: 4.5rem; font-size: 0.7rem; }
-  .zc-root .zc-feature { width: 3.75rem; height: 3.75rem; font-size: 9px; }
+  .zc-root .zc-feature { width: 3.25rem; height: 3.25rem; font-size: 8px; }
   .zc-root footer { grid-template-columns: 1fr; font-size: 1rem; }
 }
+
+/* Command Center: the help card never pushes the ring off screen; on a phone the suggestions live in the help card */
+.zc-help { max-height: 22vh; overflow-y: auto; }
+@media (max-width: 767px) { .zc-root .zc-suggest { display: none; } .zc-help { max-height: 18vh; } }

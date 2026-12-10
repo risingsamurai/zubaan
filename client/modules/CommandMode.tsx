@@ -306,10 +306,26 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
   const ring = nodes.length ? nodes : [];
   // while a write waits for the owner's answer the robot stays amber
   const shownRobot: RobotState = pendingProposal ? 'waiting' : robot;
-  const R = 210;
+  // ring radius follows the free stage size, so no circle is cut off (desktop, phone, help card open)
+  const stageRef = useRef<HTMLElement | null>(null);
+  const [box, setBox] = useState({ rx: 250, ry: 210, scale: 1 });
+  const featurePts = React.useMemo(() => ellipsePoints(COMMAND_FEATURES.length, box.rx, box.ry), [box.rx, box.ry]);
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      const { width, height } = el.getBoundingClientRect();
+      // an ellipse uses the wide stage; the robot shrinks when the stage is short so no circle covers it
+      const ry = Math.max(95, Math.min(250, height / 2 - 46));
+      const rx = Math.max(ry, Math.min(340, width / 2 - 48));
+      setBox({ rx, ry, scale: Math.max(0.5, Math.min(1, (ry - 30) / 140)) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
-    <div className="zc-root fixed inset-0 z-40 flex flex-col bg-[#05070a] text-white" data-testid="command" data-robot={shownRobot}>
+    <div className="zc-root fixed inset-x-0 bottom-0 top-16 z-40 flex flex-col bg-[#05070a] text-white" data-testid="command" data-robot={shownRobot}>
       <header className="flex items-center justify-between gap-4 px-6 py-3 border-b border-white/10">
         <div className="flex items-center gap-3 text-2xl font-semibold tracking-tight">🤖 {T('title')}
           {langs && (
@@ -320,7 +336,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
           )}
           <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white/50" data-testid="command-engine">{earMode === 'live' ? 'gemini live · tools' : earMode === 'browser' ? 'offline · browser voice' : earMode === 'connecting' ? 'connecting…' : 'voice off'}</span>
         </div>
-        <div className="flex flex-wrap gap-2" data-testid="command-suggestions">
+        <div className="zc-suggest flex flex-wrap gap-2" data-testid="command-suggestions">
           {suggestions.map((s) => (
             <button key={s} type="button" data-voice="cmd-suggest" onClick={() => say(s)}
               className="rounded-full border border-sky-400/40 bg-sky-500/10 px-4 py-2 text-base text-sky-100 hover:bg-sky-500/20">{s}</button>
@@ -330,14 +346,14 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
       </header>
 
       <div className="flex flex-1 min-h-0">
-        <section className="relative flex-1 flex items-center justify-center overflow-hidden" data-testid="command-stage">
+        <section ref={stageRef} className="relative flex-1 flex items-center justify-center overflow-hidden" data-testid="command-stage">
           {/* idle: every feature as a small circle */}
           {!ring.length && COMMAND_FEATURES.map((f, i) => {
-            const a = (i / COMMAND_FEATURES.length) * Math.PI * 2 - Math.PI / 2;
+            const [fx, fy] = featurePts[i];
             return (
               <button key={f.id} type="button" data-voice="cmd-feature" data-testid="cmd-feature" data-feature={f.id} data-verdict={f.verdict}
                 onClick={() => setDetail(f)} title={f.line[L]}
-                style={{ transform: `translate(${Math.cos(a) * (R + 40)}px, ${Math.sin(a) * (R + 40)}px)` }}
+                style={{ transform: `translate(${fx}px, ${fy}px)` }}
                 className={`zc-feature absolute flex h-20 w-20 flex-col items-center justify-center rounded-full border text-center text-[11px] leading-tight ${f.verdict === 'working' ? 'border-sky-400/50 bg-sky-500/10 text-sky-50' : 'border-white/10 bg-white/5 text-white/40 grayscale'}`}>
                 <span className="text-xl">{f.icon}</span>{f.label[L]}
               </button>
@@ -346,7 +362,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
           {/* live plan ring */}
           {ring.map((n, i) => {
             const a = (i / Math.max(ring.length, 5)) * Math.PI * 2 - Math.PI / 2;
-            const x = Math.cos(a) * R; const y = Math.sin(a) * R;
+            const x = Math.cos(a) * box.rx * 0.85; const y = Math.sin(a) * box.ry * 0.85;
             return (
               <React.Fragment key={n.id}>
                 <svg className="pointer-events-none absolute left-1/2 top-1/2 overflow-visible" width="1" height="1"><line x1="0" y1="0" x2={x} y2={y} className={`zc-link zc-${n.status}`} /></svg>
@@ -358,7 +374,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
               </React.Fragment>
             );
           })}
-          <div ref={robotRef} className="relative z-10 flex flex-col items-center">
+          <div ref={robotRef} className="relative z-10 flex flex-col items-center" style={{ transform: `scale(${box.scale})` }}>
             <Robot state={shownRobot} label={T(shownRobot)} />
             {pendingProposal && <span className="mt-2 rounded-full bg-amber-500/20 px-3 py-1 text-base text-amber-200" data-testid="command-say-haan">{L === 'en' ? 'Say "haan" to save' : '"Haan" boliye to save hoga'}</span>}
             {note && <span className="mt-2 max-w-sm text-center text-sm text-white/60" data-testid="command-note">{note}</span>}
@@ -379,7 +395,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
         <aside id={panelHostId} className="hidden lg:block w-[42vw] border-l border-white/10" aria-hidden="true" />
       </div>
 
-      <div className="px-6 pt-2"><HelpCard screen="command" language={language} /></div>
+      <div className="zc-help px-6 pt-2"><HelpCard screen="command" language={language} /></div>
       <footer className="grid grid-cols-2 gap-6 border-t border-white/10 px-6 py-4 pb-24 text-xl" data-testid="command-footer">
         <div className="min-w-0">
           <span className="text-sm uppercase text-white/50">{T('transcript')}</span><br /><span className="block truncate" data-testid="command-transcript">{transcript || '…'}</span>
@@ -396,6 +412,15 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
     </div>
   );
 };
+
+/** n points on an ellipse at equal arc length (equal angles bunch up at the ends of a flat ellipse); starts at the top. */
+function ellipsePoints(n: number, rx: number, ry: number): Array<[number, number]> {
+  const S = 360; const pts: Array<[number, number]> = []; const len: number[] = [0];
+  for (let i = 0; i <= S; i++) { const a = (i / S) * Math.PI * 2 - Math.PI / 2; pts.push([Math.cos(a) * rx, Math.sin(a) * ry]); if (i) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+  const total = len[S]; const out: Array<[number, number]> = []; let j = 0;
+  for (let k = 0; k < n; k++) { const target = (k / n) * total; while (j < S && len[j + 1] < target) j++; out.push(pts[j]); }
+  return out;
+}
 
 const Robot: React.FC<{ state: RobotState; label: string }> = ({ state, label }) => (
   <div className={`zc-robot zc-robot-${state} relative z-10 flex flex-col items-center`} data-testid="command-robot" data-state={state}>
