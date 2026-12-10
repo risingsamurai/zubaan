@@ -37,6 +37,15 @@ const HAGGLE = [
   { speaker: 'owner', text: '15 tareekh ko le jana' },
 ];
 
+// a NEW customer whose name is never said: Baat Pakki has to ask for it (the bug: a date answer became the name)
+const HAGGLE_NEW = [
+  { speaker: 'owner', text: 'do kurta silwane hain na' },
+  { speaker: 'owner', text: 'ek kurta ka 700 lagega' },
+  { speaker: 'customer', text: '650 kar do' },
+  { speaker: 'owner', text: 'theek hai 650' },
+  { speaker: 'customer', text: 'theek hai, 300 advance deta hoon' },
+];
+
 async function main() {
   // mock Gemini: answers only the deal request; anything else (the brain) gets a 500 and falls back to rules
   const dealCalls: Array<{ mime: string; bytes: number; hint: string }> = [];
@@ -51,7 +60,7 @@ async function main() {
         const inline = j.contents?.[0]?.parts?.[0]?.inlineData || {};
         dealCalls.push({ mime: inline.mimeType, bytes: Buffer.from(inline.data || '', 'base64').length, hint: j.contents?.[0]?.parts?.[1]?.text || '' });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ spans: HAGGLE }) }] } }] }));
+        res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ spans: dealCalls.length > 1 ? HAGGLE_NEW : HAGGLE }) }] } }] }));
         return;
       }
       res.writeHead(500); res.end('{}');
@@ -145,6 +154,23 @@ async function main() {
     check('back to idle', (await stage()) === 'idle');
     check('spoken: discarded', /Sauda radd/.test(await spokenLast()), await spokenLast());
     check('no second Gemini call', dealCalls.length === 1);
+
+    console.log('\n[8] New customer: a date answer is never taken as the name ("20 tareekh", "Sunday", "kal")');
+    await say(page, 'sauda suno', 2500);
+    for (const l of HAGGLE_NEW) await say(page, l.text, 400);
+    await say(page, 'sauda khatam', 3500);
+    const field = () => page.locator('[data-testid="deal-question"]').getAttribute('data-field').catch(() => null);
+    check('asks the customer name first', (await stage()) === 'asking' && (await field()) === 'customer', `${await stage()} / ${await field()}`);
+    for (const wrong of ['20 tareekh', 'Sunday', 'kal']) {
+      await say(page, wrong, 1500);
+      check(`"${wrong}" is not a name: same question again`, (await stage()) === 'asking' && (await field()) === 'customer' && /Grahak ka naam/.test(await spokenLast()), await spokenLast());
+    }
+    await say(page, 'Deepak', 2000);
+    check('"Deepak" accepted (next: the date question or the card)', (await field()) === 'date' || (await stage()) === 'card', `${await field()} / ${await spokenLast()}`);
+    if ((await stage()) === 'asking') await say(page, '20 tareekh', 3000);
+    const rb2 = await spokenLast();
+    check('read-back names Deepak (not "Tareekh")', (await stage()) === 'card' && /Deepak/.test(rb2) && !/Tareekh,/.test(rb2), rb2);
+    await say(page, 'ruko', 1500);
 
     await browser.close();
   } finally {

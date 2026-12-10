@@ -105,6 +105,14 @@ function findItem(tokens: string[]): { item: string; at: number } | null {
 const titleCase = (s: string) => s.split(/\s+/).filter(Boolean).map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
 const NAME_WORD = /^[a-zऀ-ॿಀ-೿]{2,20}$/i;
 
+const DATE_ANSWER_WORDS = /^(tareekh|tarikh|tarik|tariq|date|aaj|kal|parso|parson|narson|tarson|हफ्ते|hafte|agle|agla|tomorrow|today|(?:som|mangal|budh|guru|shukra|shani|ravi|itwar|it)(?:var|vaar|war|waar)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|तारीख|तारीख़|आज|कल|परसों|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|ತಾರೀಖು|ನಾಳೆ|तारखेला|उद्या)$/;
+export function looksLikeDateAnswer(said: string, reference?: Date): boolean {
+  const t = said.toLowerCase().trim();
+  if (/\d/.test(t)) return true;
+  if (t.split(/[\s,.]+/).some((w) => DATE_ANSWER_WORDS.test(w))) return true;
+  return parseCallAnswerDate(t, reference) !== null;
+}
+
 function findName(text: string, known: string[]): { value: string; strong: boolean } | null {
   // commas end a name: "naam Gopal, chaar kursi" is Gopal
   const t = text.toLowerCase().replace(/[.!?।]/g, ' ').replace(/,/g, ' , ').replace(/\s+/g, ' ').trim();
@@ -463,6 +471,8 @@ export function applyAnswer(d: Deal, field: DealFieldName, text: string, ctx: De
         if (/^(naya|new|nayi|ನವ|नवीन|नया)\b/.test(said)) { const nm = d.customer.value?.name || ''; if (nm) { next.customer = overrideField({ name: nm, id: null }, 'owner said new customer'); break; } }
       }
       const f = findName(text, []);
+      // a name never has digits or a date: '20 tareekh', 'Sunday', 'kal' re-ask (same date parser as the date field)
+      if (!f && looksLikeDateAnswer(said, ctx.reference)) return null;
       const raw = f?.value || said.replace(/^(naam|name|customer|grahak|mera naam|uska naam|unka naam)\s+/, '').replace(/\s+(hai|he|likho|ji)$/, '').trim();
       const words = raw.split(/\s+/).filter((w) => NAME_WORD.test(w) && !NAME_STOP.has(w.toLowerCase())).slice(0, 3);
       if (!words.length) return null;

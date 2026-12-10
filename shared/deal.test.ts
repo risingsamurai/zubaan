@@ -186,6 +186,14 @@ describe('customer resolution', () => {
 
 describe('one question at a time, answers and corrections', () => {
   const base = () => run([C('ek kurta'), O('700'), C('700 nahi, 600')]);
+  it('a number or a date ("20 tareekh", "Sunday", "kal") is never taken as the customer name', () => {
+    const d = run([O('ek kurta 650'), C('theek hai')]);
+    expect(nextQuestion(d)?.key).toBe('qCustomer');
+    expect(applyAnswer(d, 'customer', '20 tareekh', ctx)).toBeNull();
+    for (const said of ['tareekh bees', 'Sunday', 'sunday ko', 'kal', 'parson', 'ravivar', 'agle somvar', 'कल', 'रविवार']) expect(applyAnswer(d, 'customer', said, ctx), said).toBeNull();
+    for (const name of ['Kalpana', 'Sundar', 'Ravi Kumar', 'Mangal Singh', 'Somnath']) expect(applyAnswer(d, 'customer', name, ctx), name).not.toBeNull();
+    expect(applyAnswer(d, 'customer', 'Deepak', ctx)?.customer.value).toEqual({ name: 'Deepak', id: null });
+  });
   it('price choice → name → ready', () => {
     let d: Deal | null = base();
     expect(nextQuestion(d)?.key).toBe('qPriceChoice');
