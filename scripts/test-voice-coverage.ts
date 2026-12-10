@@ -179,6 +179,10 @@ function scanFile(filePath: string): ScannedElement[] {
     } else if (dataVoiceId.includes('${') && dataVoiceId.startsWith('nav-')) {
       status = 'COVERED';
       matchedActionId = 'nav.<module_id>';
+    } else if (dataVoiceId.includes('${') && dataVoiceId.indexOf('${') >= 4 && [...registeredVoiceIds.keys()].some((k) => k.startsWith(dataVoiceId!.slice(0, dataVoiceId!.indexOf('${'))))) {
+      // a generated id (e.g. home-feature-${f.id}): covered when actions with that prefix are registered
+      status = 'COVERED';
+      matchedActionId = `${dataVoiceId.slice(0, dataVoiceId.indexOf('${'))}*`;
     } else if (registeredVoiceIds.has(dataVoiceId)) {
       status = 'COVERED';
       matchedActionId = registeredVoiceIds.get(dataVoiceId)!;

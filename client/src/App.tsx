@@ -33,7 +33,7 @@ import { PanchOverlay, panchController } from '../ui/PanchOverlay.js';
 import { CommandMode, commandController, emitCommandEvent } from '../modules/CommandMode.js';
 import { recordLatency } from '../voice/latencyStats.js';
 import { parseContactVoice, contactReadback, isExactConfirmPhrase, classifyReplyOffline, type ContactVoice } from '@zubaan/shared';
-import { COMMAND_OPEN, commandText, isCommandClientTool, liveCmdLang, parseLanguageSwitch, langSwitchLine, type CommandToolResult, type LangSwitch, detectLineLang, formatLangTag } from '@zubaan/shared';
+import { COMMAND_OPEN, commandText, isCommandClientTool, liveCmdLang, parseLanguageSwitch, langSwitchLine, type CommandToolResult, type LangSwitch, detectLineLang, formatLangTag, HOME_FEATURES } from '@zubaan/shared';
 import type { CommandModeHooks } from '../voice/liveVoice.js';
 import { Galla, gallaController } from '../modules/Galla.js';
 import { BaatPakki, dealController, DEAL_TRACE_EVENT } from '../modules/BaatPakki.js';
@@ -142,6 +142,7 @@ export const App: React.FC = () => {
   const [serverConfig, setServerConfig] = useState<any>({});
   const [lastFallbackReason, setLastFallbackReason] = useState<string | null>(null);
   const [lastRealProvider, setLastRealProvider] = useState<string | null>(null);
+  const [showHow, setShowHow] = useState(false);
   const [showVoiceTrace, setShowVoiceTrace] = useState<boolean>(false);
   const [voiceTraces, setVoiceTraces] = useState<VoiceTraceEntry[]>([]);
   const [clarificationState, setClarificationState] = useState<{ question: string; options: string[] } | null>(null);
@@ -589,7 +590,7 @@ export const App: React.FC = () => {
 
   // ── Execute a single route result ──
   const executeRouteResult = useCallback(async (routeResult: RouterResult, data: any, startTs: number) => {
-    if (commandOpenRef.current) emitCommandEvent({ type: 'route', intent: routeResult.intent });
+    if (commandOpenRef.current) emitCommandEvent({ type: 'route', intent: routeResult.intent, args: { target: routeResult.module || (routeResult.entities as any)?.target } });
     const captionTs = Date.now();
     voiceBus.emit('voice.dispatch', { intent: routeResult.intent, latencyMs: captionTs - startTs });
 
@@ -2180,47 +2181,62 @@ export const App: React.FC = () => {
           </div>
         )}
         {/* Main Home Screen */}
-        {currentScreen === 'home' && (
+        {currentScreen === 'home' && commandOpen && (
+          <div className="flex h-full min-h-[12rem] items-center justify-center p-8 text-center text-lg text-white/60" data-testid="command-panel-empty">
+            {commandText(language, 'panelEmpty')}
+          </div>
+        )}
+        {currentScreen === 'home' && !commandOpen && (
           <main className="max-w-7xl mx-auto" style={{ paddingBottom: 'var(--pill-space, 96px)' }}>
             <div className="px-6 md:px-12 pt-6">
               <HelpCard screen="home" language={language} />
             </div>
-            <section className="px-6 md:px-12 pt-16 md:pt-24 pb-12">
-              <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-light tracking-[-0.04em] leading-[1.05] text-[#FAFAFA]">
-                {tx("Bolo. Zubaan sambhalega.")}
-              </h1>
-              <p className="text-base sm:text-xl text-[#8A8A8A] font-light mt-6 max-w-xl">
-                {tx("Order, risk, bhugtaan aur customer ka jawab, sab awaaz se.")}
-              </p>
-            </section>
-
-            <section className="px-6 md:px-12 py-12 border-t border-[#1F1F1F]">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left">
-                <div>
-                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.openPromises}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("Open promises")}</span>
-                </div>
-                <div>
-                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-[#F5A524]">{stats.itemsAtRisk}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("Items at risk (anumaan)")}</span>
-                </div>
-                <div>
-                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">₹{(stats.toCollect ?? 0).toLocaleString('en-IN')}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("To collect")}</span>
-                </div>
-                <div>
-                  <span className="text-4xl md:text-5xl font-light tracking-tight block text-white">{stats.dueThisWeek}</span>
-                  <span className="text-xs text-[#8A8A8A] font-mono mt-1 block">{tx("Due this week")}</span>
-                </div>
+            <section className="px-6 md:px-12 pt-8 pb-6" data-testid="home-hero">
+              <h1 className="text-[32px] font-semibold tracking-tight text-[var(--z-text,#F1F5F9)]">Zubaan</h1>
+              <p className="mt-2 max-w-xl text-base text-[var(--z-muted,#94A3B8)]">{tx("Order, risk, bhugtaan aur customer ka jawab, sab awaaz se.")}</p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="button" data-voice="home-open-command" onClick={openCommand} className="z-btn z-btn-primary">{tx("Open Zubaan Command")}</button>
+                <button type="button" data-voice="home-start-talking" onClick={() => { void toggleSessionRef.current(); }} className="z-btn z-btn-secondary">{tx("Start talking (Ctrl+Space)")}</button>
               </div>
             </section>
 
+            <section className="px-6 md:px-12 pb-10" data-testid="home-features">
+              <h2 className="mb-4 text-xl font-semibold text-[var(--z-text,#F1F5F9)]">{tx("All features")} <span className="ml-2 font-mono text-xs text-[var(--z-muted,#94A3B8)]">{HOME_FEATURES.filter((f) => f.status === 'working').length} working · {HOME_FEATURES.filter((f) => f.status !== 'working').length} in progress</span></h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {HOME_FEATURES.map((f) => {
+                  const ready = f.status === 'working';
+                  const statVal = f.stat === 'open' ? String(stats.openPromises ?? 0) : f.stat === 'risk' ? String(stats.itemsAtRisk ?? 0) : f.stat === 'collect' ? `₹${(stats.toCollect ?? 0).toLocaleString('en-IN')}` : f.stat === 'week' ? String(stats.dueThisWeek ?? 0) : null;
+                  const statLabel = f.stat === 'open' ? tx("Open promises") : f.stat === 'risk' ? tx("Items at risk (anumaan)") : f.stat === 'collect' ? tx("To collect") : f.stat === 'week' ? tx("Due this week") : '';
+                  return (
+                    <article key={f.id} data-testid="home-feature-card" data-feature={f.id} data-status={f.status}
+                      className={`z-card flex flex-col gap-2 p-4 ${ready ? '' : 'opacity-55 grayscale'}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 text-base font-semibold text-[var(--z-text,#F1F5F9)]"><span aria-hidden="true" className="text-xl">{f.icon}</span>{f.name}</div>
+                        <span className={`z-tag ${ready ? 'z-tag-ok' : ''}`}>{ready ? tx("Working") : tx("In progress")}</span>
+                      </div>
+                      <p className="text-sm text-[var(--z-muted,#94A3B8)]">{String(language).startsWith('en') ? f.line.en : f.line.hi}</p>
+                      {statVal != null && <p className="text-sm"><span className="z-num text-2xl text-[var(--z-text,#F1F5F9)]">{statVal}</span> <span className="text-xs text-[var(--z-muted,#94A3B8)]">{statLabel}</span></p>}
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                        <span className="truncate font-mono text-xs text-[var(--z-muted,#94A3B8)]" title="Say">🎙 “{f.say}”</span>
+                        <button type="button" data-voice={`home-feature-${f.id}`} disabled={!ready || !f.screen}
+                          onClick={() => { if (f.screen && f.screen !== 'home') navigateTo(f.screen as any); }}
+                          className="z-btn z-btn-secondary z-btn-sm shrink-0 disabled:cursor-not-allowed disabled:opacity-60">{ready ? (f.screen && f.screen !== 'home' ? tx("Open") : tx("Here")) : tx("Not ready yet")}</button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="px-6 md:px-12 pb-6">
+              <button type="button" data-voice="home-how-toggle" onClick={() => setShowHow((v) => !v)} className="z-btn z-btn-ghost">{showHow ? '▾' : '▸'} {tx("How it works")}</button>
+            </section>
             <IntelligenceLayer
               rows={moduleRows}
               onSelect={(id) => navigateTo(id)}
               highlightedRowId={highlightedRowId}
             />
-            <ArchitectureGrid />
+            {showHow && <ArchitectureGrid />}
 
             <footer className="px-6 md:px-12 py-12 border-t border-[#1F1F1F] flex flex-col sm:flex-row justify-between items-center text-xs text-[#8A8A8A]">
               <span className="font-light tracking-tight text-white text-sm">Zubaan</span>

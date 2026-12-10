@@ -86,7 +86,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       </div>
 
       {/* Right side controls */}
-      <div className="flex items-center space-x-4 text-xs font-mono">
+      <div className="flex min-w-0 items-center space-x-4 overflow-x-auto text-xs font-mono">
         {/* Language selector chip */}
         <select
           value={language}
@@ -101,7 +101,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <option value="mr-IN">मरा (Marathi)</option>
         </select>
         {commandLangTag && (
-          <span data-testid="topnav-langs" className="rounded border border-[#1F1F1F] bg-[#111111] px-2.5 py-1.5 text-gray-300" title="input → reply · screen">{commandLangTag}</span>
+          <span data-testid="topnav-langs" className="hidden md:inline-block rounded border border-[#1F1F1F] bg-[#111111] px-2.5 py-1.5 text-gray-300" title="input → reply · screen">{commandLangTag}</span>
         )}
 
         {/* Speech Provider Chip */}

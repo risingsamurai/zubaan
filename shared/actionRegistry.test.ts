@@ -103,10 +103,10 @@ describe('ActionRegistryStore', () => {
     expect(unique.size).toBe(ids.length);
   });
 
-  it('all global actions are non-consequential', () => {
+  it('all global actions are non-consequential, except the pill confirm (a yes must never be pressed by name)', () => {
     const globals = getAllGlobalActions();
     for (const g of globals) {
-      expect(g.consequential).toBe(false);
+      expect(g.consequential).toBe(g.id === 'global.voice-pill-confirm');
     }
   });
 

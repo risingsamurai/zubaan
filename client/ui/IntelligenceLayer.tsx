@@ -26,7 +26,7 @@ export const IntelligenceLayer: React.FC<IntelligenceLayerProps> = ({
   return (
     <section className="border-t border-[#1F1F1F]">
       <div className="px-6 md:px-12 py-12">
-        <h2 className="text-3xl md:text-5xl font-light tracking-[-0.04em] text-[#FAFAFA]">
+        <h2 className="text-2xl font-semibold tracking-tight text-[#FAFAFA]">
           {tx("Intelligence Layer")}
         </h2>
       </div>
@@ -81,7 +81,7 @@ export const IntelligenceLayer: React.FC<IntelligenceLayerProps> = ({
               {/* Right Area: Giant Value with Unit Label */}
               <div className="flex flex-col items-end">
                 <span
-                  className={`text-6xl md:text-8xl lg:text-9xl font-light tracking-[-0.05em] leading-none transition-colors duration-250 ${
+                  className={`text-xl md:text-2xl font-light tracking-tight leading-none transition-colors duration-250 ${
                     isSelected ? 'text-[#0A0A0A]' : 'text-[#1E1E1E]'
                   }`}
                 >

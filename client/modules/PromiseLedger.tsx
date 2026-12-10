@@ -129,7 +129,7 @@ export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-300 border-collapse">
+            <table className="w-full min-w-[760px] text-left text-sm text-gray-300 border-collapse">
               <thead className="bg-[#0f0f0f] text-xs font-mono text-gray-400 uppercase tracking-wider border-b border-[#262626]">
                 <tr>
                   <th className="p-3.5 pl-5">{tx("Customer")}</th>

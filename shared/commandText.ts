@@ -40,17 +40,19 @@ const T = {
     unclearNoContext: 'Kis grahak ya kaam ki baat hai?', unclearWithOrder: '{name} ke order mein kya karna hai?',
     stopped: '', greyed: '{label}: {reason}', featureOpen: '{label} khol rahi hoon.',
     capabilitiesIntro: 'Main yeh kar sakti hoon.', summary: '{n} kaam hue.', summaryWait: '{n} kaam hue. Ab aapki haan chahiye.',
+    panelEmpty: 'Boliye: jo screen chahiye, woh yahan khulegi.', transcriptBtn: 'Poori baatcheet',
     nodeDetail: '{label}: {ms} ms', noNode: 'Abhi koi kadam nahi hai.', transcript: 'Aapne kaha', reply: 'Zubaan', suggestions: 'Aage kya',
   },
   en: {
     title: 'Zubaan Command', exit: 'Back', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking',
     waiting: 'Waiting for your yes', done: 'Done', error: 'Something failed', idle: 'Speak, I am listening',
-    heard: 'Heard', understood: 'Understood', confirm: 'Confirm', finished: 'Done',
+    heard: 'Heard you', understood: 'Understood', confirm: 'Say yes to save', finished: 'Done',
     welcome: 'Zubaan Command is open. Just say what you need.', bye: 'Command closed. Back where you were.',
     askAgain_unclear: 'I did not catch that. Yes or no?', askAgain_low_confidence: 'Are you sure? Say yes or no.', askAgain_too_late: 'Some time has passed. Yes or no, once more?',
     unclearNoContext: 'Which customer or task do you mean?', unclearWithOrder: "What should I do with {name}'s order?",
     stopped: '', greyed: '{label}: {reason}', featureOpen: 'Opening {label}.',
     capabilitiesIntro: 'Here is what I can do.', summary: '{n} steps done.', summaryWait: '{n} steps done. Now I need your yes.',
+    panelEmpty: 'Speak: the screen you ask for opens here.', transcriptBtn: 'Transcript',
     nodeDetail: '{label}: {ms} ms', noNode: 'No step yet.', transcript: 'You said', reply: 'Zubaan', suggestions: 'Next',
   },
 } as const;
@@ -101,3 +103,19 @@ export const COMMAND_EXIT = /^(bahar jao|bahar|exit|close command|command band k
 export const COMMAND_STOP = /^(ruko|ruk jao|stop|chup|bas karo|रुको)$/i;
 export const COMMAND_CAPABILITIES = /^(kya kya kar sakte ho|kya kya kar sakti ho|tum kya kar sakti ho|what can you do|help me|kya kar sakte ho|क्या क्या कर सकते हो)$/i;
 export const COMMAND_WHAT_IS = /^(yeh kya hai|ye kya hai|what is this|यह क्या है)$/i;
+
+/**
+ * A step label a person would say: "Opening Promise Ledger" while it runs, "Promise Ledger opened" when done.
+ * Falls back to stepLabel() for tools without a screen.
+ */
+export function humanStepLabel(tool: string, args: Record<string, unknown> | null | undefined, done: boolean, lang?: string | null): { icon: string; label: string } {
+  const L = commandLang(lang);
+  const target = String((args as any)?.target ?? (args as any)?.screen ?? '').toLowerCase();
+  if ((tool === 'nav_open' || tool === 'nav_screen') && target) {
+    const f = COMMAND_FEATURES.find((x) => x.screen === target || x.id === target || x.names.includes(target));
+    const name = f ? f.label[L] : target.replace(/-/g, ' ');
+    return { icon: f?.icon || '🧭', label: L === 'en' ? (done ? `${name} opened` : `Opening ${name}`) : (done ? `${name} khola` : `${name} khol rahi hoon`) };
+  }
+  if (tool === 'nav_home') return { icon: '🏠', label: L === 'en' ? (done ? 'Home opened' : 'Opening Home') : (done ? 'Home khola' : 'Home khol rahi hoon') };
+  return stepLabel(tool, lang);
+}

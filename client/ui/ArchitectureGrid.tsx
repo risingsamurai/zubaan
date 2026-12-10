@@ -58,7 +58,7 @@ export const ArchitectureGrid: React.FC = () => {
 
   return (
     <section className="px-6 md:px-12 py-16 border-t border-[#1F1F1F]">
-      <h2 className="text-3xl md:text-5xl font-light tracking-[-0.04em] text-[#FAFAFA] mb-12">
+      <h2 className="text-2xl font-semibold tracking-tight text-[#FAFAFA] mb-6">
         Architecture
       </h2>
 

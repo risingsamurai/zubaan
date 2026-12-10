@@ -835,3 +835,16 @@ export const SCREEN_ACTIONS: VoiceAction[] = [
   { id: 'shop-public.input', labels: { en: "Type instead", hi: "लिखो" }, aliases: ["likho"], category: 'screen', screen: 'shop-public', consequential: false, dataVoiceId: 'shop-pub-input' },
   { id: 'shop-public.send', labels: { en: "Send", hi: "भेजो" }, aliases: ["bhejo"], category: 'screen', screen: 'shop-public', consequential: false, dataVoiceId: 'shop-pub-send' },
 ];
+
+// ═══ Home: the "All features" grid — one Open button per FEATURES_CHECK row that has a screen ═══
+import { HOME_FEATURES } from './homeFeatures.js';
+for (const f of HOME_FEATURES) {
+  if (!f.screen) continue;
+  const n = f.name.toLowerCase();
+  SCREEN_ACTIONS.push({ id: `home.feature-${f.id}`, labels: { en: `Open ${f.name}`, hi: `${f.name} kholo` }, aliases: [`open ${n}`, `${n} kholo`, `${n} card`], category: 'screen', screen: 'home', consequential: false, dataVoiceId: `home-feature-${f.id}` });
+}
+SCREEN_ACTIONS.push(
+  { id: 'home.open-command', labels: { en: 'Open Zubaan Command', hi: 'ज़ुबान कमांड खोलो' }, aliases: ['open zubaan command'], category: 'screen', screen: 'home', consequential: false, dataVoiceId: 'home-open-command' },
+  { id: 'home.start-talking', labels: { en: 'Start talking', hi: 'बोलना शुरू करो' }, aliases: ['start talking', 'bolna shuru karo'], category: 'screen', screen: 'home', consequential: false, dataVoiceId: 'home-start-talking' },
+  { id: 'home.how-it-works', labels: { en: 'How it works', hi: 'यह कैसे काम करता है' }, aliases: ['how it works', 'kaise kaam karta hai'], category: 'screen', screen: 'home', consequential: false, dataVoiceId: 'home-how-toggle' },
+);
