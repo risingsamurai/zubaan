@@ -60,6 +60,8 @@ export class HybridEar {
         this.fallback(`LIVE_DROPPED (${reason})`);
       },
     });
+    // Test hook (like window.__zubaanRecognizer): lets browser tests read the live engine's state.
+    if (typeof window !== 'undefined') (window as any).__zubaanLive = this.live;
   }
 
   public getMode() { return this.mode; }

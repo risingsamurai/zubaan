@@ -29,6 +29,8 @@
     "test:nav": "tsx scripts/test-nav.ts",
     "test:acceptance": "tsx scripts/test-acceptance.ts",
     "test:browser": "tsx scripts/test-browser-voice.ts",
+    "test:voice-pill": "tsx scripts/test-voice-pill.ts",
+    "test:live-voice-mock": "tsx scripts/test-live-voice-mock.ts",
     "eval:ai": "tsx scripts/eval-ai.ts",
     "eval:deal": "tsx scripts/eval-deal.ts",
     "test:ask": "tsx scripts/test-ask.ts",

@@ -78,6 +78,8 @@ export class LiveVoiceEngine {
   public voice = '';
   public model = '';
   public lastError: string | null = null;
+  /** Audio chunks Gemini sent without being asked to say anything (dropped, never played). */
+  public droppedChunks = 0;
   private ws: WebSocket | null = null;
   private ready = false;
   private closing = false;
@@ -300,7 +302,7 @@ export class LiveVoiceEngine {
     const audio = liveAudioParts(sc);
     if (audio.length) {
       if (this.say) for (const b64 of audio) this.play(b64);
-      // else: Gemini spoke without being asked: dropped.
+      else this.droppedChunks += audio.length; // Gemini spoke without being asked: dropped
     }
     if (sc.outputTranscription?.text && this.say) this.say.spoken += String(sc.outputTranscription.text);
     if (sc.turnComplete) {
