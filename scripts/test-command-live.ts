@@ -258,8 +258,8 @@ async function main() {
     // the transcript tag comes from what was said: an English line under a Hindi input is tagged EN
     owner('thank you very much'); turnEnd();
     await page.waitForTimeout(500);
-    const tagLine = await page.evaluate(() => [...document.querySelectorAll('li')].map((l) => (l as HTMLElement).innerText).find((t) => t.includes('thank you very much')) || '');
-    check('English line tagged EN (not HI)', /· en/i.test(tagLine) && !/· hi/i.test(tagLine), tagLine);
+    const tagLine = await page.evaluate(() => [...document.querySelectorAll('[data-testid="command-caption"] p.zc-cap, [data-testid="command-lines"] li')].map((l) => (l as HTMLElement).innerText).find((t) => t.includes('thank you very much')) || '');
+    check('English line tagged EN (not HI)', /(^|· )en/i.test(tagLine.trim()) && !/(^|· )hi/i.test(tagLine.trim()), tagLine);
 
     console.log('\n[9] exit_command_center returns to the screen before');
     console.log('\n[9b] Typed text / suggestion chips go to Gemini Live (not the text brain); the top bar names Gemini');

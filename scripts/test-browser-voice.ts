@@ -119,9 +119,9 @@ async function runBrowserTests() {
       if (await closeDebug.isVisible()) await closeDebug.click();
     }
 
-    // Fully close session before Test 2: Double click cancel button (within 1500ms)
+    // Fully close session before Test 2: double press the pill's ✕ (the old bottom bar's cancel moved into the pill)
     console.log('  Stopping session via double cancel click...');
-    const cancelBtn = page.locator('button[data-voice="confirm-no"]').first();
+    const cancelBtn = page.locator('button[data-voice="voice-pill-cancel"]').first();
     await cancelBtn.click();
     await sleep(200);
     if (await cancelBtn.isVisible()) {
