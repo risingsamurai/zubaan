@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 // scripts/test-connected-story.ts
 // Comprehensive Playwright test verifying the entire connected multi-module story:
 // Create order -> Link part -> Mark delayed -> FutureSight risk alert ->
@@ -17,6 +18,7 @@ async function openModule(page: any, id: string, phrase: string) {
 }
 
 async function runConnectedStoryTest() {
+  await useBrainMode(LOCAL_BASE_URL, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   console.log('========================================================================================');
   console.log(' ZUBAAN CONNECTED STORY TEST: 6-MODULE INTERCONNECTION VERIFICATION');
   console.log('========================================================================================\n');

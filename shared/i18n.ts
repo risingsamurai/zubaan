@@ -706,7 +706,7 @@ export type VoiceAckKey =
   | 'filter' | 'search' | 'openOrder' | 'press' | 'readOut' | 'checking'
   | 'draftReady' | 'waitHaan' | 'notUnderstood' | 'notUnderstoodHint'
   | 'brainFallback' | 'stopped' | 'stepsSkipped' | 'noHistory' | 'notFound'
-  | 'riskCount' | 'toCollect' | 'whichOne'
+  | 'riskCount' | 'toCollect' | 'whichOne' | 'askName'
   | 'langSwitched' | 'trySay' | 'orWord';
 
 export type VoiceAckLang = 'hi' | 'en' | 'kn' | 'mr';
@@ -739,6 +739,7 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} order risk mein (anumaan)',
     toCollect: 'Kul {n} rupaye baaki',
     whichOne: 'Kaun sa {name}?',
+    askName: 'Kis grahak ke naam se likhoon? Naam boliye.',
     langSwitched: 'Ab Hindi mein baat',
     trySay: 'Jaise: {name}',
     orWord: 'ya',
@@ -768,6 +769,7 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} orders may slip',
     toCollect: '{n} rupees to collect',
     whichOne: 'Which {name}?',
+    askName: 'Which customer is this for? Please say the name.',
     langSwitched: 'Now in English',
     trySay: 'Try: {name}',
     orWord: 'or',
@@ -797,6 +799,7 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} ಆರ್ಡರ್ ಅಪಾಯದಲ್ಲಿ (ಅಂದಾಜು)',
     toCollect: 'ಒಟ್ಟು {n} ರೂಪಾಯಿ ಬಾಕಿ',
     whichOne: 'ಯಾವ {name}?',
+    askName: 'ಯಾವ ಗ್ರಾಹಕರ ಹೆಸರಿನಲ್ಲಿ ಬರೆಯಲಿ? ಹೆಸರು ಹೇಳಿ.',
     langSwitched: 'ಈಗ ಕನ್ನಡದಲ್ಲಿ',
     trySay: 'ಹೀಗೆ ಹೇಳಿ: {name}',
     orWord: 'ಅಥವಾ',
@@ -826,6 +829,7 @@ const VOICE_ACK: Record<VoiceAckLang, Record<VoiceAckKey, string>> = {
     riskCount: '{n} ऑर्डर धोक्यात (अंदाज)',
     toCollect: 'एकूण {n} रुपये बाकी',
     whichOne: 'कोणता {name}?',
+    askName: 'कोणत्या ग्राहकाच्या नावाने लिहू? नाव सांगा.',
     langSwitched: 'आता मराठीत',
     trySay: 'असे बोला: {name}',
     orWord: 'किंवा',

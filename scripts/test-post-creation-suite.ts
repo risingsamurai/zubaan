@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -21,6 +22,7 @@ interface TestStepResult {
 }
 
 async function runTestSuite() {
+  await useBrainMode(LOCAL_BASE_URL, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   console.log('='.repeat(80));
   console.log(' ZUBAAN POST-CREATION EXPERIENCE VERIFICATION SUITE');
   console.log(' Browser : Google Chrome');

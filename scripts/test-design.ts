@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 // Design checks on an own test server (BASE_URL, never 4000/4100):
 //   [1] home shows one card per feature row of FEATURES_CHECK.md (greyed when not ready, never hidden)
 //   [2] /command at 1920×1080, 1366×768 and 375×812: nothing overlaps (circles, robot, caption, pill, panel, header)
@@ -56,6 +57,7 @@ async function overlaps(page: Page, sels: string[]) {
 }
 
 (async () => {
+  await useBrainMode(BASE, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   // the ledger table needs at least one order (an earlier suite may have reset the demo data)
   const postJson = async (p: string, body: unknown) => (await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
   const d = await postJson('/api/drafts', { customer_name: 'Design Test', item: '2 shirt', total_amount: 1600, advance_paid: 500 });

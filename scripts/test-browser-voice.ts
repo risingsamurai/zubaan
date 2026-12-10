@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 // scripts/test-browser-voice.ts
 // Automated browser test using Playwright in real Chrome
 // Tests:
@@ -39,6 +40,7 @@ async function sleep(ms: number) {
 }
 
 async function runBrowserTests() {
+  await useBrainMode(LOCAL_BASE_URL, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   console.log('='.repeat(80));
   console.log(' ZUBAAN COMPREHENSIVE AUTOMATED BROWSER VOICE & INTERACTION TEST SUITE');
   console.log(' Browser: Google Chrome (Headless)');

@@ -1870,6 +1870,17 @@ apiRouter.post('/brain/plan', async (req, res) => {
   const adapter = wantsGemini ? getLlmAdapter('gemini') : getLlmAdapter();
   const isGemini = adapter.name === 'gemini';
   const started = Date.now();
+  // AI mode with no real provider: the built-in fake adapter is for tests only (LLM_PROVIDER=fake). Without it,
+  // Classic handles the command, so the owner's real words (and the real customer name) are used, never a guess.
+  if (adapter.name === 'fake' && String(process.env.LLM_PROVIDER || '').toLowerCase() !== 'fake') {
+    return res.json({
+      mode: 'classic',
+      fallback: true,
+      reason: 'LLM_NO_KEY: AI mode is on but no AI key is set',
+      error: { code: 'LLM_NO_KEY', message: 'AI mode is on, but no AI key is set on the server.', next_step: 'Classic mode handled this command. Add a key in server/.env to use AI mode.' },
+      telemetry: { provider: 'none', model: 'none', latency_ms: 0, fallback: true, fallback_reason: 'LLM_NO_KEY' },
+    });
+  }
   // Circuit breaker: Gemini paused (quota or repeated failures) -> Classic at once, no timeout wait
   if (isGemini && !breakerAllows()) {
     const st = breakerState();

@@ -69,7 +69,7 @@ async function main() {
   await say(page, 'peeche jao');
   check('back -> ledger (not home)', await screenIs(page, 'promise-ledger-screen'));
   await say(page, 'peeche jao');
-  check('back again -> home', (await page.locator('text=Bolo. Zubaan sambhalega.').count()) > 0);
+  check('back again -> home', (await page.locator('[data-testid="home-hero"]').count()) > 0);
 
   console.log('\n[4] Open a named order; unknown names open nothing');
   const target = comms[1];
@@ -79,7 +79,7 @@ async function main() {
   check(`"open ${firstName}'s order" opens ${target.customer_name}`, detailText.includes(firstName), detailText ? '' : 'detail not shown');
   await say(page, 'peeche jao');
   await say(page, 'Zzyzx Qwerty ka order kholo');
-  check('unknown customer: stays on home', (await page.locator('text=Bolo. Zubaan sambhalega.').count()) > 0);
+  check('unknown customer: stays on home', (await page.locator('[data-testid="home-hero"]').count()) > 0);
 
   console.log('\n[5] Next order on the detail screen');
   await say(page, 'pehla order kholo');
@@ -106,6 +106,16 @@ async function main() {
     check('fallback notice visible', (await notice.count()) > 0);
     check('notice shows GEMINI_NO_KEY', ((await notice.innerText().catch(() => '')) || '').includes('GEMINI_NO_KEY'));
     check('Classic still opened FutureSight', (await page.locator('text=/FutureSight/').count()) > 0);
+    // AI mode without any key: the order goes to Classic and keeps the real name (never "Grahak")
+    if (!cfg.has_llm_key) {
+      await fetch(`${BASE}/api/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brain_mode: 'ai' }) });
+      await page.evaluate(() => fetch('/api/config').then((r) => r.json()));
+      await say(page, 'Meena Joshi ka 5000 ka order, 1000 advance', 2500);
+      const card = (await page.locator('[data-voice="confirm-yes"]').first().locator('xpath=ancestor::*[contains(@class,"fixed")][1]').innerText().catch(() => '')) || (await page.locator('body').innerText());
+      check('AI mode, no key: the order card names "Meena Joshi", never "Grahak"', /Meena Joshi/.test(card) && !/Grahak/.test(card), card.replace(/\s+/g, ' ').slice(0, 120));
+      await page.locator('[data-voice="confirm-no"]').first().click().catch(() => {});
+      await page.waitForTimeout(600);
+    }
     await fetch(`${BASE}/api/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brain_mode: 'classic' }) });
     await page.evaluate(() => fetch('/api/config').then((r) => r.json()));
     await say(page, 'classic mode karo', 1200);

@@ -181,7 +181,7 @@ async function run() {
     await fetch(`${LOCAL_BASE_URL}/api/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ brain_mode: 'ai' }),
+      body: JSON.stringify({ brain_mode: 'classic' }),
     }).catch(() => {});
     await browser.close();
   }

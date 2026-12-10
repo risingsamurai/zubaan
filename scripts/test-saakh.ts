@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 // scripts/test-saakh.ts — Saakh in the browser, by voice, on the DEMO server (npm run seed:demo; npm run start:demo).
 // Checks: open phrase, numbers match the API, period change, report-only English toggle, share needs "haan",
 // the public link shows no names, "link band karo" closes it, print is called, and the demo badge.
@@ -17,6 +18,7 @@ async function say(page: Page, text: string, waitMs = 1800) {
 const lastSpoken = async (page: Page) => ((await page.evaluate(() => (window as any).__zubaanSpokenLog || [])) as string[]).slice(-1)[0] || '';
 
 async function main() {
+  await useBrainMode(BASE, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] })
     .catch(() => chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }));
   const ctx = await browser.newContext({ permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });

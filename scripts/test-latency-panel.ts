@@ -1,8 +1,10 @@
+import { useBrainMode } from './lib/brainMode.js';
 // /voice-test shows p50/p90 from real events in the same tab. Needs BASE_URL of an own test server (never 4000/4100).
 import { chromium } from 'playwright';
 const BASE = process.env.BASE_URL || '';
 if (!BASE || /:4000\b|:4100\b/.test(BASE)) { console.error('Set BASE_URL to your own test server (not 4000/4100).'); process.exit(2); }
 (async () => {
+  await useBrainMode(BASE, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   const b = await chromium.launch(); const p = await (await b.newContext()).newPage();
   await p.goto(BASE + '/', { waitUntil: 'networkidle' });
   for (const t of ['Promise Ledger kholo', 'home kholo', 'Daily Hisaab kholo']) {

@@ -1,7 +1,7 @@
 // server/brain/executor.ts — Execution engine for LLM plans with grounding, number cross-checks & safety
 
 import { db } from '../db.js';
-import { parseNumbers, parseDates, voiceAck, type Plan, type PlanStep } from '@zubaan/shared';
+import { parseNumbers, parseDates, voiceAck, extractCustomerName, type Plan, type PlanStep } from '@zubaan/shared';
 import { createProposal, generateReadbackText, normalizeReadbackLang } from '../assistant.js';
 import { executeSlipTool, SLIP_TOOLS } from './slipTools.js';
 import { answerShopQuestion } from '../shopQueries.js';
@@ -282,7 +282,15 @@ export function executePlan(
       const balance = Math.max(0, totalAmount - advancePaid);
       const deliveryDate = deliveryParsed?.date || args.delivery_date || null;
       const paymentDueDate = paymentParsed?.date || args.payment_due_date || null;
-      const customerName = args.customer_name || 'Grahak';
+      const customerName = resolveCustomerName(args.customer_name, rawUtterance);
+      if (!customerName) {
+        // no name in the model's plan or in the owner's words: ask, never save a placeholder
+        report.has_clarification = true;
+        report.clarification = { question: voiceAck(planLang, 'askName'), options: [] };
+        report.overall_reply = report.clarification.question;
+        report.results.push({ step, success: false, action_type: 'write', executed_immediately: false, error: 'NAME_MISSING: no customer name in the command' });
+        continue;
+      }
       const item = args.item || 'Samaan';
 
       const payload = {
@@ -323,8 +331,17 @@ export function executePlan(
         amount = codeNumbers[0];
       }
 
+      const payName = resolveCustomerName(args.customer_name, rawUtterance);
+      if (!payName) {
+        // no name in the model's plan or in the owner's words: ask, never save a placeholder
+        report.has_clarification = true;
+        report.clarification = { question: voiceAck(planLang, 'askName'), options: [] };
+        report.overall_reply = report.clarification.question;
+        report.results.push({ step, success: false, action_type: 'write', executed_immediately: false, error: 'NAME_MISSING: no customer name in the command' });
+        continue;
+      }
       const payload = {
-        customer_name: args.customer_name || 'Grahak',
+        customer_name: payName,
         amount,
       };
 
@@ -570,4 +587,18 @@ function countAtRisk(ownerId: number): number {
   } catch {
     return 0;
   }
+}
+
+// The customer name for a write: the model's name, unless it is empty or a placeholder ("Grahak"), or the code
+// parser found the fuller name in the owner's own words ("Joshi" vs "Meena Joshi"). null = ask the owner; a
+// placeholder is never saved.
+const PLACEHOLDER_NAME = /^(grahak|graahak|customer|unknown|none|n\/a|ग्राहक|-)?$/i;
+export function resolveCustomerName(modelName: unknown, rawUtterance: string): string | null {
+  const model = String(modelName ?? '').trim();
+  const code = extractCustomerName(rawUtterance);
+  if (!PLACEHOLDER_NAME.test(model)) {
+    if (code && code.length > model.length && code.toLowerCase().includes(model.toLowerCase().replace(/\s+ji$/, ''))) return code;
+    return model;
+  }
+  return code && !PLACEHOLDER_NAME.test(code) ? code : null;
 }

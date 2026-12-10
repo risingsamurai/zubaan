@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 import { chromium } from 'playwright';
 // The customer name is one the current demo seed uses ("Gupta ji", server/seed.ts). Note: two-word names lose the first word in the parser ("Meena Joshi ka 5000 ka order" → "Joshi"); reported, not changed here (order creation).
 import fs from 'fs';
@@ -6,6 +7,7 @@ import path from 'path';
 const BASE = process.env.BASE_URL || 'http://localhost:4000';
 
 async function run() {
+  await useBrainMode(BASE, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   console.log('--- Testing Part 1: Clean Start & Instant History ---');
   
   // 1. API test: Preview demo data

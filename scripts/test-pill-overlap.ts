@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 // The voice pill never covers a control: Haan / Nahi on the order card and every confirm/cancel button stay
 // clickable with the pill on screen, at 1366×768, 1280×720 and 375×812, on the main app and on /command.
 // Own test server only (BASE_URL), never 4000/4100.
@@ -28,6 +29,7 @@ async function clickable(page: Page, label: string) {
 }
 
 (async () => {
+  await useBrainMode(BASE, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   const b = await chromium.launch();
   for (const { w, h } of SIZES) {
     for (const where of ['/', '/command']) {

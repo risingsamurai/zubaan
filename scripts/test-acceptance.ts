@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 // scripts/test-acceptance.ts — Comprehensive acceptance runner for Zubaan Live Voice Patch
 import { route, parsePartial, splitCompoundClauses, resolveModule, MODULE_REGISTRY } from '../shared/index.js';
 
@@ -13,6 +14,7 @@ interface AcceptanceResult {
 const BASE_URL = process.env.BASE_URL || 'http://localhost:4000';
 
 async function runSuite() {
+  await useBrainMode(BASE_URL, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   console.log('===============================================================');
   console.log('       ZUBAAN LIVE VOICE PATCH: ACCEPTANCE SUITE EXECUTION    ');
   console.log('===============================================================\n');

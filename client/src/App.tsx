@@ -1840,8 +1840,9 @@ export const App: React.FC = () => {
           setLastRealProvider(null);
           setPillCaption(`[Classic] ${t(language).thinking}...`);
           if (brainData.paused?.until) setGeminiPausedUntil(Number(brainData.paused.until));
-          if (String(brainData.error?.code || '').startsWith('GEMINI_')) {
-            // Gemini text brain: a small calm chip, no long message and no spoken line on every command
+          if (String(brainData.error?.code || '').startsWith('GEMINI_') && brainData.error?.code !== 'GEMINI_NO_KEY') {
+            // Gemini text brain busy (429, timeout, breaker): a small calm chip, no long message, no spoken line each time.
+            // No key is a setup problem: it keeps the notice with its code (below).
             if (!brainData.paused?.until) setGeminiPausedUntil((u) => (u > Date.now() ? u : Date.now() + 15_000));
           } else if (brainData.error?.code) {
             const firstOfOutage = !brainNoticeRef.current;

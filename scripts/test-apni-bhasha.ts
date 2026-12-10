@@ -167,7 +167,7 @@ async function run() {
     console.log('APNI BHASHA E2E PASSED');
     console.log('=========================================');
   } finally {
-    await fetch(`${BASE}/api/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brain_mode: 'ai' }) }).catch(() => {});
+    await fetch(`${BASE}/api/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brain_mode: 'classic' }) }).catch(() => {});
     await browser.close();
   }
 }

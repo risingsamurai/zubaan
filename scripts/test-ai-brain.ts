@@ -1,9 +1,20 @@
 // scripts/test-ai-brain.ts — Requirement 12(k): Real Chrome Playwright test with AI Brain & Fake LLM
+// Independent: starts its own server (port 4385, temp data dir, LLM_PROVIDER=fake: the test adapter) and sets AI mode.
 
 import { chromium, type Browser, type Page } from 'playwright';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const LOCAL_BASE_URL = process.env.BASE_URL || 'http://localhost:4000';
+const PORT = 4385;
+const LOCAL_BASE_URL = `http://localhost:${PORT}`;
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'zubaan-aibrain-'));
+const env: Record<string, string | undefined> = { ...process.env, PORT: String(PORT), ZUBAAN_DATA_DIR: DATA, AUDIO_DIR: path.join(DATA, 'audio'), PUBLIC_BASE_URL: '', LLM_PROVIDER: 'fake', BRAIN_MODE: 'ai' };
+for (const k of ['GEMINI_API_KEY', 'GROQ_API_KEY', 'LLM_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'XAI_API_KEY']) env[k] = '';
+const serverProc = spawn(process.execPath, [path.resolve('node_modules/tsx/dist/cli.mjs'), 'index.ts'], { cwd: path.resolve('server'), env, stdio: 'ignore' });
+process.on('exit', () => { try { serverProc.kill(); } catch { /* */ } });
 
 async function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -14,6 +25,7 @@ async function runTest() {
   console.log(' ZUBAAN AI BRAIN PLAYWRIGHT ACCEPTANCE TEST (Requirement 12k)');
   console.log('='.repeat(80));
 
+  for (let i = 0; i < 60; i++) { try { await fetch(`${LOCAL_BASE_URL}/api/config`); break; } catch { await sleep(500); } }
   // Set AI mode on server
   await fetch(`${LOCAL_BASE_URL}/api/config`, {
     method: 'POST',
@@ -70,7 +82,7 @@ async function runTest() {
   console.log('\n✓ REQUIREMENT 12(k) PLAYWRIGHT TEST PASSED SUCCESSFULLY!');
 }
 
-runTest().catch((err) => {
+runTest().then(() => process.exit(0)).catch((err) => {
   console.error('✗ Test failed:', err);
   process.exit(1);
 });

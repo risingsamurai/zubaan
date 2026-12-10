@@ -1,3 +1,4 @@
+import { useBrainMode } from './lib/brainMode.js';
 // Phone contacts by voice (Settings): add with a read-back + "haan", remove with "haan". Own server only (BASE_URL).
 import { chromium } from 'playwright';
 const BASE = process.env.BASE_URL || '';
@@ -6,6 +7,7 @@ let failures = 0;
 const check = (n: string, ok: boolean, d = '') => { console.log(`  ${ok ? '✓' : '✗'} ${n}${d ? ` — ${d}` : ''}`); if (!ok) failures++; };
 const contacts = async () => ((await (await fetch(`${BASE}/api/contacts`)).json()).contacts || []) as any[];
 (async () => {
+  await useBrainMode(BASE, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   const b = await chromium.launch(); const page = await (await b.newContext()).newPage();
   await page.addInitScript(() => { (window as any).__zubaanSpokenLog = []; });
   await page.goto(BASE + '/', { waitUntil: 'networkidle' });

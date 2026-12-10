@@ -514,7 +514,7 @@ export class FakeLlmProvider implements LlmAdapter {
     }
     // Payments
     else if (t.includes('jama') || t.includes('payment') || t.includes('mila') || t.includes('diye') || t.includes('aaye') || t.includes('gpay')) {
-      let cust = 'Customer';
+      let cust = ''; // unknown: the executor takes the name from the owner's words or asks
       let amt = 500;
       if (t.includes('ramesh')) { cust = 'Ramesh ji'; amt = 500; }
       else if (t.includes('suresh')) { cust = 'Suresh'; amt = 1000; }
@@ -536,7 +536,7 @@ export class FakeLlmProvider implements LlmAdapter {
     }
     // Orders
     else if (t.includes('order') || t.includes('advance') || t.includes('kurta') || t.includes('suit') || t.includes('lehenga') || t.includes('maal')) {
-      let cust = 'Grahak';
+      let cust = ''; // unknown: the executor takes the name from the owner's words or asks
       let tot = 3000;
       let adv: number | undefined = undefined;
       let item: string | undefined = undefined;

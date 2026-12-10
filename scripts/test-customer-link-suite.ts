@@ -1,9 +1,11 @@
+import { useBrainMode } from './lib/brainMode.js';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const LOCAL_BASE_URL = process.env.BASE_URL || 'http://localhost:4000';
 
 async function runSuite() {
+  await useBrainMode(LOCAL_BASE_URL, 'classic'); // set the mode this suite needs (never rely on an earlier suite)
   console.log('========================================================================================');
   console.log(' PART A TEST SUITE: CUSTOMER LINK & GUEST RESPONSE ROBUSTNESS');
   console.log('========================================================================================\n');
