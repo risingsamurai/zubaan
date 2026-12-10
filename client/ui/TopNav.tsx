@@ -56,7 +56,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               ? `Active AI Provider: ${lastRealProvider}. Click to open settings.`
               : `Classic mode (Zero network / rule based). Click to open settings.`
           }
-          className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono transition cursor-pointer ${
+          className={`flex items-center gap-1.5 px-2 py-1 rounded border text-xs font-mono transition cursor-pointer ${
             isRealAi
               ? 'bg-blue-950/40 border-blue-800 text-blue-300 hover:border-blue-600'
               : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
@@ -73,7 +73,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           />
           <span>{chipLabel}</span>
           {fallbackReason && (
-            <span className="text-amber-400 text-[10px]" title={fallbackReason}>
+            <span className="text-amber-400 text-xs" title={fallbackReason}>
               ⚠
             </span>
           )}

@@ -76,7 +76,7 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
                 }`}
               >
                 <div className="font-bold">{d.customer_name || `Commitment #${d.commitment_id}`}</div>
-                <div className="text-[11px] text-gray-400 mt-1">{tx("Status:")}{' '}{d.status}</div>
+                <div className="text-xs text-gray-400 mt-1">{tx("Status:")}{' '}{d.status}</div>
               </button>
             ))}
           </div>
@@ -99,7 +99,7 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
                   <span className="font-bold text-blue-400 uppercase tracking-wider block">
                     {linkUi(language, 'ownerVersion')}
                   </span>
-                  <dl className="text-[11px] text-gray-300 space-y-0.5" data-testid="dt-owner-version">
+                  <dl className="text-xs text-gray-300 space-y-0.5" data-testid="dt-owner-version">
                     {versionRows(selectedDispute.owner_version_json).map(([k, v]) => (
                       <div key={k} className="flex justify-between gap-2"><dt className="text-gray-500 capitalize">{k}</dt><dd className="font-mono text-right">{v}</dd></div>
                     ))}
@@ -111,7 +111,7 @@ export const DisputeTwin: React.FC<{ language?: string; onOpenOrder?: (id: numbe
                   <span className="font-bold text-amber-400 uppercase tracking-wider block">
                     {linkUi(language, 'customerVersion')}
                   </span>
-                  <dl className="text-[11px] text-gray-300 space-y-0.5" data-testid="dt-customer-version">
+                  <dl className="text-xs text-gray-300 space-y-0.5" data-testid="dt-customer-version">
                     {versionRows(selectedDispute.customer_version_json).map(([k, v]) => (
                       <div key={k} className="flex justify-between gap-2"><dt className="text-gray-500 capitalize">{k}</dt><dd className="font-mono text-right">{v}</dd></div>
                     ))}

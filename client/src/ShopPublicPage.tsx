@@ -18,7 +18,7 @@ function useVisitorLang(): [Lang, (l: Lang) => void] {
 }
 
 const LangSwitch: React.FC<{ lang: Lang; setLang: (l: Lang) => void }> = ({ lang, setLang }) => {
-  const pill = (l: Lang) => `rounded-full border px-2 py-0.5 text-[11px] ${lang === l ? 'border-zinc-300 text-white' : 'border-[#333] text-zinc-400'}`;
+  const pill = (l: Lang) => `rounded-full border px-2 py-0.5 text-xs ${lang === l ? 'border-zinc-300 text-white' : 'border-[#333] text-zinc-400'}`;
   return (
     <div className="flex justify-end gap-1">
       <button type="button" data-voice="shop-pub-hi" className={pill('hi')} onClick={() => setLang('hi')}>हिंदी</button>
@@ -150,12 +150,12 @@ const ProductPage: React.FC<{ id: number }> = ({ id }) => {
         <h1 className="text-2xl font-semibold text-white">{p.name}</h1>
         <p className="text-lg" data-testid="product-price">{T('c.price')}: ₹{rs(p.price)} · <span className={p.available ? 'text-emerald-300' : 'text-amber-300'}>{T(p.available ? 'c.available' : 'c.unavailable')}</span></p>
         {p.colours.length > 0 && <p className="text-sm text-zinc-400">{p.colours.map((c) => colourName(c, lang)).join(', ')}</p>}
-        {desc && <p className="text-sm text-zinc-300" data-testid="product-desc">{desc.text}{desc.anuvaad && <span className="ml-2 rounded border border-[#444] px-1 text-[10px] text-zinc-400">{T('c.anuvaad')}</span>}</p>}
+        {desc && <p className="text-sm text-zinc-300" data-testid="product-desc">{desc.text}{desc.anuvaad && <span className="ml-2 rounded border border-[#444] px-1 text-xs text-zinc-400">{T('c.anuvaad')}</span>}</p>}
         {p.voice_url && <audio controls src={p.voice_url} data-voice="shop-pub-voice" className="w-full" aria-label={T('c.ownerVoice')} />}
 
         {p.available && (
           <section className="space-y-2 rounded-lg border border-[#2F2F2F] p-3">
-            <p className="text-[11px] text-zinc-500" data-testid="product-notice">{T('c.notice')}</p>
+            <p className="text-xs text-zinc-500" data-testid="product-notice">{T('c.notice')}</p>
             {!started
               ? <button type="button" data-voice="shop-pub-start" className={btn} onClick={() => void start()}>🎙 {T('c.orderByVoice')}</button>
               : (

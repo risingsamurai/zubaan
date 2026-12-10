@@ -113,31 +113,31 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
       <div className="p-3 bg-[#18181B] border-b border-[#27272A] flex justify-between items-center">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-semibold text-white tracking-wide uppercase text-[11px]">
+          <span className="font-semibold text-white tracking-wide uppercase text-xs">
             Voice Trace Diagnostics
           </span>
-          <span className="text-[10px] text-zinc-500">({traces.length} events)</span>
+          <span className="text-xs text-zinc-500">({traces.length} events)</span>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => handleExportGolden()}
             disabled={traces.length === 0}
             data-voice="trace-export-golden"
-            className="px-2 py-1 bg-blue-950 hover:bg-blue-900 border border-blue-800 text-blue-200 text-[10px] rounded transition disabled:opacity-40"
+            className="px-2 py-1 bg-blue-950 hover:bg-blue-900 border border-blue-800 text-blue-200 text-xs rounded transition disabled:opacity-40"
           >
             {goldenSavedMsg || 'Export trace as golden case'}
           </button>
           <button
             onClick={handleCopy}
             data-voice="trace-export"
-            className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] rounded transition"
+            className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs rounded transition"
           >
             {copied ? '✓ Copied' : 'JSON'}
           </button>
           <button
             onClick={onClear}
             data-voice="trace-clear"
-            className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-[10px] rounded transition"
+            className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-xs rounded transition"
           >
             Clear
           </button>
@@ -152,7 +152,7 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
       </div>
 
       {/* Latency Threshold Reference Banner */}
-      <div className="px-3 py-1.5 bg-[#1F1F23] border-b border-[#27272A] text-[10px] text-zinc-400 flex justify-between">
+      <div className="px-3 py-1.5 bg-[#1F1F23] border-b border-[#27272A] text-xs text-zinc-400 flex justify-between">
         <span>Target: Caption &lt;300ms</span>
         <span>Nav &lt;700ms</span>
         <span>Proposal &lt;900ms</span>
@@ -173,14 +173,14 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
             return (
               <div
                 key={trace.id || idx}
-                className="p-2.5 bg-[#18181B] border border-[#27272A] rounded space-y-2 text-[11px]"
+                className="p-2.5 bg-[#18181B] border border-[#27272A] rounded space-y-2 text-xs"
               >
                 {/* Time & Action */}
-                <div className="flex justify-between items-center text-[10px] text-zinc-500 border-b border-zinc-800 pb-1">
+                <div className="flex justify-between items-center text-xs text-zinc-500 border-b border-zinc-800 pb-1">
                   <span>{new Date(trace.timestamp).toLocaleTimeString()}</span>
                   <div className="flex items-center gap-1.5">
                     {trace.mode && (
-                      <span className={`px-1.5 py-0.2 rounded text-[9px] ${
+                      <span className={`px-1.5 py-0.2 rounded text-xs ${
                         trace.mode === 'ai'
                           ? 'bg-blue-950 text-blue-300 border border-blue-800'
                           : trace.mode === 'fast_path'
@@ -196,17 +196,17 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
 
                 {/* Transcripts */}
                 <div>
-                  <span className="text-zinc-500 block text-[10px]">Final Transcript:</span>
+                  <span className="text-zinc-500 block text-xs">Final Transcript:</span>
                   <span className="text-zinc-100 font-medium select-all">"{trace.finalTranscript}"</span>
                 </div>
 
                 <div>
-                  <span className="text-zinc-500 block text-[10px]">Normalized:</span>
+                  <span className="text-zinc-500 block text-xs">Normalized:</span>
                   <span className="text-zinc-400 select-all">"{trace.normalizedText}"</span>
                 </div>
 
                 {trace.dealSteps && trace.dealSteps.length > 0 && (
-                  <ol className="space-y-0.5 text-[10px]" data-testid="trace-deal-steps">
+                  <ol className="space-y-0.5 text-xs" data-testid="trace-deal-steps">
                     {trace.dealSteps.map((st, k) => (
                       <li key={k} data-status={st.status} className={st.status === 'ok' ? 'text-zinc-300' : st.status === 'missing' ? 'text-zinc-500' : 'text-amber-400'}>
                         <span className="font-mono">{st.rule}</span>: {st.detail}
@@ -217,7 +217,7 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
 
                 {/* AI Plan / LLM Telemetry */}
                 {trace.llmTelemetry && (
-                  <div className="p-1.5 bg-zinc-950 border border-zinc-800/80 rounded text-[10px] space-y-1">
+                  <div className="p-1.5 bg-zinc-950 border border-zinc-800/80 rounded text-xs space-y-1">
                     <div className="flex justify-between text-zinc-400">
                       <span>Provider: <strong className="text-zinc-200">{trace.llmTelemetry.provider}</strong> ({trace.llmTelemetry.model})</span>
                       <span>Latency: <strong className="text-zinc-200">{trace.llmTelemetry.latency_ms}ms</strong> {trace.llmTelemetry.cached ? '(cache)' : ''}</span>
@@ -231,10 +231,10 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
                 {/* LLM Plan JSON */}
                 {trace.planJson && (
                   <details className="mt-1">
-                    <summary className="text-[10px] text-blue-400 cursor-pointer hover:text-blue-300">
+                    <summary className="text-xs text-blue-400 cursor-pointer hover:text-blue-300">
                       LLM Plan JSON ({trace.validationStatus || 'VALID'})
                     </summary>
-                    <pre className="mt-1 p-1 bg-black text-[9px] text-zinc-300 rounded overflow-x-auto max-h-32">
+                    <pre className="mt-1 p-1 bg-black text-xs text-zinc-300 rounded overflow-x-auto max-h-32">
                       {JSON.stringify(trace.planJson, null, 2)}
                     </pre>
                   </details>
@@ -243,15 +243,15 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
                 {/* Interim Stream Sample */}
                 {trace.interimStream && trace.interimStream.length > 0 && (
                   <div>
-                    <span className="text-zinc-500 block text-[10px]">Interim stream ({trace.interimStream.length} frames):</span>
-                    <span className="text-zinc-400 text-[10px] truncate block">
+                    <span className="text-zinc-500 block text-xs">Interim stream ({trace.interimStream.length} frames):</span>
+                    <span className="text-zinc-400 text-xs truncate block">
                       {trace.interimStream.slice(-3).join(' → ')}
                     </span>
                   </div>
                 )}
 
                 {/* Latency Indicators */}
-                <div className="grid grid-cols-3 gap-1 pt-1 text-[10px]">
+                <div className="grid grid-cols-3 gap-1 pt-1 text-xs">
                   <div className={`p-1 rounded ${capOk ? 'bg-zinc-900 text-zinc-300' : 'bg-red-950 text-red-300'}`}>
                     <span className="text-zinc-500 block">Caption</span>
                     <span className="font-bold">{trace.latencies.tCaptionMs != null ? `${trace.latencies.tCaptionMs}ms` : '—'}</span>
@@ -268,10 +268,10 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
 
                 {/* Router JSON summary */}
                 <details className="mt-1">
-                  <summary className="text-[10px] text-zinc-500 cursor-pointer hover:text-zinc-300">
+                  <summary className="text-xs text-zinc-500 cursor-pointer hover:text-zinc-300">
                     Router JSON (intent: {trace.routerJson?.intent})
                   </summary>
-                  <pre className="mt-1 p-1 bg-black text-[9px] text-zinc-300 rounded overflow-x-auto max-h-32">
+                  <pre className="mt-1 p-1 bg-black text-xs text-zinc-300 rounded overflow-x-auto max-h-32">
                     {JSON.stringify(trace.routerJson, null, 2)}
                   </pre>
                 </details>
@@ -280,7 +280,7 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
                   <button
                     onClick={() => handleExportGolden(trace)}
                     data-voice="trace-export-golden"
-                    className="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-800 text-blue-300 border border-zinc-700 hover:border-blue-700 rounded text-[9px] transition"
+                    className="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-800 text-blue-300 border border-zinc-700 hover:border-blue-700 rounded text-xs transition"
                   >
                     + Export as golden case
                   </button>
@@ -299,12 +299,12 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
             onChange={(e) => setTypedInput(e.target.value)}
             data-voice="debug-input"
             placeholder="Type voice command (e.g. Sharma ji 2000 ka 1000 advance)..."
-            className="flex-1 bg-[#09090B] border border-[#27272A] px-2.5 py-1.5 rounded text-white text-[11px] outline-none focus:border-zinc-500"
+            className="flex-1 bg-[#09090B] border border-[#27272A] px-2.5 py-1.5 rounded text-white text-xs outline-none focus:border-zinc-500"
           />
           <button
             type="submit"
             data-voice="debug-send"
-            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 rounded text-[11px] font-semibold transition"
+            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 rounded text-xs font-semibold transition"
           >
             Send
           </button>

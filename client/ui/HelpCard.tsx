@@ -43,7 +43,7 @@ export const HelpCard: React.FC<{ screen: HelpScreen; language?: string; classNa
           onClick={() => setOpen(true)}
           data-voice="global-help"
           aria-label={helpLabel(language, 'chip')}
-          className="h-6 min-w-6 px-2 rounded-full border border-[#2F2F2F] bg-[#141414] text-[11px] text-zinc-400 hover:text-white hover:border-zinc-500 transition"
+          className="h-6 min-w-6 px-2 rounded-full border border-[#2F2F2F] bg-[#141414] text-xs text-zinc-400 hover:text-white hover:border-zinc-500 transition"
         >
           ? {helpLabel(language, 'chip')}
         </button>
@@ -69,21 +69,21 @@ export const HelpCard: React.FC<{ screen: HelpScreen; language?: string; classNa
       </button>
       <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 pr-6">
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">{helpLabel(language, 'whatTitle')}</div>
+          <div className="text-xs uppercase tracking-wider text-zinc-500 mb-0.5">{helpLabel(language, 'whatTitle')}</div>
           <ul className="space-y-0.5">
             {c.what.map((w) => <li key={w}>• {w}</li>)}
           </ul>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">{helpLabel(language, 'sayTitle')}</div>
+          <div className="text-xs uppercase tracking-wider text-zinc-500 mb-0.5">{helpLabel(language, 'sayTitle')}</div>
           <div className="flex flex-wrap gap-1">
             {c.say.map((s) => (
-              <span key={s} className="rounded border border-[#2F2F2F] bg-[#1A1A1A] px-1.5 py-0.5 font-mono text-[11px] text-zinc-200">“{s}”</span>
+              <span key={s} className="rounded border border-[#2F2F2F] bg-[#1A1A1A] px-1.5 py-0.5 font-mono text-xs text-zinc-200">“{s}”</span>
             ))}
           </div>
         </div>
       </div>
-      {c.link && <p className="mt-1.5 text-[11px] text-zinc-500">↔ {c.link}</p>}
+      {c.link && <p className="mt-1.5 text-xs text-zinc-500">↔ {c.link}</p>}
     </section>
   );
 };

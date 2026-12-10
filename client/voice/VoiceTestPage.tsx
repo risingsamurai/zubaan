@@ -259,7 +259,7 @@ export const VoiceTestPage: React.FC = () => {
       <div className="flex justify-between items-center border-b border-[#1F1F1F] pb-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-white">/voice-test Diagnostics & Repair</h1>
-          <p className="text-gray-400 text-[11px] mt-1">Live hardware, permissions, SpeechRecognition and concurrency testing.</p>
+          <p className="text-gray-400 text-xs mt-1">Live hardware, permissions, SpeechRecognition and concurrency testing.</p>
         </div>
         <div className="flex gap-3">
           <button
@@ -293,8 +293,8 @@ export const VoiceTestPage: React.FC = () => {
 
       {/* Speed: p50/p90 from real events in this tab (actions, Command circles, "ruko") */}
       <div className="p-4 bg-[#111111] border border-[#1F1F1F] rounded space-y-2" data-testid="vt-latency">
-        <span className="text-gray-400 font-bold block uppercase text-[10px]">Voice speed in this tab (p50 / p90, ms)</span>
-        <table className="w-full text-[11px] text-gray-300">
+        <span className="text-gray-400 font-bold block uppercase text-xs">Voice speed in this tab (p50 / p90, ms)</span>
+        <table className="w-full text-xs text-gray-300">
           <tbody>
             {latencySummary().map((r) => (
               <tr key={r.kind} data-latency={r.kind}>
@@ -305,7 +305,7 @@ export const VoiceTestPage: React.FC = () => {
             ))}
           </tbody>
         </table>
-        <p className="text-[10px] text-gray-500">Measured in this browser only. Use the app (or Command Center) first, then open this page in the same tab.</p>
+        <p className="text-xs text-gray-500">Measured in this browser only. Use the app (or Command Center) first, then open this page in the same tab.</p>
       </div>
 
       {/* Results List */}
@@ -315,7 +315,7 @@ export const VoiceTestPage: React.FC = () => {
             <div className="flex justify-between items-center">
               <span className="font-bold text-white text-sm">{r.name}</span>
               <span
-                className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                className={`px-2 py-0.5 rounded font-bold text-xs ${
                   r.status === 'PASS'
                     ? 'bg-green-950 text-green-400 border border-green-800'
                     : r.status === 'WARN'
@@ -326,9 +326,9 @@ export const VoiceTestPage: React.FC = () => {
                 {r.status}
               </span>
             </div>
-            {r.rawError && <p className="text-red-400 text-[11px] pt-1">{r.rawError}</p>}
+            {r.rawError && <p className="text-red-400 text-xs pt-1">{r.rawError}</p>}
             {r.details && (
-              <pre className="text-[10px] text-gray-400 overflow-x-auto bg-[#0A0A0A] p-2 rounded mt-2">
+              <pre className="text-xs text-gray-400 overflow-x-auto bg-[#0A0A0A] p-2 rounded mt-2">
                 {JSON.stringify(r.details, null, 2)}
               </pre>
             )}
@@ -339,8 +339,8 @@ export const VoiceTestPage: React.FC = () => {
       {/* Live Event Stream */}
       {eventLogs.length > 0 && (
         <div className="p-4 bg-[#111111] border border-[#1F1F1F] rounded space-y-2">
-          <span className="text-gray-400 font-bold block uppercase text-[10px]">Recent Live Events:</span>
-          <div className="space-y-1 text-[11px] text-gray-300">
+          <span className="text-gray-400 font-bold block uppercase text-xs">Recent Live Events:</span>
+          <div className="space-y-1 text-xs text-gray-300">
             {eventLogs.map((l, i) => (
               <div key={i}>{l}</div>
             ))}

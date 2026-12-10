@@ -228,9 +228,9 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
               <option value="ai">{brainUi(uiLang, 'modeAi')}</option>
             </select>
           </div>
-          <p className="text-gray-400 text-[11px]">{brainUi(uiLang, 'modeHelp')}</p>
+          <p className="text-gray-400 text-xs">{brainUi(uiLang, 'modeHelp')}</p>
           {brainMode === 'gemini' && config.has_gemini_key === false && (
-            <p className="text-amber-400 text-[11px]">{brainUi(uiLang, 'geminiKeyMissing')}</p>
+            <p className="text-amber-400 text-xs">{brainUi(uiLang, 'geminiKeyMissing')}</p>
           )}
         </div>
 
@@ -238,12 +238,12 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
           <span className="text-gray-300 font-medium">{tx("LLM Provider Status:")}</span>
           <div className="flex items-center gap-2">
-            <span className="text-gray-400 font-mono text-[11px]">
+            <span className="text-gray-400 font-mono text-xs">
               {config.has_llm_key
                 ? `Provider: ${config.llm_provider || 'openai'} (${config.llm_model || 'gpt-4o-mini'})`
                 : 'Provider: Classic (Rule-based)'}
             </span>
-            <span className={`px-2.5 py-0.5 rounded font-mono text-[11px] ${config.has_llm_key ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
+            <span className={`px-2.5 py-0.5 rounded font-mono text-xs ${config.has_llm_key ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
               {config.has_llm_key ? 'Key set' : 'Key not set'}
             </span>
           </div>
@@ -254,7 +254,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
           <div className="flex justify-between items-center">
             <div>
               <span className="text-gray-300 font-medium">{tx("Test AI Brain:")}</span>
-              <p className="text-gray-500 text-[11px] mt-0.5">
+              <p className="text-gray-500 text-xs mt-0.5">
                 {tx("Sharma ji ka 5000 ka order test karein (secrets never exposed).")}
               </p>
             </div>
@@ -268,7 +268,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
             </button>
           </div>
           {testAiResult && (
-            <div className="p-3 bg-[#18181b] border border-[#27272a] rounded text-[11px] font-mono space-y-2 mt-2">
+            <div className="p-3 bg-[#18181b] border border-[#27272a] rounded text-xs font-mono space-y-2 mt-2">
               <div className="flex justify-between items-center">
                 <span className={`px-2 py-0.5 rounded font-bold ${testAiResult.status === 'pass' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-red-950 text-red-400 border border-red-800'}`}>
                   {testAiResult.status === 'pass' ? '✓ PASS' : '✗ FAIL'}
@@ -279,7 +279,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                 <div className="text-red-400">{testAiResult.error}</div>
               )}
               {testAiResult.plan && (
-                <pre className="bg-zinc-950 p-2 rounded text-zinc-300 overflow-x-auto text-[10px]">
+                <pre className="bg-zinc-950 p-2 rounded text-zinc-300 overflow-x-auto text-xs">
                   {JSON.stringify(testAiResult.plan, null, 2)}
                 </pre>
               )}
@@ -297,14 +297,14 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
 
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
           <span className="text-gray-300 font-medium">{tx("Sarvam AI Speech Integration:")}</span>
-          <span className={config.has_sarvam ? 'text-emerald-400 font-mono text-[11px]' : 'text-gray-500 font-mono text-[11px]'}>
+          <span className={config.has_sarvam ? 'text-emerald-400 font-mono text-xs' : 'text-gray-500 font-mono text-xs'}>
             {config.has_sarvam ? 'Key Detected' : 'No Key (Browser Fallback Active)'}
           </span>
         </div>
 
         <div className="flex justify-between items-center py-2 border-b border-[#262626]">
           <span className="text-gray-300 font-medium">{tx("Wispr Flow API Integration:")}</span>
-          <span className={config.has_wispr ? 'text-emerald-400 font-mono text-[11px]' : 'text-gray-500 font-mono text-[11px]'}>
+          <span className={config.has_wispr ? 'text-emerald-400 font-mono text-xs' : 'text-gray-500 font-mono text-xs'}>
             {config.has_wispr ? 'Key Detected' : 'No Key (Browser Fallback Active)'}
           </span>
         </div>
@@ -315,7 +315,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
             <span className="text-gray-300 font-medium">{tx("PUBLIC_BASE_URL (Guest & WhatsApp links):")}</span>
             {saveStatus && <span className="text-emerald-400 font-bold">{saveStatus}</span>}
           </div>
-          <p className="text-gray-400 text-[11px]">
+          <p className="text-gray-400 text-xs">
             {tx("Agar localhost par chal raha hai to phone se kholne ke liye apna Cloudflare tunnel URL ya domain set karein.")}
           </p>
           <div className="flex gap-2">
@@ -357,11 +357,11 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
           <div className="flex justify-between items-start">
             <div>
               <span className="text-gray-200 font-medium text-sm block">{tx("Data Management & Clean Start:")}</span>
-              <span className="text-gray-400 text-[11px]">
+              <span className="text-gray-400 text-xs">
                 {tx("Purana demo data hatakar fresh start karein ya dubara demo data load karein.")}
               </span>
               {demoPreview && (
-                <div className="mt-2 text-[11px] text-gray-400 font-mono flex flex-wrap gap-x-4 gap-y-1">
+                <div className="mt-2 text-xs text-gray-400 font-mono flex flex-wrap gap-x-4 gap-y-1">
                   <span>{tx("Orders:")}{' '}<b className="text-white">{demoPreview.orders}</b></span>
                   <span>{tx("Events:")}{' '}<b className="text-white">{demoPreview.events}</b></span>
                   <span>{tx("Recordings:")}{' '}<b className="text-white">{demoPreview.recordings}</b></span>
@@ -397,12 +397,12 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
           </div>
 
           {clearStatus && (
-            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-[11px] text-emerald-400 font-mono">
+            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-xs text-emerald-400 font-mono">
               {clearStatus}
             </div>
           )}
           {seedStatus && (
-            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-[11px] text-emerald-400 font-mono">
+            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-xs text-emerald-400 font-mono">
               {seedStatus}
             </div>
           )}
@@ -412,7 +412,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
               <div className="text-red-200 font-medium text-xs">
                 {tx("⚠️ Pushti karein: Kya aap sach mein data hatana chahte hain?")}
               </div>
-              <p className="text-gray-300 text-[11px]">
+              <p className="text-gray-300 text-xs">
                 {tx("Pehle poore database ka ek backup copy banaya jayega (")}<code className="text-white">data/zubaan.db.backup-*</code>{tx("). Iske baad")}{' '}{demoPreview?.total ?? 0} records (orders, events, recordings, disputes, dependencies, specs, service entries) hataye jayenge.
                 Schema aur owner surakshit rahenge. Naye orders ke hash chains fresh shuru honge.
               </p>
@@ -458,20 +458,20 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
               {tx("Gemini awaaz (Leda)")}
             </button>
           </div>
-          <p className="text-[11px] text-gray-400">{tx("Gemini awaaz chunne par Zubaan ke jawab ka text Google ko jaata hai. Grahak ki awaaz kabhi nahi.")}</p>
+          <p className="text-xs text-gray-400">{tx("Gemini awaaz chunne par Zubaan ke jawab ka text Google ko jaata hai. Grahak ki awaaz kabhi nahi.")}</p>
         </div>
 
         {/* Voice Check Section */}
         <div className="py-3 border-b border-[#262626] space-y-3">
           <div>
             <span className="text-gray-200 font-medium text-sm block">{tx("Device TTS Voice Check:")}</span>
-            <span className="text-gray-400 text-[11px]">
+            <span className="text-gray-400 text-xs">
               {tx("Aapke is device par Hindi, Kannada, Marathi, English ke local voices uplabdh hain ya nahi.")}
             </span>
           </div>
 
           {voiceTestFeedback && (
-            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-emerald-400 text-[11px] font-mono">
+            <div className="p-2.5 bg-[#1a1a1a] border border-[#333] rounded text-emerald-400 text-xs font-mono">
               {voiceTestFeedback}
             </div>
           )}
@@ -488,7 +488,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                 <div key={langItem.code} className="p-3 bg-[#171717] border border-[#2b2b2b] rounded-lg flex items-center justify-between">
                   <div>
                     <div className="font-medium text-white text-xs">{langItem.name}</div>
-                    <div className="text-[11px] text-gray-400 font-mono mt-0.5">
+                    <div className="text-xs text-gray-400 font-mono mt-0.5">
                       {v?.hasVoice ? (
                         <span className="text-emerald-400">✓ {v.voiceName || 'Local voice uplabdh'}</span>
                       ) : (
@@ -525,7 +525,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
           <div className="flex justify-between items-center">
             <div>
               <span className="text-gray-200 font-medium text-sm block">{tx("22 Official Indian Languages Support Matrix:")}</span>
-              <span className="text-gray-400 text-[11px]">{tx("Bharatiya Samvidhan ki 22 bhashayein aur unki Zubaan capabilities.")}</span>
+              <span className="text-gray-400 text-xs">{tx("Bharatiya Samvidhan ki 22 bhashayein aur unki Zubaan capabilities.")}</span>
             </div>
             <button
               onClick={() => setShowMatrix(!showMatrix)}
@@ -539,7 +539,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
           {showMatrix && (
             <div className="overflow-x-auto mt-2 border border-[#262626] rounded-lg">
               <table className="w-full text-left text-xs font-mono text-gray-300 border-collapse">
-                <thead className="bg-[#0c0c0c] text-[10px] uppercase text-gray-400 border-b border-[#262626]">
+                <thead className="bg-[#0c0c0c] text-xs uppercase text-gray-400 border-b border-[#262626]">
                   <tr>
                     <th className="p-2.5">{tx("Code")}</th>
                     <th className="p-2.5">{tx("Bhasha (Language)")}</th>
@@ -559,7 +559,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                         {l.name} <span className="text-gray-400 font-normal">({l.nativeName})</span>
                       </td>
                       <td className="p-2.5 text-gray-400">{l.script}</td>
-                      <td className="p-2.5 uppercase text-[10px]">
+                      <td className="p-2.5 uppercase text-xs">
                         <span className={l.direction === 'rtl' ? 'text-amber-400 font-bold' : 'text-gray-400'}>
                           {l.direction}
                         </span>
@@ -580,7 +580,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                         </span>
                       </td>
                       <td className="p-2.5">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] ${l.capabilities.verified ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-gray-900 text-gray-500'}`}>
+                        <span className={`px-1.5 py-0.5 rounded text-xs ${l.capabilities.verified ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-gray-900 text-gray-500'}`}>
                           {l.capabilities.verified ? 'Reviewed' : 'Automated'}
                         </span>
                       </td>

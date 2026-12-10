@@ -60,10 +60,10 @@ export const PhoneContacts: React.FC = () => {
     <div className="space-y-2 py-2" data-testid="phone-contacts">
       <div>
         <span className="block text-sm font-medium text-gray-200">{tx('Phone contacts')}</span>
-        <span className="text-[11px] text-gray-400">{tx('Zubaan can call only these numbers, and only if they are also on CALL_ALLOWLIST in the server .env. Calls are made by an AI that says so first.')}</span>
+        <span className="text-xs text-gray-400">{tx('Zubaan can call only these numbers, and only if they are also on CALL_ALLOWLIST in the server .env. Calls are made by an AI that says so first.')}</span>
       </div>
       {setup && (
-        <div className={`text-[11px] ${setup.ready ? 'text-emerald-300' : 'text-amber-300'}`} data-testid="call-setup">
+        <div className={`text-xs ${setup.ready ? 'text-emerald-300' : 'text-amber-300'}`} data-testid="call-setup">
           {setup.ready
             ? `${tx('Calling is set up')} (${setup.provider}, ${setup.allowlist_count} allowlist)`
             : `${tx('Calling is not set up')}: ${[...setup.missing, ...(setup.public_problem ? [setup.public_problem] : [])].join(', ')}`}
@@ -87,7 +87,7 @@ export const PhoneContacts: React.FC = () => {
         </select>
         <button type="button" data-voice="contact-add" onClick={() => void add()} className="rounded border border-[#444] px-3 py-1 text-xs text-zinc-100 hover:border-zinc-300">{tx('Add contact')}</button>
       </div>
-      {msg && <div className="text-[11px] text-amber-300">{msg}</div>}
+      {msg && <div className="text-xs text-amber-300">{msg}</div>}
       <ul className="space-y-1 text-xs">
         {contacts.map((c) => (
           <li key={c.id} className="flex items-center justify-between rounded border border-[#262626] px-2 py-1" data-testid="contact-row">

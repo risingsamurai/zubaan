@@ -44,7 +44,7 @@ export const VisualPromise: React.FC<{ language?: string; onOpenOrder?: (id: num
               <div className="flex justify-between items-center pb-2 border-b border-[#0f3460]">
                 <span className="font-bold text-white text-sm">{s.title || 'Specification'}</span>
                 <span
-                  className={`px-2 py-0.5 rounded uppercase text-[10px] font-bold ${
+                  className={`px-2 py-0.5 rounded uppercase text-xs font-bold ${
                     s.status === 'agreed'
                       ? 'bg-green-500/20 text-green-400'
                       : 'bg-amber-500/20 text-amber-300'
@@ -65,7 +65,7 @@ export const VisualPromise: React.FC<{ language?: string; onOpenOrder?: (id: num
               </div>
 
               <div className="pt-2 border-t border-[#0f3460] flex justify-between items-center">
-                <span className="text-[11px] text-gray-500">
+                <span className="text-xs text-gray-500">
                   {s.commitment_id ? `${linkUi(language, 'orderOf')}: ${s.customer_name || '#' + s.commitment_id}` : linkUi(language, 'notLinked')}
                 </span>
                 {s.commitment_id && (

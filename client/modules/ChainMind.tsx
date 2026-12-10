@@ -95,7 +95,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
                     target="_blank"
                     rel="noreferrer"
                     data-voice="cm-send-whatsapp"
-                    className="px-2.5 py-1 bg-[#0f3460] hover:bg-[#1a3a60] text-gray-200 rounded text-[11px]"
+                    className="px-2.5 py-1 bg-[#0f3460] hover:bg-[#1a3a60] text-gray-200 rounded text-xs"
                   >
                     {tx("WhatsApp Message Link")}
                   </a>
@@ -142,7 +142,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
                 <span className="text-gray-400 block mt-0.5">
                   {tx("Expected:")}{' '}{d.expected_date || 'N/A'} • Supplier: {d.supplier || 'Local'}
                 </span>
-                <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px]" data-testid="cm-affected-orders">
+                <span className="mt-1 flex flex-wrap items-center gap-1 text-xs" data-testid="cm-affected-orders">
                   <span className="text-gray-500">{linkUi(language, 'affects')}:</span>
                   {(d.affected_orders || []).length === 0 ? (
                     <span className="text-gray-500 italic">{linkUi(language, 'notLinked')}</span>
@@ -163,7 +163,7 @@ export const ChainMind: React.FC<{ language?: string; onOpenOrder?: (id: number)
               </div>
               <div className="flex items-center gap-2">
                 <span
-                  className={`px-2 py-0.5 rounded uppercase text-[10px] font-bold ${
+                  className={`px-2 py-0.5 rounded uppercase text-xs font-bold ${
                     d.status === 'delayed'
                       ? 'bg-red-500/20 text-red-400 border border-red-500/40'
                       : d.status === 'arrived'

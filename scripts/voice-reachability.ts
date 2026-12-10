@@ -53,6 +53,7 @@ function scanDataVoiceIds(): Map<string, string[]> {
 const CLIENT_HANDLED: Record<string, string> = {
   'app.pick-suggestion': 'say "1/2/3" or "pehla/doosra/teesra" while suggestions show',
   'global.clarification-option': 'say the option name or "pehla/doosra" while the question shows',
+  'global.voice-pill-confirm': 'say "haan" (the same confirm handler; the owner fast path)',
   'settings.contact-add': 'say "<name> <role> <10-digit number> contact jodo"; read back, saved only after "haan" (shared/contactVoice.ts)',
   'settings.contact-remove': 'say "<name> ka contact hatao"; removed only after "haan"',
   'shop-public.input': 'the visitor says "likho" on the shop page: the text box gets the focus',

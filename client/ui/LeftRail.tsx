@@ -30,7 +30,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({ currentModule, onSelectModul
                 }`}
             >
               <span className="text-sm">{m.labels.en}</span>
-              <span className="text-[11px] text-gray-400 mt-0.5">{m.voiceHints.hinglish}</span>
+              <span className="text-xs text-gray-400 mt-0.5">{m.voiceHints.hinglish}</span>
             </button>
           );
         })}
@@ -38,7 +38,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({ currentModule, onSelectModul
 
       <div className="p-3 bg-[#1a1a2e] rounded-lg border border-[#0f3460]">
         <p className="text-xs text-gray-400 font-medium">{tx("Shortcuts:")}</p>
-        <p className="text-[11px] text-gray-300 mt-1">Ctrl+Space</p>
+        <p className="text-xs text-gray-300 mt-1">Ctrl+Space</p>
       </div>
     </aside>
   );

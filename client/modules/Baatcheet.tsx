@@ -201,7 +201,7 @@ export const Baatcheet: React.FC<{ language?: string; focusCommitmentId?: number
         </div>
 
         {detail?.verify && (
-          <div className="text-[11px] font-mono text-gray-500 border border-zinc-800 rounded-lg px-3 py-2">
+          <div className="text-xs font-mono text-gray-500 border border-zinc-800 rounded-lg px-3 py-2">
             {s.verify}{detail.verify.last_hash ? ` · hash ${String(detail.verify.last_hash).slice(0, 12)}… v${detail.verify.last_version}` : ''}
           </div>
         )}
@@ -219,7 +219,7 @@ export const Baatcheet: React.FC<{ language?: string; focusCommitmentId?: number
             return (
               <div key={m.id} className={`flex ${isCustomer ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${isCustomer ? 'bg-[#0f3460] text-white' : 'bg-zinc-800 text-gray-100'}`}>
-                  <div className="flex items-center gap-2 text-[10px] uppercase tracking-wide text-gray-400 mb-1">
+                  <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-gray-400 mb-1">
                     <span>{s.actorLabels[m.actor] || m.actor}</span>
                     <span>·</span>
                     <span>{s.kindLabels[m.kind] || m.kind}</span>
@@ -228,20 +228,20 @@ export const Baatcheet: React.FC<{ language?: string; focusCommitmentId?: number
                   </div>
                   <p className="whitespace-pre-wrap">{msgText(m)}</p>
                   {m.translation_method === 'llm' && !orig && (
-                    <p className="text-[10px] text-amber-400/80 mt-1">{s.automatic}</p>
+                    <p className="text-xs text-amber-400/80 mt-1">{s.automatic}</p>
                   )}
                   {orig && otherText && (
-                    <p className="text-[11px] text-gray-400 mt-1 border-t border-white/10 pt-1">{otherText}</p>
+                    <p className="text-xs text-gray-400 mt-1 border-t border-white/10 pt-1">{otherText}</p>
                   )}
                   {!orig && !otherText && m.translation_method === 'none' && m.original_lang !== (lang === 'en' ? 'en' : 'hi') && (
-                    <p className="text-[10px] text-gray-500 mt-1">{s.noTranslation}</p>
+                    <p className="text-xs text-gray-500 mt-1">{s.noTranslation}</p>
                   )}
                   <div className="flex items-center gap-2 mt-2">
                     <button
                       onClick={() => setShowOriginal((p) => ({ ...p, [m.id]: !p[m.id] }))}
                       data-voice="bc-msg-lang"
                       data-msg-id={m.id}
-                      className="text-[10px] px-2 py-0.5 rounded bg-black/30 text-gray-300 hover:text-white"
+                      className="text-xs px-2 py-0.5 rounded bg-black/30 text-gray-300 hover:text-white"
                     >
                       {orig ? `${s.translated} ⇄` : `${s.original} ⇄`}
                     </button>
@@ -301,7 +301,7 @@ export const Baatcheet: React.FC<{ language?: string; focusCommitmentId?: number
                 <span>{fmtTime(h.created_at)}</span>
               </div>
               <p className="text-sm text-gray-200 mt-1">{h.snippet}</p>
-              <p className="text-[10px] text-gray-500 mt-1">
+              <p className="text-xs text-gray-500 mt-1">
                 {s.matchedIn} {h.matched_lang === 'hi' ? 'हिन्दी' : h.matched_lang === 'en' ? 'English' : 'मूल'} · {s.kindLabels[h.kind] || h.kind}
               </p>
             </button>
@@ -328,7 +328,7 @@ export const Baatcheet: React.FC<{ language?: string; focusCommitmentId?: number
                     {s.actorLabels[row.last_actor] || row.last_actor} · {fmtTime(row.last_at)} · {row.message_count} {s.messages}
                   </p>
                 </div>
-                <span className={`text-[10px] px-2 py-0.5 rounded ${row.status === 'acknowledged' ? 'bg-emerald-900/60 text-emerald-300' : row.status === 'disputed' ? 'bg-red-900/60 text-red-300' : 'bg-zinc-800 text-gray-400'}`}>
+                <span className={`text-xs px-2 py-0.5 rounded ${row.status === 'acknowledged' ? 'bg-emerald-900/60 text-emerald-300' : row.status === 'disputed' ? 'bg-red-900/60 text-red-300' : 'bg-zinc-800 text-gray-400'}`}>
                   {row.status}
                 </span>
               </div>

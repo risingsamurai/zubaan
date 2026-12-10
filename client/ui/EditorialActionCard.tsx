@@ -43,9 +43,11 @@ export const EditorialActionCard: React.FC<EditorialActionCardProps> = ({
 
   return (
     <div
-      className="fixed z-40 max-w-[560px] w-[90%] bg-[#FFFFFF] text-[#0A0A0A] rounded-[2px] p-6 shadow-2xl transition-all duration-300"
+      className="fixed z-[46] max-w-[560px] w-[90%] bg-[#FFFFFF] text-[#0A0A0A] rounded-[2px] p-6 shadow-2xl transition-all duration-300"
       style={{
-        bottom: '80px',
+        bottom: 'calc(var(--pill-space, 96px) + 8px)',
+        maxHeight: 'calc(100vh - var(--pill-space, 96px) - 96px)',
+        overflowY: 'auto',
         left: '50%',
         transform: 'translateX(-50%)',
       }}

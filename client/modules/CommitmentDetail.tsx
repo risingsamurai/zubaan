@@ -232,7 +232,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
         >
           {tx("← Wapas Ledger (Peeche Jao)")}
         </button>
-        <span className="text-[11px] font-mono text-gray-500">{tx("Order #")}{commitment.id}</span>
+        <span className="text-xs font-mono text-gray-500">{tx("Order #")}{commitment.id}</span>
       </div>
 
       {/* Main Order Card */}
@@ -281,7 +281,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
             <span className="text-xs text-gray-300 font-mono mt-1 block">
               {tx("Due:")}{' '}{formatDate(commitment.payment_due_date || commitment.delivery_date)}
             </span>
-            <span className="text-[10px] text-gray-500 block">
+            <span className="text-xs text-gray-500 block">
               {tx("Banaya:")}{' '}{formatDate(commitment.created_at)} {formatTime(commitment.created_at)}
             </span>
           </div>
@@ -295,7 +295,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                 {tx("Customer Link (Grahak ki zubaan sunne ke liye)")}
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                <span className={`text-xs font-mono px-2 py-0.5 rounded border ${
                   commitment.status === 'acknowledged'
                     ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
                     : commitment.status === 'disputed'
@@ -308,7 +308,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                     ? '⚠️ Customer ne mana kiya'
                     : '⏳ Customer ne abhi jawab nahi diya'}
                 </span>
-                <span className={`text-[11px] font-mono px-2 py-0.5 rounded ${linkSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-zinc-800 text-zinc-400 border border-zinc-700'}`}>
+                <span className={`text-xs font-mono px-2 py-0.5 rounded ${linkSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-zinc-800 text-zinc-400 border border-zinc-700'}`}>
                   {linkSent ? '✓ Bheja gaya' : 'Abhi bheja nahi'}
                 </span>
               </div>
@@ -319,7 +319,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
             </p>
 
             {isLocalhostLink && (
-              <div className="mt-2 text-[11px] text-amber-400 flex items-center justify-between">
+              <div className="mt-2 text-xs text-amber-400 flex items-center justify-between">
                 <span>{tx("Ye link sirf is computer par chalega (Localhost)")}</span>
                 {onOpenSettings && (
                   <button
@@ -596,7 +596,7 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-white text-sm">{title}</span>
-                      <span className="text-[10px] font-mono text-gray-500 uppercase px-1.5 py-0.5 rounded bg-[#242424]">
+                      <span className="text-xs font-mono text-gray-500 uppercase px-1.5 py-0.5 rounded bg-[#242424]">
                         {tx("by")}{' '}{ev.actor}
                       </span>
                     </div>
@@ -619,14 +619,14 @@ export const CommitmentDetail: React.FC<CommitmentDetailProps> = ({
                           {tx("▶ Grahak ki awaaz sunein")}
                         </button>
                         {playingAudioId === ev.id && (
-                          <span className="text-blue-400 font-mono text-[11px] animate-pulse">
+                          <span className="text-blue-400 font-mono text-xs animate-pulse">
                             {tx("Awaaz baj rahi hai...")}
                           </span>
                         )}
                       </div>
                     )}
                   </div>
-                  <span className="text-[11px] font-mono text-gray-500 whitespace-nowrap ml-4">
+                  <span className="text-xs font-mono text-gray-500 whitespace-nowrap ml-4">
                     {timeStr}
                   </span>
                 </div>

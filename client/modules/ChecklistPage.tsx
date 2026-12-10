@@ -614,7 +614,7 @@ export const ChecklistPage: React.FC = () => {
           <span className="text-2xl font-bold text-white">
             {completedCount} / {CHECKLIST_ITEMS.length}
           </span>
-          <span className="text-[11px] text-[#F5A524] block mt-0.5">
+          <span className="text-xs text-[#F5A524] block mt-0.5">
             {Math.round((completedCount / CHECKLIST_ITEMS.length) * 100)}% Verified
           </span>
         </div>
@@ -645,7 +645,7 @@ export const ChecklistPage: React.FC = () => {
             <button onClick={() => setLastRunResult(null)} data-voice="ck-close-result" className="text-gray-400 hover:text-white">✕</button>
           </div>
           {lastRunResult.data && (
-            <pre className="text-[11px] text-gray-300 bg-[#0A0A0A] p-3 rounded overflow-x-auto">
+            <pre className="text-xs text-gray-300 bg-[#0A0A0A] p-3 rounded overflow-x-auto">
               {JSON.stringify(lastRunResult.data, null, 2)}
             </pre>
           )}
@@ -678,7 +678,7 @@ export const ChecklistPage: React.FC = () => {
                     className="mt-1.5 w-4 h-4 rounded bg-[#111] border-gray-600 text-[#F5A524] focus:ring-0 cursor-pointer"
                   />
                   <div>
-                    <span className="text-[11px] font-mono text-[#8A8A8A] block">
+                    <span className="text-xs font-mono text-[#8A8A8A] block">
                       {item.category} • Step {index + 1}
                     </span>
                     <h3 className="text-lg font-medium text-white tracking-tight mt-0.5">
@@ -689,7 +689,7 @@ export const ChecklistPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 text-[10px] font-mono rounded bg-green-950 text-green-400 border border-green-800">
+                  <span className="px-2 py-0.5 text-xs font-mono rounded bg-green-950 text-green-400 border border-green-800">
                     {item.status}
                   </span>
                 </div>
@@ -699,14 +699,14 @@ export const ChecklistPage: React.FC = () => {
               <div className="mt-4 pt-4 border-t border-[#1F1F1F] grid grid-cols-1 lg:grid-cols-3 gap-3">
                 <div className="p-3 bg-[#111] rounded-[2px] border border-[#222] flex flex-col justify-between">
                   <div>
-                    <span className="text-[10px] font-mono text-[#F5A524] block uppercase">Hindi:</span>
+                    <span className="text-xs font-mono text-[#F5A524] block uppercase">Hindi:</span>
                     <p className="text-xs text-gray-200 mt-1 italic">"{item.phrases.hindi}"</p>
                   </div>
                   <button
                     onClick={() => handleRunPhrase(item.phrases.hindi, item.id)}
                     disabled={isRunning}
                     data-voice="ck-run"
-                    className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-[10px] font-mono transition text-left"
+                    className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-xs font-mono transition text-left"
                   >
                     ▶ Run this phrase
                   </button>
@@ -714,14 +714,14 @@ export const ChecklistPage: React.FC = () => {
 
                 <div className="p-3 bg-[#111] rounded-[2px] border border-[#222] flex flex-col justify-between">
                   <div>
-                    <span className="text-[10px] font-mono text-[#F5A524] block uppercase">Hinglish:</span>
+                    <span className="text-xs font-mono text-[#F5A524] block uppercase">Hinglish:</span>
                     <p className="text-xs text-gray-200 mt-1 italic">"{item.phrases.hinglish}"</p>
                   </div>
                   <button
                     onClick={() => handleRunPhrase(item.phrases.hinglish, item.id)}
                     disabled={isRunning}
                     data-voice="ck-run"
-                    className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-[10px] font-mono transition text-left"
+                    className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-xs font-mono transition text-left"
                   >
                     ▶ Run this phrase
                   </button>
@@ -729,14 +729,14 @@ export const ChecklistPage: React.FC = () => {
 
                 <div className="p-3 bg-[#111] rounded-[2px] border border-[#222] flex flex-col justify-between">
                   <div>
-                    <span className="text-[10px] font-mono text-[#F5A524] block uppercase">English:</span>
+                    <span className="text-xs font-mono text-[#F5A524] block uppercase">English:</span>
                     <p className="text-xs text-gray-200 mt-1 italic">"{item.phrases.english}"</p>
                   </div>
                   <button
                     onClick={() => handleRunPhrase(item.phrases.english, item.id)}
                     disabled={isRunning}
                     data-voice="ck-run"
-                    className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-[10px] font-mono transition text-left"
+                    className="mt-3 px-2.5 py-1 bg-[#1F1F1F] hover:bg-white hover:text-black text-gray-300 rounded-[2px] text-xs font-mono transition text-left"
                   >
                     ▶ Run this phrase
                   </button>
@@ -744,7 +744,7 @@ export const ChecklistPage: React.FC = () => {
               </div>
 
               {/* Expected Results */}
-              <div className="mt-3 p-3 bg-[#0A0A0A] rounded-[2px] border border-[#1A1A1A] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 text-[11px] font-mono">
+              <div className="mt-3 p-3 bg-[#0A0A0A] rounded-[2px] border border-[#1A1A1A] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 text-xs font-mono">
                 <div>
                   <span className="text-[#555] block">Pill Caption:</span>
                   <span className="text-gray-300">{item.expected.pillCaption}</span>
@@ -764,7 +764,7 @@ export const ChecklistPage: React.FC = () => {
               </div>
 
               {/* Evidence line */}
-              <div className="mt-2 text-[10px] font-mono text-[#555]">
+              <div className="mt-2 text-xs font-mono text-[#555]">
                 Verified Evidence: {item.evidence}
               </div>
             </div>

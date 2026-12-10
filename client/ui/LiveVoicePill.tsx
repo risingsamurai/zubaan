@@ -6,7 +6,8 @@ import React, { useEffect, useState } from 'react';
 import { tx, type PillState } from '@zubaan/shared';
 
 export interface LiveVoicePillProps {
-  state: PillState;
+  /** 'off': no session yet (Command Center keeps the pill on screen; the mic button starts one). */
+  state: PillState | 'off';
   /** 0..1, from the live mic (bars move only while listening). */
   micLevel?: number;
   micMuted?: boolean;
@@ -20,9 +21,14 @@ export interface LiveVoicePillProps {
   langTag?: string;
   /** Command Center only: engine wording ("OFFLINE · browser voice", "switching…"). */
   engineLabel?: string;
+  /** ✕ (was the old bottom bar's cancel): shown while listening or waiting for "haan". Same handler as before. */
+  onCancel?: () => void;
+  /** ✓ (was the old bottom bar's confirm): shown only while a write waits for "haan". Same handler as before. */
+  onConfirm?: () => void;
 }
 
-const LABEL: Record<PillState, string> = {
+const LABEL: Record<PillState | 'off', string> = {
+  off: 'Mic band · mic dabaiye',
   listening: 'Sun rahi hoon',
   thinking: 'Soch rahi hoon',
   speaking: 'Bol rahi hoon',
@@ -30,7 +36,8 @@ const LABEL: Record<PillState, string> = {
   ended: 'Session khatam',
 };
 
-const DOT: Record<PillState, string> = {
+const DOT: Record<PillState | 'off', string> = {
+  off: 'bg-[#64748B]',
   listening: 'bg-[#94A3B8]',
   thinking: 'bg-[#F5B841] animate-pulse',
   speaking: 'bg-[#4ADE80] animate-pulse',
@@ -38,7 +45,7 @@ const DOT: Record<PillState, string> = {
   ended: 'bg-[#64748B]',
 };
 
-export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: micLevelProp = 0, micMuted = false, engine = 'off', onToggleMic, onEnd, micLevelSource, langTag, engineLabel }) => {
+export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: micLevelProp = 0, micMuted = false, engine = 'off', onToggleMic, onEnd, micLevelSource, langTag, engineLabel, onCancel, onConfirm }) => {
   const [subscribedLevel, setSubscribedLevel] = useState(0);
   useEffect(() => {
     if (!micLevelSource) return;
@@ -59,16 +66,18 @@ export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: m
       data-pill-engine={engine}
       role="status"
       aria-live="polite"
-      className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0D1520] text-[#FFFFFF] shadow-md select-none"
+      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--z-surface-2,#18202B)] border border-[var(--z-border,rgba(255,255,255,.09))] text-[#FFFFFF] shadow-md select-none"
+      style={{ minHeight: 44 }}
     >
       <span className={`w-2 h-2 rounded-full ${dot}`} />
-      <span className="font-mono text-[10px] uppercase tracking-wider font-semibold whitespace-nowrap">{tx(label)}</span>
-      {langTag && <span data-testid="pill-lang" className="font-mono text-[10px] uppercase tracking-wider text-sky-300 whitespace-nowrap">{langTag}</span>}
+      <span className="font-mono text-xs uppercase tracking-wider font-semibold whitespace-nowrap">{tx(label)}</span>
+      {langTag && <span data-testid="pill-lang" className="font-mono text-xs uppercase tracking-wider text-sky-300 whitespace-nowrap">{langTag}</span>}
 
       {state === 'listening' && !micMuted && (
         <span className="inline-flex items-end gap-[2px] h-2.5" aria-hidden="true">
-          {[0.1, 0.3, 0.55, 0.8].map((thresh, i) => (
-            <span key={i} className={`w-[2.5px] rounded-[1px] transition-all ${micLevel >= thresh ? 'bg-[#FF5D22] h-2.5' : 'bg-white/25 h-1'}`} />
+          {/* level meter (was the old bar's waveform): five bars from the real mic level */}
+          {[0.06, 0.18, 0.32, 0.5, 0.72].map((thresh, i) => (
+            <span key={i} className={`w-[3px] rounded-[1px] transition-all ${micLevel >= thresh ? 'bg-[var(--z-accent,#2DD4BF)] h-3' : 'bg-white/25 h-1'}`} />
           ))}
         </span>
       )}
@@ -88,9 +97,21 @@ export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: m
       )}
 
       {engineText && state !== 'ended' && (
-        <span className="font-mono text-[9px] uppercase tracking-wider text-white/45 whitespace-nowrap hidden sm:inline">{engineText}</span>
+        <span className="font-mono text-xs uppercase tracking-wider text-white/45 whitespace-nowrap hidden sm:inline">{engineText}</span>
       )}
 
+      {(state === 'listening' || state === 'waiting-haan') && onCancel && (
+        <button type="button" onClick={onCancel} data-voice="voice-pill-cancel" aria-label={tx('Cancel')} title={tx('Cancel')}
+          className="p-1 rounded-full bg-white/10 hover:bg-white/20 text-white focus:outline-none focus:ring-1 focus:ring-white">
+          <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      )}
+      {state === 'waiting-haan' && onConfirm && (
+        <button type="button" onClick={onConfirm} data-voice="voice-pill-confirm" aria-label={tx('Confirm')} title={tx('Confirm')}
+          className="p-1 rounded-full bg-[var(--z-wait,#F5B841)] hover:opacity-90 text-black focus:outline-none focus:ring-1 focus:ring-white">
+          <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+        </button>
+      )}
       {state !== 'ended' && onToggleMic && (
         <button
           type="button"
@@ -111,13 +132,13 @@ export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: m
           )}
         </button>
       )}
-      {state !== 'ended' && onEnd && (
+      {state !== 'ended' && state !== 'off' && onEnd && (
         <button
           type="button"
           onClick={onEnd}
           data-voice="voice-pill-end"
           aria-label={tx('Session band karo')}
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF5D22] hover:bg-[#ff7240] text-white font-mono text-[10px] font-semibold uppercase cursor-pointer focus:outline-none focus:ring-1 focus:ring-white"
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF5D22] hover:bg-[#ff7240] text-white font-mono text-xs font-semibold uppercase cursor-pointer focus:outline-none focus:ring-1 focus:ring-white"
         >
           <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M10.7 13.3a16 16 0 0 0 3.4 2.6l1.3-1.3a2 2 0 0 1 2.1-.5c.8.3 1.7.5 2.6.6a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.5 2.1L7.9 9.7M22 2L2 22" />

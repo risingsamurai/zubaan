@@ -77,7 +77,7 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-white text-sm">{e.customer_name || 'Customer'}</span>
-                  <span className="px-2 py-0.5 rounded bg-[#0f3460] text-gray-300 text-[10px]">
+                  <span className="px-2 py-0.5 rounded bg-[#0f3460] text-gray-300 text-xs">
                     {e.label || 'Asset / Vehicle'}
                   </span>
                 </div>
@@ -90,7 +90,7 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
                 {e.cost != null && (
                   <span className="font-bold text-white text-sm block">{tx("Cost: ₹")}{e.cost}</span>
                 )}
-                <span className="text-gray-400 block text-[11px]">{tx("Date:")}{' '}{e.date}</span>
+                <span className="text-gray-400 block text-xs">{tx("Date:")}{' '}{e.date}</span>
                 {e.commitment_id && (
                 <button
                   type="button"
@@ -102,7 +102,7 @@ export const ServiceDNA: React.FC<{ language?: string; onOpenOrder?: (id: number
                 </button>
                 )}
                 {e.next_service_due && (
-                  <span className="text-amber-400 block text-[11px]">
+                  <span className="text-amber-400 block text-xs">
                     {tx("Next Service:")}{' '}{e.next_service_due}
                   </span>
                 )}

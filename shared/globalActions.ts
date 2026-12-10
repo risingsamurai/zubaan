@@ -261,6 +261,24 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
     dataVoiceId: 'voice-pill-end',
   },
   {
+    // ✕ in the voice pill (moved from the old bottom bar): rejects a waiting write, like "nahi"; twice closes the session
+    id: 'global.voice-pill-cancel',
+    labels: { en: 'Cancel', hi: 'रद्द करो' },
+    aliases: ['pill cancel'],
+    category: 'global',
+    consequential: false,
+    dataVoiceId: 'voice-pill-cancel',
+  },
+  {
+    // ✓ in the voice pill (moved from the old bottom bar): the same confirm handler as "haan" and the card's Haan
+    id: 'global.voice-pill-confirm',
+    labels: { en: 'Confirm', hi: 'पुष्टि करो' },
+    aliases: ['pill confirm'],
+    category: 'global',
+    consequential: true,
+    dataVoiceId: 'voice-pill-confirm',
+  },
+  {
     id: 'global.trace',
     labels: { en: 'Voice Trace Panel', hi: 'ट्रेस पैनल खोलो' },
     aliases: ['trace dikhao', 'voice trace', 'show trace', 'trace'],

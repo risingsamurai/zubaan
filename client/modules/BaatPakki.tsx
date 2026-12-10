@@ -244,13 +244,13 @@ export const BaatPakki: React.FC<{ language: string }> = ({ language }) => {
               const st = (deal[f.key] as any)?.status as string | undefined;
               return (
                 <div key={String(f.key)} data-testid={`deal-field-${String(f.key)}`} data-status={st}>
-                  <div className="text-[11px] uppercase text-zinc-500">{f.label}</div>
+                  <div className="text-xs uppercase text-zinc-500">{f.label}</div>
                   <div className={`text-lg font-semibold ${tone(st)}`}>{f.value}</div>
                 </div>
               );
             })}
             <div data-testid="deal-total">
-              <div className="text-[11px] uppercase text-zinc-500">{tx('Total')} / {tx('Baaki')}</div>
+              <div className="text-xs uppercase text-zinc-500">{tx('Total')} / {tx('Baaki')}</div>
               <div className="text-lg font-semibold tabular-nums text-white">{deal.total != null ? `₹${deal.total.toLocaleString('en-IN')}` : '—'} / {deal.balance != null ? `₹${deal.balance.toLocaleString('en-IN')}` : '—'}</div>
             </div>
           </div>

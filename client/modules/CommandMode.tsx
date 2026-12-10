@@ -338,7 +338,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
               {!['hi', 'en'].includes(langs.screen) && <span className="ml-2 text-amber-300 normal-case" data-testid="command-unreviewed">{uiText?.fallback ? `${liveCmdLang(langs.screen)?.name || langs.screen}: translation not available, English shown` : 'unreviewed translation'}</span>}
             </span>
           )}
-          <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white/50" data-testid="command-engine">{earMode === 'live' ? 'gemini live · tools' : earMode === 'browser' ? 'offline · browser voice' : earMode === 'connecting' ? 'connecting…' : 'voice off'}</span>
+          <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-xs uppercase text-white/50" data-testid="command-engine">{earMode === 'live' ? 'gemini live · tools' : earMode === 'browser' ? 'offline · browser voice' : earMode === 'connecting' ? 'connecting…' : 'voice off'}</span>
         </div>
         <div className="zc-suggest flex flex-wrap gap-2" data-testid="command-suggestions">
           {suggestions.map((s) => (
@@ -358,7 +358,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
               <button key={f.id} type="button" data-voice="cmd-feature" data-testid="cmd-feature" data-feature={f.id} data-verdict={f.verdict}
                 onClick={() => setDetail(f)} title={f.line[L]}
                 style={{ transform: `translate(${fx}px, ${fy}px)` }}
-                className={`zc-feature absolute flex h-20 w-20 flex-col items-center justify-center rounded-full border text-center text-[11px] leading-tight ${f.verdict === 'working' ? 'border-sky-400/50 bg-sky-500/10 text-sky-50' : 'border-white/10 bg-white/5 text-white/40 grayscale'}`}>
+                className={`zc-feature absolute flex h-20 w-20 flex-col items-center justify-center rounded-full border text-center text-xs leading-tight ${f.verdict === 'working' ? 'border-sky-400/50 bg-sky-500/10 text-sky-50' : 'border-white/10 bg-white/5 text-white/40 grayscale'}`}>
                 <span className="text-xl">{f.icon}</span>{f.label[L]}
               </button>
             );
@@ -406,7 +406,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
           {lines.length > 0 && (
             <ul className="mt-2 max-h-28 overflow-y-auto text-base text-white/70" data-testid="command-lines">
               {lines.map((l, i) => (
-                <li key={i} className="truncate"><span className={`mr-2 font-mono text-[10px] uppercase ${l.who === 'owner' ? 'text-sky-300' : 'text-emerald-300'}`}>{l.who === 'owner' ? (L === 'en' ? 'you' : 'aap') : 'zubaan'}{l.lang ? ` · ${l.lang}` : ''}</span>{l.text}</li>
+                <li key={i} className="truncate"><span className={`mr-2 font-mono text-xs uppercase ${l.who === 'owner' ? 'text-sky-300' : 'text-emerald-300'}`}>{l.who === 'owner' ? (L === 'en' ? 'you' : 'aap') : 'zubaan'}{l.lang ? ` · ${l.lang}` : ''}</span>{l.text}</li>
               ))}
             </ul>
           )}

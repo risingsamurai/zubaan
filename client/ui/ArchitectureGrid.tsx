@@ -103,7 +103,7 @@ export const ArchitectureGrid: React.FC = () => {
                 {card.chips.map((chip) => (
                   <span
                     key={chip}
-                    className="px-2.5 py-1 bg-[#0A0A0A] text-white text-[11px] rounded-[2px] font-mono"
+                    className="px-2.5 py-1 bg-[#0A0A0A] text-white text-xs rounded-[2px] font-mono"
                   >
                     {chip}
                   </span>

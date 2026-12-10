@@ -154,10 +154,10 @@ async function run() {
     // ----------------------------------------------------
     console.log('\n4. Testing Settings Screen Voice Check Section...');
     await page.click('[data-voice="nav-brain-chip"]');
-    await page.waitForSelector('text=Device TTS Voice Check', { timeout: 4000 });
+    await page.waitForSelector('[data-voice="st-test-voice-hi"]', { timeout: 4000 }); // by id: the label is translated by then
 
     // Verify all 4 language cards are rendered
-    const voiceCards = page.locator('text=Test voice');
+    const voiceCards = page.locator('[data-voice^="st-test-voice-"]');
     const count = await voiceCards.count();
     console.log(`Found ${count} "Test voice" buttons on Settings screen.`);
     if (count < 4) {

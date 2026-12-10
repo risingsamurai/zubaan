@@ -49,14 +49,14 @@ const IncomeBars: React.FC<{ r: SaakhReportData; lang: string }> = ({ r, lang })
             onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
             <div className="w-full max-w-[40px] rounded-t-[4px] bg-[#4C9F7A] saakh-bar" style={{ height: `${(m.income / max) * 100}%`, minHeight: m.income > 0 ? 2 : 0 }} />
             {hover === i && (
-              <div className="absolute bottom-full mb-1 whitespace-nowrap rounded bg-[#222] px-2 py-1 text-[11px] text-zinc-100 shadow print:hidden">
+              <div className="absolute bottom-full mb-1 whitespace-nowrap rounded bg-[#222] px-2 py-1 text-xs text-zinc-100 shadow print:hidden">
                 {monthLabel(m.month, lang)} · {rs(m.income)}
               </div>
             )}
           </div>
         ))}
       </div>
-      <div className="mt-1 flex gap-[2px] text-[10px] text-zinc-500 saakh-muted">
+      <div className="mt-1 flex gap-[2px] text-xs text-zinc-500 saakh-muted">
         {r.monthly.map((m) => <div key={m.month} className="flex-1 text-center">{monthLabel(m.month, lang)}</div>)}
       </div>
       <table className="mt-3 w-full text-xs saakh-table" data-testid="saakh-table">
@@ -76,9 +76,9 @@ const IncomeBars: React.FC<{ r: SaakhReportData; lang: string }> = ({ r, lang })
 
 const Metric: React.FC<{ label: string; value: string; def: string; id: string }> = ({ label, value, def, id }) => (
   <div className="rounded-lg border border-[#262626] p-3 saakh-card" data-testid={`saakh-${id}`}>
-    <div className="text-[11px] text-zinc-400 saakh-muted">{label}</div>
+    <div className="text-xs text-zinc-400 saakh-muted">{label}</div>
     <div className="text-xl font-semibold tabular-nums text-white">{value}</div>
-    <div className="mt-1 text-[10px] leading-snug text-zinc-500 saakh-muted">{def}</div>
+    <div className="mt-1 text-xs leading-snug text-zinc-500 saakh-muted">{def}</div>
   </div>
 );
 
@@ -92,13 +92,13 @@ export const SaakhReportView: React.FC<{ r: SaakhReportData; lang: string; foote
           <h2 className="text-2xl font-semibold text-white">{T('title')}</h2>
           <p className="text-xs text-zinc-400 saakh-muted">{T('subtitle', { months: r.months, from: r.from, to: r.to })}</p>
         </div>
-        {r.demo && <span data-testid="saakh-demo-badge" className="rounded-full border border-amber-500/60 px-2 py-0.5 text-[11px] text-amber-300">{T('demoBadge')}</span>}
+        {r.demo && <span data-testid="saakh-demo-badge" className="rounded-full border border-amber-500/60 px-2 py-0.5 text-xs text-amber-300">{T('demoBadge')}</span>}
       </header>
 
       <section>
         <h3 className="mb-2 text-sm text-zinc-300">{T('m.income')}</h3>
         <IncomeBars r={r} lang={lang} />
-        <p className="mt-1 text-[10px] text-zinc-500 saakh-muted">{T('d.income')}</p>
+        <p className="mt-1 text-xs text-zinc-500 saakh-muted">{T('d.income')}</p>
       </section>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3">
@@ -114,12 +114,12 @@ export const SaakhReportView: React.FC<{ r: SaakhReportData; lang: string; foote
       </section>
 
       <section className="rounded-lg border border-[#262626] p-3 saakh-card" data-testid="saakh-chain" data-ok={String(r.chain.ok)}>
-        <div className="text-[11px] text-zinc-400 saakh-muted">{T('m.chain')}</div>
+        <div className="text-xs text-zinc-400 saakh-muted">{T('m.chain')}</div>
         <div className={`text-base font-semibold ${r.chain.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{r.chain.ok ? '✓ ' : '⚠ '}{chainLine(r, lang)}</div>
         {breaks.length > 0 && (
           <ul className="mt-1 text-xs text-amber-200">{breaks.map((b) => <li key={`${b.commitment_id}-${b.version}`}>#{b.commitment_id} · v{b.version ?? '?'}</li>)}</ul>
         )}
-        <div className="mt-1 text-[10px] text-zinc-500 saakh-muted">{T('d.chain')}</div>
+        <div className="mt-1 text-xs text-zinc-500 saakh-muted">{T('d.chain')}</div>
       </section>
 
       <footer className="space-y-1 border-t border-[#262626] pt-3 text-xs text-zinc-300">

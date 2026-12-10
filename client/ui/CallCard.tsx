@@ -173,7 +173,7 @@ export const CallCard: React.FC<{ language: string }> = ({ language }) => {
           )}
           {call.transcript.length > 0 && (
             <div>
-              <div className="mb-1 text-[10px] text-zinc-500">{callText(L, 'transcript')}</div>
+              <div className="mb-1 text-xs text-zinc-500">{callText(L, 'transcript')}</div>
               <ul className="max-h-40 space-y-0.5 overflow-auto" data-testid="call-transcript">
                 {call.transcript.map((l, i) => <li key={i} className={l.who === 'ai' ? 'text-zinc-400' : 'text-zinc-100'}>{l.who === 'ai' ? 'AI: ' : `${call.contact_name}: `}{l.text}</li>)}
               </ul>

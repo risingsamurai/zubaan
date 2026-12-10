@@ -14,7 +14,6 @@ import { Speaker } from '../voice/speaker.js';
 import { setupHotkeys } from '../voice/hotkey.js';
 import { voiceBus } from '../voice/bus.js';
 import { TopNav } from '../ui/TopNav.js';
-import { VoicePill } from '../ui/VoicePill.js';
 import { EditorialActionCard } from '../ui/EditorialActionCard.js';
 import { LiveDraftCard } from '../ui/LiveDraftCard.js';
 import { IntelligenceLayer, type ModuleRowData } from '../ui/IntelligenceLayer.js';
@@ -2001,9 +2000,40 @@ export const App: React.FC = () => {
     if (pendingProposal) {
       rejectProposal();
     } else {
-      // X button: handled by VoicePill's double-click logic via onCloseSession
+      // ✕ with nothing waiting: the pill's double-press closes the session (pillCancel)
     }
   };
+
+  // The pill's ✕ keeps the old bar's behaviour: rejects a waiting write; pressed twice within 1.5 s it closes the session.
+  const lastPillCancelRef = useRef(0);
+  const pillCancel = () => {
+    const now = Date.now();
+    if (now - lastPillCancelRef.current < 1500 && !pendingProposal) {
+      const reason = 'Pill closed (x pressed twice)';
+      sessionActiveRef.current = false;
+      recognizerRef.current?.stop(reason);
+      setSessionState('IDLE');
+      setSessionEndReason(reason);
+      setPillCaption(reason);
+      if (audioStream) { audioStream.getTracks().forEach((t) => t.stop()); setAudioStream(null); }
+      return;
+    }
+    lastPillCancelRef.current = now;
+    handleCancel();
+  };
+
+  // Esc / Enter (were the old bar's keys): only while a write waits, and never while typing in a field
+  useEffect(() => {
+    if (!pendingProposal) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.key === 'Escape') { e.preventDefault(); rejectProposal(); }
+      else if (e.key === 'Enter') { e.preventDefault(); confirmProposal(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const moduleRows: ModuleRowData[] = [
     {
@@ -2052,7 +2082,7 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-sans antialiased selection:bg-white selection:text-black">
       {shopPending > 0 && currentScreen !== 'shop' && (
         <button type="button" data-voice="shop-badge" data-testid="shop-badge" onClick={() => navigateTo('shop')}
-          className="fixed right-3 top-24 z-50 rounded-full border border-emerald-500/60 bg-[#08180f] px-2 py-0.5 text-[11px] text-emerald-300 print:hidden">
+          className="fixed right-3 top-24 z-50 rounded-full border border-emerald-500/60 bg-[#08180f] px-2 py-0.5 text-xs text-emerald-300 print:hidden">
           {shopText(language, 'badge', { n: shopPending })}
         </button>
       )}
@@ -2076,7 +2106,7 @@ export const App: React.FC = () => {
         />
       )}
       {serverConfig?.demo_db && (
-        <div data-testid="demo-badge" className="fixed right-3 top-16 z-50 rounded-full border border-amber-500/60 bg-[#1b1608] px-2 py-0.5 text-[11px] text-amber-300 print:hidden">{tx('Demo data')}</div>
+        <div data-testid="demo-badge" className="fixed right-3 top-16 z-50 rounded-full border border-amber-500/60 bg-[#1b1608] px-2 py-0.5 text-xs text-amber-300 print:hidden">{tx('Demo data')}</div>
       )}
       <TopNav
         language={language}
@@ -2095,7 +2125,7 @@ export const App: React.FC = () => {
 
       {/* Typed Command Box for voice fallback and test automation */}
       <div className="bg-[#0f0f0f] border-b border-[#1f1f1f] px-6 md:px-12 py-2 flex items-center gap-3">
-        <span className="text-[11px] text-gray-500 font-mono hidden sm:inline">{tx("Awaaz ya Command:")}</span>
+        <span className="text-xs text-gray-500 font-mono hidden sm:inline">{tx("Awaaz ya Command:")}</span>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -2149,7 +2179,7 @@ export const App: React.FC = () => {
         )}
         {/* Main Home Screen */}
         {currentScreen === 'home' && (
-          <main className="max-w-7xl mx-auto">
+          <main className="max-w-7xl mx-auto" style={{ paddingBottom: 'var(--pill-space, 96px)' }}>
             <div className="px-6 md:px-12 pt-6">
               <HelpCard screen="home" language={language} />
             </div>
@@ -2271,7 +2301,7 @@ export const App: React.FC = () => {
       {replayAudio && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#16213e] text-white p-4 rounded-xl shadow-2xl max-w-md w-full border border-blue-500/40">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-mono uppercase bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded">
+            <span className="text-xs font-mono uppercase bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded">
               {tx("Awaaz Record • SHA-256:")}{' '}{replayAudio.audio_sha256?.slice(0, 16)}...
             </span>
             <button
@@ -2348,7 +2378,7 @@ export const App: React.FC = () => {
       {lastCreatedSendLink && (
         <div className="fixed top-28 right-6 z-50 bg-[#161616] text-white p-4 rounded-xl shadow-2xl max-w-sm border border-[#333333] animate-fadeIn">
           <div className="flex justify-between items-center mb-1.5">
-            <span className="text-[10px] font-mono uppercase text-gray-400 tracking-wider">
+            <span className="text-xs font-mono uppercase text-gray-400 tracking-wider">
               {tx("Customer Link Ready")}
             </span>
             <button
@@ -2361,7 +2391,7 @@ export const App: React.FC = () => {
           </div>
 
           <div className="mb-2">
-            <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${linkStatusSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
+            <span className={`text-xs font-mono px-2 py-0.5 rounded ${linkStatusSent ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'}`}>
               {linkStatusSent ? '✓ Customer ko bheja gaya' : 'Customer ko abhi bheja nahi'}
             </span>
           </div>
@@ -2371,7 +2401,7 @@ export const App: React.FC = () => {
           </p>
 
           {(lastCreatedSendLink.link.includes('localhost') || lastCreatedSendLink.link.includes('127.0.0.1')) && (
-            <p className="text-[11px] text-amber-400 font-medium mb-3">
+            <p className="text-xs text-amber-400 font-medium mb-3">
               {tx("Ye link sirf is computer par chalega")}
             </p>
           )}
@@ -2449,44 +2479,32 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Voice Pill */}
-      <VoicePill
-        sessionState={sessionState}
-        captionText={pillCaption}
-        onCancel={handleCancel}
-        onConfirm={handleConfirm}
-        onCloseSession={(reason) => {
-          sessionActiveRef.current = false;
-          recognizerRef.current?.stop(reason);
-          setSessionState('IDLE');
-          setSessionEndReason(reason);
-          setPillCaption(reason);
-          if (audioStream) {
-            audioStream.getTracks().forEach(t => t.stop());
-            setAudioStream(null);
-          }
-        }}
-        audioStream={audioStream}
-        errorMessage={pillError}
-      />
-
-      {/* Bottom voice pill (state · mic · END), sitting just above the confirm/cancel pill */}
+      {/* ONE voice control: the bottom pill (state · language · level · ✕/✓ · mic · END). It owns the jobs of the
+          old recorder bar (caption, cancel, confirm, level meter, Esc/Enter). Pages keep --pill-space free under it. */}
       {(() => {
-        const ps = pillStateOf({ sessionState, awaitingHaan: Boolean(pendingProposal), ended: pillEnded });
+        const ps = pillStateOf({ sessionState, awaitingHaan: Boolean(pendingProposal), ended: pillEnded }) || (commandOpen ? 'off' : null);
         if (!ps) return null;
         return (
           <div
-            className="fixed z-50 left-1/2 -translate-x-1/2 pointer-events-auto"
-            style={{ bottom: ps === 'ended' ? 'max(16px, env(safe-area-inset-bottom))' : 'calc(max(16px, env(safe-area-inset-bottom)) + 76px)' }}
+            className="fixed z-50 left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center"
+            style={{ bottom: 'max(16px, env(safe-area-inset-bottom))' }}
+            data-testid="voice-pill-dock"
           >
+            {(pillCaption || pillError) && ps !== 'off' && (
+              <div aria-live="polite" className="mb-1 max-w-[320px] truncate text-center text-xs text-[var(--z-muted,#9AA7B4)]">
+                {pillError ? <span className="text-[var(--z-error,#F87171)]">{pillError}</span> : pillCaption}
+              </div>
+            )}
             <LiveVoicePill
               state={ps}
+              onCancel={pillCancel}
+              onConfirm={handleConfirm}
               micMuted={micMuted}
               engine={earMode}
               langTag={commandOpen ? `${cmdLangs.input.toUpperCase()} → ${cmdLangs.reply.toUpperCase()}` : undefined}
               engineLabel={commandOpen ? (earMode === 'browser' ? 'OFFLINE · browser voice' : earMode === 'connecting' ? (earDetail === 'switching' ? 'switching…' : 'connecting…') : undefined) : undefined}
               micLevelSource={recognizerRef.current}
-              onToggleMic={toggleMicMute}
+              onToggleMic={ps === 'off' ? () => { void toggleSessionRef.current(); } : toggleMicMute}
               onEnd={() => { if (sessionActiveRef.current) void toggleSessionRef.current(); }}
             />
           </div>

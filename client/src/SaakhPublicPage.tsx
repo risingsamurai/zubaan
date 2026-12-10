@@ -19,7 +19,7 @@ export const SaakhPublicPage: React.FC = () => {
       .catch(() => setErr({ error: 'SAAKH_OFFLINE', next_step: 'Check the internet connection and reload.' }));
   }, [token]);
 
-  const pill = (l: string) => `rounded-full border px-2 py-0.5 text-[11px] ${lang === l ? 'border-zinc-300 text-white' : 'border-[#333] text-zinc-400'}`;
+  const pill = (l: string) => `rounded-full border px-2 py-0.5 text-xs ${lang === l ? 'border-zinc-300 text-white' : 'border-[#333] text-zinc-400'}`;
 
   return (
     <main className="min-h-screen bg-[#0E0E0E] px-5 py-8 text-zinc-200">

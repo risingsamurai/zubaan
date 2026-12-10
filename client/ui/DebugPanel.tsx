@@ -54,7 +54,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
         {lastRouterResult && (
           <div>
             <span className="text-gray-500 block">Router Result:</span>
-            <pre className="bg-[#16213e] p-2 rounded text-[10px] text-blue-300 overflow-x-auto">
+            <pre className="bg-[#16213e] p-2 rounded text-xs text-blue-300 overflow-x-auto">
               {JSON.stringify(lastRouterResult, null, 2)}
             </pre>
           </div>

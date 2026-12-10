@@ -456,7 +456,7 @@ export const GuestPage: React.FC = () => {
         {customerDecision && status !== 'done' && (
           <div className="p-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-300 flex items-center justify-between">
             <span>{gt.prevAnswer} <strong className="text-white">{customerDecision === 'haan' ? (lang === 'en' ? 'Yes (correct)' : 'हाँ (सही है)') : (lang === 'en' ? 'No (wrong)' : 'नहीं (गलत है)')}</strong></span>
-            <span className="text-[10px] text-gray-400">{gt.changeAnswer}</span>
+            <span className="text-xs text-gray-400">{gt.changeAnswer}</span>
           </div>
         )}
 
@@ -468,7 +468,7 @@ export const GuestPage: React.FC = () => {
 
         {/* Mic unavailable warning */}
         {micUnavailable && (
-          <div className="p-2 bg-amber-950/40 border border-amber-800/40 rounded text-[11px] text-amber-300">
+          <div className="p-2 bg-amber-950/40 border border-amber-800/40 rounded text-xs text-amber-300">
             {gt.micDenied}
           </div>
         )}
@@ -495,7 +495,7 @@ export const GuestPage: React.FC = () => {
           <div className="p-3 bg-[#1a1a2e] border border-emerald-500/40 rounded-xl text-center space-y-1.5">
             <div className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping mr-2" />
             <span className="text-xs text-emerald-300 font-bold">{gt.listening}</span>
-            <p className="text-[11px] text-gray-400">{gt.sayYesNo}</p>
+            <p className="text-xs text-gray-400">{gt.sayYesNo}</p>
             {transcript && <p className="text-xs text-amber-300 italic">"{transcript}"</p>}
           </div>
         )}
@@ -539,12 +539,12 @@ export const GuestPage: React.FC = () => {
               {customerDecision === 'haan' ? gt.statusBoth : gt.statusDispute}
             </p>
             {!hasAudio && (
-              <p className="text-[11px] text-zinc-400 bg-zinc-900/60 py-1 px-2 rounded inline-block">
+              <p className="text-xs text-zinc-400 bg-zinc-900/60 py-1 px-2 rounded inline-block">
                 {gt.noAudioSaved}
               </p>
             )}
             {savedAudioSha && (
-              <p className="text-[10px] font-mono text-emerald-300 mt-2 bg-emerald-900/40 py-1 px-2 rounded">
+              <p className="text-xs font-mono text-emerald-300 mt-2 bg-emerald-900/40 py-1 px-2 rounded">
                 {gt.auditHash} {savedAudioSha.slice(0, 16)}...
               </p>
             )}

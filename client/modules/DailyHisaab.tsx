@@ -62,7 +62,7 @@ export const DailyHisaab: React.FC<{ onOpenSaakh?: () => void; onOpenGalla?: () 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
             {([['today', 'Aaj'], ['this_week', 'Is hafte'], ['this_month', 'Is mahine'], ['all', 'Ab tak']] as const).map(([k, label]) => (
               <div key={k} data-testid={`hisaab-${k}`}>
-                <div className="text-[11px] text-gray-400">{tx(label)}</div>
+                <div className="text-xs text-gray-400">{tx(label)}</div>
                 <div className="text-xl font-bold text-green-300 tabular-nums">₹{Math.round(byRange[k] || 0).toLocaleString('en-IN')}</div>
               </div>
             ))}

@@ -126,7 +126,7 @@ export const Anuvaad: React.FC<{ language?: string }> = ({ language }) => {
     <div className="p-6 max-w-5xl mx-auto space-y-5" data-testid="anuvaad">
       <div>
         <h1 className="text-2xl font-semibold text-white">{tx('Anuvaad (Live Translator)')}</h1>
-        <p className="text-[11px] text-zinc-500 mt-1">{tx('Bola gaya text anuvaad ke liye Google Gemini ko jaata hai. Kuch save nahi hota.')}</p>
+        <p className="text-xs text-zinc-500 mt-1">{tx('Bola gaya text anuvaad ke liye Google Gemini ko jaata hai. Kuch save nahi hota.')}</p>
       </div>
 
       <div className="grid sm:grid-cols-2 gap-3 text-xs">
@@ -176,11 +176,11 @@ export const Anuvaad: React.FC<{ language?: string }> = ({ language }) => {
         {turns.map((t) => (
           <div key={t.id} className="grid sm:grid-cols-2 gap-2" data-testid="av-row">
             <div className="rounded border border-[#262626] bg-[#111] p-3">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">{t.side === 'mine' ? tx('Aap') : tx('Grahak')} · {LANG_NAME[t.from]}</div>
+              <div className="text-xs uppercase tracking-wider text-zinc-500">{t.side === 'mine' ? tx('Aap') : tx('Grahak')} · {LANG_NAME[t.from]}</div>
               <p className="text-base text-white mt-1" data-testid="av-said">{t.said}</p>
             </div>
             <div className="rounded border border-[#262626] bg-[#141414] p-3">
-              <div className="text-[10px] uppercase tracking-wider text-amber-400/80">{tx('anuvaad — check karein')} · {LANG_NAME[t.to]}</div>
+              <div className="text-xs uppercase tracking-wider text-amber-400/80">{tx('anuvaad — check karein')} · {LANG_NAME[t.to]}</div>
               {t.errorText ? (
                 <p className="text-sm text-red-300 mt-1" data-testid="av-error">{t.errorText}</p>
               ) : t.translation ? (
@@ -188,13 +188,13 @@ export const Anuvaad: React.FC<{ language?: string }> = ({ language }) => {
                   <p className="text-base text-white mt-1" data-testid="av-translation">{t.translation}</p>
                   {t.check && t.check.numbers.length > 0 && (
                     t.check.ok ? (
-                      <p className="text-[11px] text-emerald-400 mt-1" data-testid="av-check-ok">{tx('✓ Rakam anuvaad mein hai')}: {t.check.numbers.join(', ')}</p>
+                      <p className="text-xs text-emerald-400 mt-1" data-testid="av-check-ok">{tx('✓ Rakam anuvaad mein hai')}: {t.check.numbers.join(', ')}</p>
                     ) : (
-                      <p className="text-[11px] text-amber-300 mt-1" data-testid="av-check-warn">{tx('⚠ Yeh rakam anuvaad mein nahi mili:')} {t.check.missingNumbers.join(', ')}</p>
+                      <p className="text-xs text-amber-300 mt-1" data-testid="av-check-warn">{tx('⚠ Yeh rakam anuvaad mein nahi mili:')} {t.check.missingNumbers.join(', ')}</p>
                     )
                   )}
                   {t.check && t.check.dates.length > 0 && (
-                    <p className="text-[11px] text-zinc-400 mt-1" data-testid="av-dates">{tx('Tareekh (code ne samjhi):')} {t.check.dates.join(', ')}</p>
+                    <p className="text-xs text-zinc-400 mt-1" data-testid="av-dates">{tx('Tareekh (code ne samjhi):')} {t.check.dates.join(', ')}</p>
                   )}
                 </>
               ) : (

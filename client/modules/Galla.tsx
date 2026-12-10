@@ -184,7 +184,7 @@ export const Galla: React.FC<{ language: string }> = ({ language }) => {
         {stage === 'review' && check && check.gap !== 0 && <button type="button" data-voice="galla-close" className={btn} onClick={() => tap('aise hi band karo')}>{tx('Aise hi band karo')}</button>}
         {(stage === 'counting' || stage === 'review') && <button type="button" data-voice="galla-cancel" className={btn} onClick={() => tap('ginti cancel')}>{tx('Ginti cancel')}</button>}
       </div>
-      <p className="text-[11px] text-zinc-500">{gallaText(L, 'offline')}</p>
+      <p className="text-xs text-zinc-500">{gallaText(L, 'offline')}</p>
 
       <div className="rounded-xl border border-[#2F2F2F] p-4">
         <div className="text-xs uppercase text-zinc-400">{gallaText(L, 'counted')}</div>
@@ -195,7 +195,7 @@ export const Galla: React.FC<{ language: string }> = ({ language }) => {
             {check && <span className={`ml-3 font-semibold ${check.gap === 0 ? 'text-emerald-300' : 'text-amber-300'}`} data-testid="galla-gap">{gallaText(L, 'gap')}: {rupeesText(check.gap)}</span>}
           </div>
         )}
-        {!showExpected && stage === 'counting' && <div className="mt-2 text-[11px] text-zinc-500">{gallaText(L, 'expectedHidden')}</div>}
+        {!showExpected && stage === 'counting' && <div className="mt-2 text-xs text-zinc-500">{gallaText(L, 'expectedHidden')}</div>}
         {lastLine && <div className="mt-2 text-xs text-zinc-400">{lastLine}</div>}
       </div>
 

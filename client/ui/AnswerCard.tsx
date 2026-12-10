@@ -30,7 +30,7 @@ export const AnswerCard: React.FC<{
   >
     <button type="button" onClick={onClose} data-voice="ask-close" aria-label={tx('Band karo')}
       className="absolute right-2 top-2 h-6 w-6 rounded-full text-zinc-500 hover:text-white">×</button>
-    <div className="text-[10px] uppercase tracking-wider text-zinc-500">{answer.title || tx(answer.kind === 'ambiguous' ? 'Kaunsa?' : 'Jawab')}</div>
+    <div className="text-xs uppercase tracking-wider text-zinc-500">{answer.title || tx(answer.kind === 'ambiguous' ? 'Kaunsa?' : 'Jawab')}</div>
     <p className="mt-1 pr-6 text-base text-white" data-testid="ask-spoken">{answer.spoken}</p>
     {answer.kind === 'ambiguous' && (
       <div className="mt-2 flex flex-wrap gap-2">

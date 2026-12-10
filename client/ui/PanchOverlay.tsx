@@ -197,7 +197,7 @@ export const PanchOverlay: React.FC<{ language: string }> = ({ language }) => {
         </div>
       </div>
       <div className="mt-1 text-xs text-amber-200" data-testid="panch-step">{stepName[session.state] || session.state}</div>
-      <p className="mt-1 text-[11px] text-zinc-500">{tx('Panch sirf sujhav deta hai; tay aap dono karte hain.')}</p>
+      <p className="mt-1 text-xs text-zinc-500">{tx('Panch sirf sujhav deta hai; tay aap dono karte hain.')}</p>
 
       {session.statements.length > 0 && (
         <ol className="mt-2 max-h-28 space-y-0.5 overflow-auto text-xs" data-testid="panch-statements">
@@ -225,9 +225,9 @@ export const PanchOverlay: React.FC<{ language: string }> = ({ language }) => {
             <button key={i} type="button" data-voice="panch-option" data-index={i + 1} data-kind={o.kind} data-chosen={session.chosen === i ? 'true' : 'false'}
               className={`rounded-lg border p-2 text-left text-sm ${session.chosen === i ? 'border-amber-400 text-amber-100' : 'border-[#333] text-zinc-200'}`}
               onClick={() => tap(ORD[i])}>
-              <div className="text-[11px] text-zinc-500">{i + 1}</div>
+              <div className="text-xs text-zinc-500">{i + 1}</div>
               <div>{session.option_lines[i]}</div>
-              {o.above_limit && <div className="text-[11px] text-amber-300">{tx('Seema se zyada')}</div>}
+              {o.above_limit && <div className="text-xs text-amber-300">{tx('Seema se zyada')}</div>}
             </button>
           ))}
         </div>

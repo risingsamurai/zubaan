@@ -130,7 +130,7 @@ export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-gray-300 border-collapse">
-              <thead className="bg-[#0f0f0f] text-[11px] font-mono text-gray-400 uppercase tracking-wider border-b border-[#262626]">
+              <thead className="bg-[#0f0f0f] text-xs font-mono text-gray-400 uppercase tracking-wider border-b border-[#262626]">
                 <tr>
                   <th className="p-3.5 pl-5">{tx("Customer")}</th>
                   <th className="p-3.5">{tx("Item")}</th>
@@ -171,7 +171,7 @@ export const PromiseLedger: React.FC<PromiseLedgerProps> = ({
                         {formatDate(c.payment_due_date || c.delivery_date)}
                       </td>
                       <td className="p-3.5">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${chip.className}`}>
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${chip.className}`}>
                           <span>{chip.icon}</span>
                           <span>{chip.label}</span>
                         </span>
