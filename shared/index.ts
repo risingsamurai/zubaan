@@ -37,3 +37,12 @@ export {
   SAAKH_DEFAULT_MONTHS, SAAKH_MAX_MONTHS, SAAKH_SHARE_DAYS, SAAKH_UNREVIEWED,
 } from './saakh.js';
 export type { SaakhCommand, SaakhTextKey } from './saakh.js';
+export {
+  parsePriceQty, parseAnswerNumber, spokenNumbers, coloursIn, normaliseColour, COLOURS, parseCustomerOrder, parsePhone,
+  parseCustomerName, detectShopWindowCommand,
+} from './productSpeech.js';
+export type { PriceQty, CustomerOrderWords, ShopWindowCommand } from './productSpeech.js';
+export { shopText, allShopTemplates, shopLang, colourName, COLOUR_NAMES, SHOP_TEXT_UNREVIEWED } from './shopWindowText.js';
+export type { ShopTextKey } from './shopWindowText.js';
+export { agentStep, isAgentTool, AGENT_TOOLS } from './shopAgent.js';
+export type { AgentProduct, AgentState, AgentAction, AgentTool } from './shopAgent.js';

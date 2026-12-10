@@ -272,6 +272,17 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
     unitLabel: 'turns',
   },
   {
+    id: 'shop',
+    route: '/shop',
+    labels: { en: 'Bolo Aur Becho', hi: 'बोलो और बेचो', kn: 'ಹೇಳಿ ಮಾರಿ', mr: 'बोला आणि विका' },
+    aliases: ['bolo aur becho', 'shop window', 'online dukaan', 'meri dukaan', 'बोलो और बेचो', 'ಹೇಳಿ ಮಾರಿ', 'बोला आणि विका'],
+    functionalKeywords: ['naya product', 'products', 'order request', 'online shop'],
+    voiceHints: { en: 'say: naya product', hi: 'बोलो: नया प्रोडक्ट', hinglish: 'bolo: naya product' },
+    description: 'Voice shop window: photo + spoken description -> product page; visitors order by voice; requests need your "haan".',
+    indexMarker: '/1.0',
+    unitLabel: 'products',
+  },
+  {
     id: 'settings',
     route: '/settings',
     labels: {

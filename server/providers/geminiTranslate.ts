@@ -4,7 +4,7 @@
 import { GEMINI_DEFAULT_MODEL } from './gemini.js';
 import { checkTranslation, type AnuvaadLang, type AnuvaadCheck } from '@zubaan/shared';
 
-const BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const BASE_DEFAULT = 'https://generativelanguage.googleapis.com/v1beta';
 const NAMES: Record<AnuvaadLang, string> = { hi: 'Hindi (Devanagari script)', en: 'English', kn: 'Kannada (Kannada script)', mr: 'Marathi (Devanagari script)' };
 const TIMEOUT_MS = 12000; // live checks: 0.9 s to over 6 s; a spoken turn can wait
 
@@ -29,7 +29,7 @@ export async function geminiTranslate(text: string, from: AnuvaadLang, to: Anuva
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const r = await fetchImpl(`${BASE}/models/${model}:generateContent`, {
+    const r = await fetchImpl(`${process.env.GEMINI_API_BASE || BASE_DEFAULT}/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({

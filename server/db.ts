@@ -6,6 +6,7 @@ import { migration001 } from './migrations/001-initial.js';
 import { migration002 } from './migrations/002-slip-messages.js';
 import { migration003 } from './migrations/003-apni-bhasha.js';
 import { migration004 } from './migrations/004-saakh.js';
+import { migration005 } from './migrations/005-shop-window.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,4 +41,5 @@ export function initDb() {
   migration002(db);
   migration003(db);
   migration004(db);
+  migration005(db);
 }

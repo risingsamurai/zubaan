@@ -12,6 +12,7 @@ import { computeRisks } from '../risk.js';
 import { answerShopQuestion, collectedInRange } from '../shopQueries.js';
 import { computeSaakh, shareSnapshot, clampMonths } from '../saakh.js';
 import { isDemoDb } from '../db.js';
+import { emitDataChange, setBroadcaster } from '../dataBus.js';
 import { detectShopQuestion, SAAKH_SHARE_DAYS } from '@zubaan/shared';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -84,7 +85,9 @@ export function broadcastDataChange(reason: string) {
       client('data.changed', { reason, timestamp: new Date().toISOString() });
     } catch (e) {}
   }
+  emitDataChange(reason); // in-process listeners (server/dataBus.ts)
 }
+setBroadcaster(broadcastDataChange);
 
 // GET /api/stream (Server-Sent Events)
 apiRouter.get('/stream', (req, res) => {

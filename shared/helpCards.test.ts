@@ -8,6 +8,7 @@ import { ActionRegistryStore } from './actionRegistry.js';
 import { getAllGlobalActions } from './globalActions.js';
 import { SCREEN_ACTIONS } from './screenActions.js';
 import { detectShopQuestion } from './shopAsk.js';
+import { detectShopWindowCommand } from './productSpeech.js';
 import { HELP_COMMANDS, HELP_SCREENS, helpContent, helpSpoken, helpLabel } from './i18n.js';
 
 // Local handlers in client/src/App.tsx handleVoiceCommand (checked before /api/route).
@@ -31,7 +32,7 @@ describe('help cards', () => {
         const m = store.match(cmd, regScreen);
         const routed = r.intent !== 'unknown';
         const registry = !!m.action && m.confidence >= 0.8;
-        const local = LOCAL_HANDLERS.some((re) => re.test(cmd)) || !!detectShopQuestion(cmd); // Ask your shop fast path
+        const local = LOCAL_HANDLERS.some((re) => re.test(cmd)) || !!detectShopQuestion(cmd) || !!detectShopWindowCommand(cmd); // local fast paths
         expect(routed || registry || local, `route=${r.intent} reg=${m.action?.id}@${m.confidence}`).toBe(true);
       });
     }

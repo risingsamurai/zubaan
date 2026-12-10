@@ -1018,11 +1018,11 @@ export function linkUi(lang: string | null | undefined, key: LinkUiKey): string 
 // ─────────────────────────────────────────────────────────────
 export type HelpScreen =
   | 'home' | 'promise-ledger' | 'commitment-detail' | 'chainmind' | 'futuresight'
-  | 'visual-promise' | 'dispute-twin' | 'service-dna' | 'daily-hisaab' | 'settings' | 'guest' | 'anuvaad' | 'saakh';
+  | 'visual-promise' | 'dispute-twin' | 'service-dna' | 'daily-hisaab' | 'settings' | 'guest' | 'anuvaad' | 'saakh' | 'shop';
 
 export const HELP_SCREENS: HelpScreen[] = [
   'home', 'promise-ledger', 'commitment-detail', 'chainmind', 'futuresight',
-  'visual-promise', 'dispute-twin', 'service-dna', 'daily-hisaab', 'settings', 'guest', 'anuvaad',
+  'visual-promise', 'dispute-twin', 'service-dna', 'daily-hisaab', 'settings', 'guest', 'anuvaad', 'saakh', 'shop',
 ];
 
 export interface HelpContent { what: string[]; link?: string }
@@ -1040,6 +1040,7 @@ export const HELP_COMMANDS: Record<HelpScreen, string[]> = {
   settings: ['gemini mode karo', 'classic mode karo', 'peeche jao'],
   guest: ['haan', 'nahi'],
   anuvaad: ['anuvaad shuru karo', 'grahak ki bhasha kannada', 'bhasha palto', 'anuvaad band karo'],
+  shop: ['naya product', 'photo lo', 'saari products dikhao', 'kya order aaye', 'WhatsApp pe share karo'],
   saakh: ['pichle 3 mahine', 'English mein dikhao', 'share karo', 'print karo', 'link band karo'],
 };
 
@@ -1057,6 +1058,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     settings: { what: ['Dimaag ka mode chuniye: Gemini, Classic ya Auto.', 'Bina key ke Classic mode chalta hai.'] },
     anuvaad: { what: ['Aap aur grahak baari-baari bolte hain; Gemini anuvaad karta hai aur bolta hai.', 'Rakam aur tareekh code check karta hai; gadbad ho to chetavni.', 'Kuch save nahi hota.'], link: 'Anuvaad check karein: yeh machine anuvaad hai.' },
     saakh: { what: ['Aapke bole aur "haan" kiye len-den se bana record: aay, grahak, udhaar.', 'Har ginti ke neeche uski paribhasha.', 'Share link mein naam ya phone nahi hote; 7 din chalta hai.'], link: 'Wahi aankde jo Daily Hisaab aur Promise Ledger mein hain.' },
+    shop: { what: ['Photo lo aur bolo: kya hai, daam, kitne piece. Daam aur ginti code padhta hai, AI nahi.', 'Grahak dukaan ke link par bolkar order request bhejte hain.', 'Order aapke "haan" ke baad hi banta hai; stock tab hi ghatta hai.'], link: 'Har request Promise Ledger mein order banti hai.' },
     guest: { what: ['Dukaandar ne aapka order bheja hai.', 'Sahi ho to "Haan", galat ho to "Nahi" dabaiye ya boliye.'] },
   },
   en: {
@@ -1072,6 +1074,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     settings: { what: ['Choose the brain mode: Gemini, Classic or Auto.', 'Classic mode works without any key.'] },
     anuvaad: { what: ['You and the customer take turns; Gemini translates and speaks it.', 'Code checks amounts and dates and warns if one is missing.', 'Nothing is saved.'], link: 'Check the translation: it is machine-made.' },
     saakh: { what: ['A record built from what you spoke and confirmed with "haan": income, customers, udhaar.', 'Each number has its definition below it.', 'The share link has no names or phone numbers and lasts 7 days.'], link: 'Same figures as Daily Hisaab and Promise Ledger.' },
+    shop: { what: ['Take a photo and say what it is, the price and how many. Code reads price and count, not AI.', 'Customers send order requests by voice on your shop link.', 'An order is made only after your "haan"; stock drops only then.'], link: 'Each request becomes an order in Promise Ledger.' },
     guest: { what: ['The shop has sent you your order.', 'Tap or say "Haan" if it is right, "Nahi" if not.'] },
   },
   kn: {
@@ -1087,6 +1090,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     settings: { what: ['ಮೋಡ್ ಆಯ್ಕೆ: Gemini, Classic ಅಥವಾ Auto.', 'ಕೀ ಇಲ್ಲದೆ Classic ಮೋಡ್ ಕೆಲಸ ಮಾಡುತ್ತದೆ.'] },
     anuvaad: { what: ['ನೀವು ಮತ್ತು ಗ್ರಾಹಕರು ಸರದಿಯಲ್ಲಿ ಮಾತನಾಡಿ; Gemini ಅನುವಾದಿಸಿ ಹೇಳುತ್ತದೆ.', 'ಮೊತ್ತ ಮತ್ತು ದಿನಾಂಕವನ್ನು ಕೋಡ್ ಪರಿಶೀಲಿಸುತ್ತದೆ.', 'ಏನನ್ನೂ ಉಳಿಸುವುದಿಲ್ಲ.'], link: 'ಅನುವಾದ ಪರಿಶೀಲಿಸಿ: ಇದು ಯಂತ್ರ ಅನುವಾದ.' },
     saakh: { what: ['ನೀವು ಹೇಳಿ "ಹಾಂ" ಎಂದ ವ್ಯವಹಾರಗಳಿಂದ ದಾಖಲೆ: ಆದಾಯ, ಗ್ರಾಹಕರು, ಉದ್ರಿ.', 'ಪ್ರತಿ ಅಂಕಿಯ ಕೆಳಗೆ ಅದರ ಅರ್ಥ.', 'ಹಂಚುವ ಲಿಂಕ್‌ನಲ್ಲಿ ಹೆಸರು/ಫೋನ್ ಇಲ್ಲ; 7 ದಿನ.'] },
+    shop: { what: ['ಫೋಟೋ ತೆಗೆದು ಹೇಳಿ: ಏನು, ಬೆಲೆ, ಎಷ್ಟು. ಬೆಲೆ ಮತ್ತು ಎಣಿಕೆಯನ್ನು ಕೋಡ್ ಓದುತ್ತದೆ.', 'ಗ್ರಾಹಕರು ಲಿಂಕ್‌ನಲ್ಲಿ ಮಾತಿನಲ್ಲಿ ವಿನಂತಿ ಕಳುಹಿಸುತ್ತಾರೆ.', 'ನಿಮ್ಮ "ಹಾಂ" ನಂತರವೇ ಆರ್ಡರ್.'] },
     guest: { what: ['ಅಂಗಡಿಯವರು ನಿಮ್ಮ ಆರ್ಡರ್ ಕಳುಹಿಸಿದ್ದಾರೆ.', 'ಸರಿಯಾಗಿದ್ದರೆ "ಹಾಂ", ಇಲ್ಲದಿದ್ದರೆ "ಇಲ್ಲ".'] },
   },
   mr: {
@@ -1102,6 +1106,7 @@ const HELP: Record<VoiceAckLang, Record<HelpScreen, HelpContent>> = {
     settings: { what: ['मोड निवडा: Gemini, Classic किंवा Auto.', 'की शिवाय Classic मोड चालतो.'] },
     anuvaad: { what: ['तुम्ही आणि ग्राहक आळीपाळीने बोला; Gemini भाषांतर करून बोलते.', 'रक्कम आणि तारीख कोड तपासतो; चूक असल्यास सूचना.', 'काहीही जतन होत नाही.'], link: 'भाषांतर तपासा: हे यंत्र भाषांतर आहे.' },
     saakh: { what: ['तुम्ही बोललेल्या आणि "हो" केलेल्या व्यवहारांचा रेकॉर्ड: उत्पन्न, ग्राहक, उधारी.', 'प्रत्येक आकड्याखाली त्याची व्याख्या.', 'शेअर लिंकमध्ये नाव/फोन नाही; 7 दिवस चालते.'] },
+    shop: { what: ['फोटो काढा आणि सांगा: काय, किंमत, किती. किंमत आणि संख्या कोड वाचतो.', 'ग्राहक लिंकवर बोलून विनंती पाठवतात.', 'तुमच्या "हो" नंतरच ऑर्डर.'] },
     guest: { what: ['दुकानदाराने तुमचा ऑर्डर पाठवला आहे.', 'बरोबर असेल तर "हो", नाहीतर "नाही".'] },
   },
 };

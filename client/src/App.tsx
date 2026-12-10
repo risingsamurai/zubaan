@@ -4,7 +4,7 @@ import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
   HELP_SCREENS, HELP_COMMANDS, helpSpoken, detectLanguageSwitch, APP_LANGUAGES, LANG_STORAGE_KEY, canonicalCommand,
-  detectShopQuestion, nameCore, detectSaakhCommand, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
+  detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -26,6 +26,8 @@ import { DisputeTwin } from '../modules/DisputeTwin.js';
 import { VisualPromise } from '../modules/VisualPromise.js';
 import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Saakh, type SaakhAction, type SaakhShareInfo } from '../modules/Saakh.js';
+import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindow.js';
+import { useDataChanged } from '../voice/dataChanged.js';
 import { saakhSummary, type SaakhReportData } from '../modules/SaakhReport.js';
 import { Settings } from '../modules/Settings.js';
 import { ChecklistPage } from '../modules/ChecklistPage.js';
@@ -161,6 +163,13 @@ export const App: React.FC = () => {
   const [saakhMonths, setSaakhMonthsState] = useState<number>(SAAKH_DEFAULT_MONTHS);
   const [saakhLang, setSaakhLangState] = useState<string | null>(null);
   const saakhRef = useRef({ months: SAAKH_DEFAULT_MONTHS, lang: null as string | null, pending: false });
+  // Bolo Aur Becho: visitor requests waiting for the owner (badge), from the server over SSE refreshes
+  const [shopPending, setShopPending] = useState(0);
+  const refreshShopPending = useCallback(() => {
+    fetch('/api/requests').then((r) => r.json()).then((j) => setShopPending((j.requests || []).filter((x: any) => x.status === 'pending').length)).catch(() => {});
+  }, []);
+  useEffect(() => { refreshShopPending(); }, [refreshShopPending]);
+  useDataChanged(refreshShopPending);
   const [noVoiceBanner, setNoVoiceBanner] = useState<{ text: string; lang: string } | null>(null);
 
   const recognizerRef = useRef<RobustRecognizer | null>(null);
@@ -849,6 +858,26 @@ export const App: React.FC = () => {
   }, [language, navigateTo, openOrder, goBack, ackThen, resumeListening, handleLanguageChange, pendingProposal]);
 
   // ── Handle voice command ──
+  // ── Bolo Aur Becho: speak the screen's reply; an order proposal goes to the existing "haan" flow ──
+  const presentShopReply = useCallback(async (r: ShopReply) => {
+    await ackThen(r.say);
+    if (r.proposal) {
+      // same steps as the pending-proposal branch of executeRouteResult: read back, wait for "haan"/"nahi"
+      setPendingProposal(r.proposal);
+      const readback = r.proposal.readback_text || t(language).confirmPrompt;
+      setPillCaption(readback.slice(0, 60));
+      setSessionState('SPEAKING');
+      recognizerRef.current?.abort(true);
+      await speakerRef.current?.speak(readback);
+    }
+    resumeListening();
+  }, [ackThen, resumeListening, language]);
+  useEffect(() => {
+    const onSay = (e: Event) => { void presentShopReply((e as CustomEvent).detail as ShopReply); };
+    window.addEventListener('zubaan:shop-say', onSay);
+    return () => window.removeEventListener('zubaan:shop-say', onSay);
+  }, [presentShopReply]);
+
   // ── Saakh: one handler for voice and taps. Returns the line to speak (templates; numbers from the server). ──
   const saakhLangNow = () => saakhRef.current.lang || String(languageRef.current || 'hi').slice(0, 2);
   const loadSaakh = useCallback(async (months: number): Promise<SaakhReportData | null> => {
@@ -963,6 +992,23 @@ export const App: React.FC = () => {
     sequenceRunningRef.current = false;
     setShowSuggestions(false);
     const here = currentScreenRef.current;
+
+    // ── Bolo Aur Becho: its commands work from any screen; on its screen it also takes the description,
+    //    the answers to "daam kitna?" and its own "haan"/"nahi" (only when no order proposal is pending) ──
+    const shopCmd = detectShopWindowCommand(text);
+    const shopBusy = here === 'shop' && shopController.busy() && !pendingProposal;
+    if (shopCmd || shopBusy) {
+      if (currentScreenRef.current !== 'shop') {
+        navigateTo('shop');
+        for (let i = 0; i < 30 && !shopController.handle; i++) await new Promise((r) => setTimeout(r, 50));
+      }
+      const reply = await shopController.handle?.(text);
+      if (reply) {
+        voiceBus.emit('voice.action_done', { intent: `shop:${shopCmd?.kind || 'step'}`, latencyMs: Date.now() - ts });
+        await presentShopReply(reply);
+        return;
+      }
+    }
 
     // ── Ask your shop (read-only): the answer comes from code over the database, spoken from templates ──
     const askSaid = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1502,7 +1548,7 @@ export const App: React.FC = () => {
     }
   }, [currentScreen, previousScreen, pendingProposal, showSuggestions, suggestions, clarificationState, brainMode,
     selectedCommitmentId, navigateTo, openOrder, goBack, ackThen, runBrainSteps, readCurrentScreen,
-    speakAndResume, resumeListening, executeRouteResult, language, openAskAnswer, setAskAnswer, runSaakh, confirmSaakhShare]);
+    speakAndResume, resumeListening, executeRouteResult, language, openAskAnswer, setAskAnswer, runSaakh, confirmSaakhShare, presentShopReply]);
 
   useEffect(() => {
     handleVoiceCommandRef.current = handleVoiceCommand;
@@ -1622,6 +1668,12 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-sans antialiased selection:bg-white selection:text-black">
+      {shopPending > 0 && currentScreen !== 'shop' && (
+        <button type="button" data-voice="shop-badge" data-testid="shop-badge" onClick={() => navigateTo('shop')}
+          className="fixed right-3 top-24 z-50 rounded-full border border-emerald-500/60 bg-[#08180f] px-2 py-0.5 text-[11px] text-emerald-300 print:hidden">
+          {shopText(language, 'badge', { n: shopPending })}
+        </button>
+      )}
       {serverConfig?.demo_db && (
         <div data-testid="demo-badge" className="fixed right-3 top-16 z-50 rounded-full border border-amber-500/60 bg-[#1b1608] px-2 py-0.5 text-[11px] text-amber-300 print:hidden">{tx('Demo data')}</div>
       )}
@@ -1779,6 +1831,7 @@ export const App: React.FC = () => {
             {currentScreen === 'dispute-twin' && <DisputeTwin language={language} onOpenOrder={openOrder} />}
             {currentScreen === 'visual-promise' && <VisualPromise language={language} onOpenOrder={openOrder} />}
             {currentScreen === 'daily-hisaab' && <DailyHisaab onOpenSaakh={() => { void runSaakh({ kind: 'open' }).then((l) => ackThen(l)); }} />}
+            {currentScreen === 'shop' && <ShopWindow language={language} />}
             {currentScreen === 'saakh' && (
               <Saakh
                 report={saakhReport}

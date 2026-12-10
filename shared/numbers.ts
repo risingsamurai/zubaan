@@ -7,9 +7,9 @@
  */
 const HINDI_ONES: Record<string, number> = {
   // Basic
-  'ek': 1, 'do': 2, 'teen': 3, 'char': 4, 'paanch': 5,
+  'ek': 1, 'do': 2, 'teen': 3, 'char': 4, 'chaar': 4, 'paanch': 5,
   'chhe': 6, 'saat': 7, 'aath': 8, 'nau': 9, 'das': 10,
-  'gyarah': 11, 'barah': 12, 'terah': 13, 'chaudah': 14, 'pandrah': 15,
+  'gyarah': 11, 'gyaarah': 11, 'barah': 12, 'baarah': 12, 'baara': 12, 'terah': 13, 'chaudah': 14, 'pandrah': 15,
   'solah': 16, 'satrah': 17, 'atharah': 18, 'unees': 19, 'bees': 20,
   'ikkees': 21, 'bais': 22, 'teis': 23, 'chaubees': 24, 'pachchees': 25,
   'chhabbees': 26, 'sattais': 27, 'atthaees': 28, 'untees': 29, 'tees': 30,

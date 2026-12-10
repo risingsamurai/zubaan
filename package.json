@@ -33,7 +33,8 @@
     "test:ask": "tsx scripts/test-ask.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "start:demo": "tsx scripts/start-demo.ts",
-    "test:saakh": "tsx scripts/test-saakh.ts"
+    "test:saakh": "tsx scripts/test-saakh.ts",
+    "test:shop": "tsx scripts/test-shop.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import { initDb, db } from './db.js';
 import { seedData } from './seed.js';
 import { apiRouter } from './routes/api.js';
+import { shopRouter } from './routes/shop.js';
 import { warmGemini } from './providers/gemini.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -43,6 +44,7 @@ if (process.env.DEMO_SEED_ON_START === 'true') {
 
 // API Routes
 app.use('/api', apiRouter);
+app.use('/api', shopRouter);
 
 // Serve client build from client/dist (works whether running from server/ or server/dist/)
 const clientDist = fs.existsSync(path.resolve(process.cwd(), 'client/dist'))
