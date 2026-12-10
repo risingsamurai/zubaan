@@ -5,6 +5,7 @@ import express from 'express';
 import type { AddressInfo } from 'net';
 import { mintLiveToken } from './providers/liveToken.js';
 import { voiceRouter } from './routes/voice.js';
+import { allowedOrigin, checkTokenRequest, RateLimiter, tokenLimitPerMinute } from './voice/tokenGuard.js';
 
 const KEY = 'AIza-test-secret-key-123';
 
@@ -92,18 +93,86 @@ describe('POST /api/voice/live-token', () => {
     const server = app.listen(0);
     try {
       const port = (server.address() as AddressInfo).port;
-      const r = await fetch(`http://127.0.0.1:${port}/api/voice/live-token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: 'hi-IN' }) });
+      const r = await fetch(`http://127.0.0.1:${port}/api/voice/live-token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ lang: 'hi-IN' }) });
       expect(r.status).toBe(503);
       const j = await r.json();
       expect(j.code).toBe('LIVE_NO_KEY');
       expect(j.message).toBeTruthy();
       expect(j.next_step).toBeTruthy();
       expect(r.headers.get('cache-control')).toBe('no-store');
-      const r2 = await fetch(`http://127.0.0.1:${port}/api/voice/live-token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: 'kn-IN' }) });
+      const r2 = await fetch(`http://127.0.0.1:${port}/api/voice/live-token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ lang: 'kn-IN' }) });
       expect(r2.status).toBe(400);
     } finally {
       server.close();
       if (saved !== undefined) process.env.GEMINI_API_KEY = saved;
     }
+  });
+});
+
+describe('live-token guard (Phase A)', () => {
+  it('same origin only: own host, PUBLIC_BASE_URL, listed dev origin; no Origin is refused', () => {
+    const env = { PUBLIC_BASE_URL: 'https://shop-abc.trycloudflare.com' } as NodeJS.ProcessEnv;
+    expect(allowedOrigin('http://localhost:4000', 'localhost:4000', env)).toBe(true);
+    expect(allowedOrigin('https://shop-abc.trycloudflare.com', 'localhost:4000', env)).toBe(true);
+    expect(allowedOrigin('http://localhost:5173', 'localhost:4000', env)).toBe(true);
+    expect(allowedOrigin('https://evil.example', 'localhost:4000', env)).toBe(false);
+    expect(allowedOrigin(undefined, 'localhost:4000', env)).toBe(false);
+    expect(allowedOrigin('null', 'localhost:4000', env)).toBe(false);
+  });
+
+  it('at most 10 tokens per client per minute; other clients are not affected; the window rolls', () => {
+    const lim = new RateLimiter(tokenLimitPerMinute({} as NodeJS.ProcessEnv));
+    const t0 = 1_000_000;
+    for (let i = 0; i < 10; i++) expect(lim.take('a', t0 + i)).toBe(true);
+    expect(lim.take('a', t0 + 20)).toBe(false);
+    expect(lim.take('b', t0 + 20)).toBe(true);
+    expect(lim.take('a', t0 + 60_001)).toBe(true);
+  });
+
+  it('errors are coded with a next step', () => {
+    const lim = new RateLimiter(1);
+    const bad = checkTokenRequest({ origin: 'https://evil.example', host: 'localhost:4000', client: 'x' }, lim, {} as NodeJS.ProcessEnv);
+    expect(bad?.status).toBe(403);
+    expect(bad?.code).toBe('LIVE_TOKEN_ORIGIN');
+    expect(bad?.next_step).toBeTruthy();
+    expect(checkTokenRequest({ origin: 'http://localhost:4000', host: 'localhost:4000', client: 'x' }, lim, {} as NodeJS.ProcessEnv)).toBeNull();
+    expect(checkTokenRequest({ origin: 'http://localhost:4000', host: 'localhost:4000', client: 'x' }, lim, {} as NodeJS.ProcessEnv)?.code).toBe('LIVE_TOKEN_TOO_MANY');
+  });
+
+  it('the route refuses another origin (403) and a missing Origin, before any Gemini call', async () => {
+    const saved = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = KEY;
+    const app = express();
+    app.use(express.json());
+    app.use('/api', voiceRouter);
+    const server = app.listen(0);
+    try {
+      const port = (server.address() as AddressInfo).port;
+      const url = `http://127.0.0.1:${port}/api/voice/live-token`;
+      const r1 = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify({ lang: 'hi-IN' }) });
+      expect(r1.status).toBe(403);
+      const j1 = await r1.json();
+      expect(j1.code).toBe('LIVE_TOKEN_ORIGIN');
+      expect(JSON.stringify(j1)).not.toContain(KEY);
+      const r2 = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: 'hi-IN' }) });
+      expect(r2.status).toBe(403);
+    } finally {
+      server.close();
+      if (saved !== undefined) process.env.GEMINI_API_KEY = saved; else delete process.env.GEMINI_API_KEY;
+    }
+  });
+
+  it('the token stays single-use, opens a session within 1 minute, and locks model, voice, tools and system instruction', async () => {
+    const seen: any[] = [];
+    const r = await mintLiveToken('en-IN', { env: { GEMINI_API_KEY: KEY }, fetchImpl: fakeFetch({ status: 200, json: { name: 'auth_tokens/x' } }, seen), now: new Date('2026-12-10T10:00:00Z') });
+    expect(r.ok).toBe(true);
+    const body = JSON.parse(seen[0].init.body);
+    expect(body.uses).toBe(1);
+    expect(body.newSessionExpireTime).toBe('2026-12-10T10:01:00.000Z');
+    const setup = body.bidiGenerateContentSetup;
+    expect(setup.model).toBe('models/gemini-3.8-live');
+    expect(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Aoede');
+    expect(setup.systemInstruction.parts[0].text.length).toBeGreaterThan(50);
+    expect(setup.tools[0].functionDeclarations.length).toBeGreaterThan(0);
   });
 });
