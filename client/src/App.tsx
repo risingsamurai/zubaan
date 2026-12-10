@@ -27,6 +27,7 @@ import { VisualPromise } from '../modules/VisualPromise.js';
 import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Saakh, type SaakhAction, type SaakhShareInfo } from '../modules/Saakh.js';
 import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindow.js';
+import { CallCard, callController } from '../ui/CallCard.js';
 import { useDataChanged } from '../voice/dataChanged.js';
 import { saakhSummary, type SaakhReportData } from '../modules/SaakhReport.js';
 import { Settings } from '../modules/Settings.js';
@@ -1010,6 +1011,15 @@ export const App: React.FC = () => {
       }
     }
 
+    // ── Phone Karega: "X ko phone karke pucho/batao …", the call's "haan"/"nahi" (only when no proposal is
+    //    pending), and "call band karo". The server checks contact + allowlist; nothing is dialled before "haan". ──
+    const callReply = await callController.handle?.(text, Boolean(pendingProposal));
+    if (callReply) {
+      voiceBus.emit('voice.action_done', { intent: 'call', latencyMs: Date.now() - ts });
+      await presentShopReply(callReply);
+      return;
+    }
+
     // ── Ask your shop (read-only): the answer comes from code over the database, spoken from templates ──
     const askSaid = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\s+/g, ' ').trim();
     const runAsk = async (body: Record<string, unknown>) => {
@@ -1674,6 +1684,7 @@ export const App: React.FC = () => {
           {shopText(language, 'badge', { n: shopPending })}
         </button>
       )}
+      <CallCard language={language} />
       {serverConfig?.demo_db && (
         <div data-testid="demo-badge" className="fixed right-3 top-16 z-50 rounded-full border border-amber-500/60 bg-[#1b1608] px-2 py-0.5 text-[11px] text-amber-300 print:hidden">{tx('Demo data')}</div>
       )}

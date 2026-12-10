@@ -125,6 +125,13 @@ export const GLOBAL_ACTIONS: VoiceAction[] = [
   },
 
   // Ask your shop — the answer card (shown after "aaj kitna kamaya", "Ravi ka kitna baaki hai" …)
+  // Phone Karega — the call card (any screen). "call band karo" itself is handled before the registry.
+  { id: 'global.call-dial-yes', labels: { en: 'Place the call', hi: 'कॉल लगाओ' }, aliases: ['call ke liye haan', 'yes place the call'], category: 'global', consequential: false, dataVoiceId: 'call-dial-yes' },
+  { id: 'global.call-dial-no', labels: { en: 'Do not call', hi: 'कॉल मत करो' }, aliases: ['call mat karo', 'do not call'], category: 'global', consequential: false, dataVoiceId: 'call-dial-no' },
+  { id: 'global.call-hangup', labels: { en: 'End call', hi: 'कॉल बंद करो' }, aliases: ['call khatam karo', 'end call button'], category: 'global', consequential: false, dataVoiceId: 'call-hangup' },
+  { id: 'global.call-ripple', labels: { en: 'Update ChainMind from the call', hi: 'ChainMind अपडेट करो' }, aliases: ['chainmind update karo', 'update chainmind'], category: 'global', consequential: false, dataVoiceId: 'call-ripple' },
+  { id: 'global.call-close', labels: { en: 'Close call card', hi: 'कॉल कार्ड बंद करो' }, aliases: ['call card band karo', 'close call card'], category: 'global', consequential: false, dataVoiceId: 'call-close' },
+  { id: 'global.call-fallback-wa', labels: { en: 'Ask on WhatsApp instead', hi: 'WhatsApp से पूछो' }, aliases: ['whatsapp se pucho', 'ask on whatsapp'], category: 'global', consequential: false, dataVoiceId: 'call-fallback-wa' },
   { id: 'global.shop-badge', labels: { en: 'New order requests', hi: 'नए ऑर्डर रिक्वेस्ट' }, aliases: ['naye request dikhao', 'order requests'], category: 'global', consequential: false, dataVoiceId: 'shop-badge' },
   { id: 'global.ask-open', labels: { en: 'Open answer', hi: 'जवाब खोलो' }, aliases: ['jawab kholo', 'answer kholo', 'open answer', 'जवाब खोलो', 'ಉತ್ತರ ತೆರೆಯಿರಿ', 'उत्तर उघडा'], category: 'global', consequential: false, dataVoiceId: 'ask-open' },
   { id: 'global.ask-close', labels: { en: 'Close answer', hi: 'जवाब बंद करो' }, aliases: ['jawab band karo', 'close answer', 'जवाब बंद करो', 'ಉತ್ತರ ಮುಚ್ಚಿ', 'उत्तर बंद करा'], category: 'global', consequential: false, dataVoiceId: 'ask-close' },

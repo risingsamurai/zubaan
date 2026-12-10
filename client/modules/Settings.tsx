@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { getAllLanguages, brainUi, type LanguageInfo } from '@zubaan/shared';
 import { checkSupportedVoices, type VoiceCheckResult, Speaker, getVoicePref, setVoicePref, type VoicePref } from '../voice/speaker.js';
 import { tx } from '@zubaan/shared';
+import { PhoneContacts } from './PhoneContacts.js';
 
 export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = 'hi-IN' }) => {
   const [config, setConfig] = useState<any>({});
@@ -511,6 +512,9 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
             })}
           </div>
         </div>
+
+        {/* Phone Karega: saved contacts that may be called */}
+        <PhoneContacts />
 
         {/* 22-Language Support Matrix (Section 9) */}
         <div className="py-2 space-y-3">

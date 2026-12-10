@@ -8,6 +8,8 @@ import { initDb, db } from './db.js';
 import { seedData } from './seed.js';
 import { apiRouter } from './routes/api.js';
 import { shopRouter } from './routes/shop.js';
+import { callsRouter } from './routes/calls.js';
+import { attachCallStream } from './phoneCall.js';
 import { warmGemini } from './providers/gemini.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -45,6 +47,7 @@ if (process.env.DEMO_SEED_ON_START === 'true') {
 // API Routes
 app.use('/api', apiRouter);
 app.use('/api', shopRouter);
+app.use('/api', callsRouter);
 
 // Serve client build from client/dist (works whether running from server/ or server/dist/)
 const clientDist = fs.existsSync(path.resolve(process.cwd(), 'client/dist'))
@@ -74,6 +77,8 @@ const server = app.listen(PORT, () => {
   console.log(`Zubaan server running on http://localhost:${PORT}`);
   void warmGemini();
 });
+
+attachCallStream(server); // provider media streams at /api/calls/stream (Phone Karega)
 
 server.on('error', (err) => {
   console.error(`Failed to start server on port ${PORT}:`, err);

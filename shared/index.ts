@@ -46,3 +46,5 @@ export { shopText, allShopTemplates, shopLang, colourName, COLOUR_NAMES, SHOP_TE
 export type { ShopTextKey } from './shopWindowText.js';
 export { agentStep, isAgentTool, AGENT_TOOLS } from './shopAgent.js';
 export type { AgentProduct, AgentState, AgentAction, AgentTool } from './shopAgent.js';
+export { detectCallCommand, normalisePhone, parseAllowlist, maskPhone, parseCallAnswerDate, callText, callLang, callDateText, allCallTemplates, isCallTool, CALL_TOOLS, CALL_MAX_SECONDS, CALL_LANGUAGE, CALL_TEXT_UNREVIEWED } from './phoneCall.js';
+export type { CallCommand, CallIntent, CallLang, CallTextKey, CallTool } from './phoneCall.js';
