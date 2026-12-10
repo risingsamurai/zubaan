@@ -107,7 +107,7 @@ export const COMMAND_LIVE_TOOLS = [
   'ui_search', 'ui_scroll', 'ui_verify_record', 'ui_play_voice',
   // writes: they only PROPOSE; the existing "haan" gate saves
   'order_create', 'order_record_payment', 'order_change_date',
-  'dependency_add', 'dependency_report_delay', 'spec_create', 'dispute_propose', 'service_add_record',
+  'dependency_add', 'dependency_report_delay', 'spec_create', 'service_add_record',
 ] as const;
 
 /** Tools kept out on purpose, with the FEATURES_CHECK reason. */
@@ -126,6 +126,7 @@ export const COMMAND_HIDDEN_TOOLS: Record<string, string> = {
   nav_home: 'Duplicate of nav_open.',
   nav_row: 'Rows are opened with order_open.',
   get_slip: 'Covered by open_slip.',
+  dispute_propose: 'Dispute Twin is not ready by voice: this tool only opens the screen and records nothing, so it is not given to Gemini.',
   ui_press: 'Free button presses are not given to the Live model.',
 };
 
