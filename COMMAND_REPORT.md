@@ -3,6 +3,128 @@
 Zubaan Command: one full-screen section (/command) where a Gemini Live assistant runs the app's Working features through tools, in 19 languages, with separate input, reply and screen languages.
 
 "Run" below means I ran it. Nothing here was tested with a real microphone, real speakers or a phone (see "Hand tests still needed").
+## 0. Update, 10 Dec evening: Gemini failures, one voice control, design system, Home and Command Center
+
+### 0.1 Why Gemini was failing (cause, from real requests)
+
+- **Text brain** (generateContent, `gemini-3.5-flash-lite`, used by the planner outside /command): I sent 8 real plan requests with `scripts/probe-brain.ts`. Results: p50 1310 ms, p90 4189 ms. **2 of the 8 took longer than the 3000 ms timeout**, so the app reported `GEMINI_TIMEOUT` and fell back. A direct generateContent probe took 6.7 s on a cold start, then 1.0–2.2 s. Earlier today the same key also got **HTTP 429** (quota exhausted) on this API. The failures were slow answers that ran past the timeout, plus 429s. The model name and the key were fine.
+- **Live on port 4000**: the dev server on 4000 is an old process, started before the `/api/voice/live-token` route existed. One read-only probe (`POST /api/voice/live-token` with a wrong Origin, no data) returned **404**. The page therefore never got a token, and the pill stayed on CONNECTING. **Fix: restart the server on 4000.** I did not restart or touch it.
+- **What changed:**
+  - /command sends every typed or spoken command to Gemini Live tools, never to the text brain.
+  - A circuit breaker sits on the text brain: after a 429 or 3 failures it pauses Gemini for 5 minutes (`GEMINI_BREAKER_PAUSE_MS`). During the pause Classic answers at once, and the app shows the chip "Classic mode · Gemini paused".
+  - `GEMINI_BRAIN_MODEL` sets the text model.
+  - Live gives up after 5 s and shows "OFFLINE · browser voice". The test shows OFFLINE at 4129 ms when the token never answers.
+- **Lighter models:** the key's model list includes `gemini-3.1-flash-lite`, `gemini-2.5-flash-lite`, `gemini-flash-lite-latest` and `gemini-3.8-flash`. I checked the list only, not their quotas or results, and switched to none of them. To try one, set `GEMINI_BRAIN_MODEL`.
+
+### 0.2 Real key: 10 commands in a row on /command (run)
+
+`scripts/live-command-10.ts`:
+- Setup: a real Chromium page on my own server (port 4398, temp DB copy), the real key from server/.env, typed commands. The browser's Live socket was watched for `toolCall` frames.
+- The page connected in 2138 ms, and the top bar showed **"Provider: Gemini · Aoede"**.
+- **10 of 10 went through Gemini Live** (each answered by a tool call):
+  - nav_open ×5
+  - read_daily_hisaab
+  - order_open
+  - read_risk_list ×2
+  - read_balance_summary
+- Typed turn → first tool call: **p50 1060 ms, p90 1331 ms**.
+- **Errors: none.** One Live socket for all 10, no page errors.
+- Screenshot: docs/screens/command-real-key-10.png.
+- Seen in that screenshot: Gemini sometimes says an English sentence before the Hindi one ("Opening the Promise Ledger…Promise Ledger khol raha hoon") even when the reply language is Hindi. Not fixed.
+
+### 0.3 Warm socket: end of typed turn → first tool call (run, real key)
+
+`scripts/live-warm-latency.ts`: one Live socket, 20 typed turns in a row.
+- **20/20 turns produced a tool call.**
+- **p50 893 ms, p90 1272 ms** (min 563, max 1377).
+- No errors.
+- Pre-warm: opening /command fetches the token and opens the Live socket at once.
+- Not measured: spoken turns on a real mic.
+
+### 0.4 Gemini text API: what each feature does when the quota runs out (429)
+
+| Feature | Uses | When the quota is exhausted (tested with a simulated 429 in server/quota.test.ts, geminiBreaker.test.ts) |
+|---|---|---|
+| Planner / brain (outside /command) | generateContent | Breaker opens: Classic rules answer at once; chip "Classic mode · Gemini paused" for 5 min |
+| Natural yes/no for a pending write | generateContent (restricted classifier) | **Only the fixed words count** (haan, yes, nahi…) or the Haan/Nahi buttons; a free-form yes is never accepted on its own |
+| Anuvaad | generateContent | ANUVAAD_RATE_LIMIT message; nothing is translated or invented |
+| Baat Pakki extractor | generateContent | Shows the browser transcript; code rules only |
+| Panch | generateContent | Code rules and the record check only |
+| Shop photo (Bolo Aur Becho) | generateContent (vision) | The owner's spoken words are used; no photo reading |
+| Command screen text (other languages) | generateContent | English shown, with the note "translation not available, English shown" |
+| Gemini TTS | TTS endpoint | The browser voice speaks |
+| Zubaan Command (Live) | Live API (separate from the text API) | Not affected by the text quota; if Live fails, OFFLINE · browser voice within 5 s |
+
+### 0.5 Other items in these briefs
+
+- **Search "डिलीवरी"**:
+  - Cause: rows of cleared orders were still in the search index and filled the top-50 limit before the owner filter ran. There was no fallback when the index found nothing.
+  - Fixed: the owner filter now runs before the limit, a LIKE fallback runs when the index finds nothing, and Hindi matches across scripts by sound (डिलीवरी = delivery).
+- **dispute_propose**: removed from the Live tools. It only opened the screen and recorded nothing. Dispute Twin is greyed "Not ready yet" on the ring.
+- **Banned words**: `shared/bannedWords.test.ts` scans every string in i18n, the Command text, the feature list and the hidden-tool reasons. The hits ("will", "verified") were reworded.
+- **Contacts by voice**: add or remove a phone contact by voice. The number comes from code and is read back; it is saved only after "haan". "likho" focuses the shop page text box.
+- **Clean start test**: now uses "Gupta ji" from the current demo seed. **Parser bug found, not fixed:** "Meena Joshi ka 5000 ka order" saves the name as "Joshi", and "Ramesh Patel" as "Patel" (two-word names lose the first word). The bug is in order creation, which I may not change without asking.
+- **One voice control**:
+  - The old bottom recorder bar is gone. Its caption, cancel, confirm, level meter and Esc/Enter keys live in the pill and use the same handlers.
+  - The pill is always on /command. Pages keep `--pill-space` free, so Haan/Nahi are never covered (pill-overlap test at 3 sizes).
+  - The pill's ✓ is registered as consequential, so it can never be pressed by name.
+- **Brand names**:
+  - Cause of "Tongue Command" and "Go out": Chrome's page auto-translation (the page is `lang="hi"`).
+  - Fixed: the page is now marked `translate="no"` with a google notranslate meta tag.
+  - A do-not-translate list (`shared/brandNames.ts`) is used by the screen translation and by the Live rules, with tests.
+  - "Go out" is now "Back".
+  - Also fixed: an empty English string made every screen translation fall back to English.
+- **Languages**:
+  - One tag, "input → reply · screen", is shared by the header, the pill and the top bar.
+  - On /command, the top-bar dropdown sets all three languages.
+  - The transcript tag comes from the script and words of each line, so English is tagged EN.
+  - Test: test-command-live [9]: the three tags are equal, and an English line under a Hindi input is tagged EN.
+- **Design system**:
+  - One theme file, `client/src/theme.css`: near-black #0B0F14, one teal accent, amber only for haan, red only for errors, 12px radius, buttons and focus rings.
+  - Type is capped at 40px; Home stats are at most 24px.
+  - The giant decorative text is gone.
+- **Home**:
+  - Small hero with two buttons: Open Zubaan Command, and Start talking (Ctrl+Space).
+  - An "All features" grid with **one card per FEATURES_CHECK.md row (39)**: icon, name, line, status tag (30 Working, 9 In progress, greyed, never hidden), Open button with a voice id, and a voice phrase. Stats sit on their cards.
+  - Grid is 3/2/1 columns.
+  - The architecture section is behind "How it works".
+- **Command Center**:
+  - Layout: 55/45 on desktop. The module screen sits exactly over the right column and stops above the pill. On a phone it is a bottom sheet that opens when a screen is opened.
+  - Robot (SVG): it blinks and its eyes look toward the active step. Listening glows with the mic, thinking has an orbiting dot, speaking moves the mouth bar, waiting is amber with "Say haan to save", done is a green tick, error is a red shake. Reduced-motion is respected.
+  - Step circles: at most 4, in fixed slots, with pulse lines to running steps. Labels are human: "Heard you", "Opening Promise Ledger", "Promise Ledger opened".
+  - Below: a step timeline with times, and a caption strip (2 lines, owner muted, Zubaan bright, language tags, older line faded). A Transcript button opens a drawer.
+  - Header chips wrap. The panel shows "Speak: the screen you ask for opens here." while no screen is open.
+  - Idle ring: circle size follows the ring length, so the 16 feature circles never touch. Names show at 1920; at smaller sizes the circles show icons only (names as tooltips and for screen readers).
+- **Promise Ledger in the panel**: all 8 columns, with horizontal scrolling inside the table, at 1920, 1366 and 375.
+- **Screenshots** (docs/screens/): `before-*` and `after-*` of home and /command (idle, and after "Promise Ledger kholo") at 1920×1080, 1366×768 and 375×812, compared before committing.
+
+### 0.6 Test results (run 10 Dec evening; own server on 4397 with a temp DB copy, or the suite's own port)
+
+| Suite | Result |
+|---|---|
+| test:shared | 1165/1165 pass (30 files) |
+| test:server | 205 pass, 3 skipped (24 files) |
+| test:command (own port 4390) | all checks pass |
+| test:command-live (own port 4393) | 44/44 pass, incl. the 5 s OFFLINE timeout, the same tag in header/pill/top bar, English tagged EN |
+| test:voice-coverage | 100% |
+| test-part2-language | pass |
+| test:browser | 7/7 pass (after moving its cancel press to the pill's ✕) |
+| test-connected-story | 8/8 steps pass |
+| test:help-cards | pass |
+| test:nav | 105/105 |
+| test-pill-overlap | pass at 1366×768, 1280×720, 375×812 on / and /command |
+| test:voice-contacts | pass |
+| test-apni-bhasha | pass (incl. "डिलीवरी") |
+| test-part1-clean-start | pass |
+| voice-reachability | 0 unexplained gaps |
+| test-design (new) | pass: 39 cards = 39 FEATURES_CHECK rows, 3/2/1 columns, no overlaps on /command at 3 sizes, no text over 40px, ledger table scrolls inside the panel |
+
+Notes from the run:
+- **test-part2-language leaves the server in brain_mode "ai".** With no key, AI mode uses the fake adapter, which names every customer "Grahak". Suites that run after it on the same server then fail to find their order. I reset the mode to Classic between suites. The suite itself was not changed.
+- **test-browser-voice changes the server's PUBLIC_BASE_URL** to an example tunnel address. That was harmless on my own server; never run it against 4000.
+- **Ports 4000 and 4100 were not used by any suite.**
+- No key is in client/dist or in any tracked file, and server/.env is gitignored.
+
 
 ## 1. Phases and commits
 
