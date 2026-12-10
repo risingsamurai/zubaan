@@ -1034,7 +1034,7 @@ export const HELP_COMMANDS: Record<HelpScreen, string[]> = {
   chainmind: ['Screen Glass late hai', 'brake pad part jodo', 'Supplier ko phone karke pucho kapda kab aayega', 'FutureSight kholo'],
   futuresight: ['risk hai kya', 'kaunse order risk mein hain', 'ChainMind kholo', 'Promise Ledger kholo', 'peeche jao'],
   'visual-promise': ['Promise Ledger kholo', 'Sharma ji ka order kholo', 'peeche jao'],
-  'dispute-twin': ['Sharma ji ka order kholo', 'Promise Ledger kholo', 'peeche jao'],
+  'dispute-twin': ['Sharma ji ka order kholo', 'panch bulao', 'Promise Ledger kholo', 'peeche jao'],
   'service-dna': ['Sharma ji ka order kholo', 'Promise Ledger kholo', 'peeche jao'],
   'daily-hisaab': ['aaj ka hisaab', 'is hafte kitna aaya', 'Sharma ji ne 500 diye', 'Promise Ledger kholo', 'peeche jao'],
   settings: ['gemini mode karo', 'classic mode karo', 'peeche jao'],

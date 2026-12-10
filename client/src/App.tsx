@@ -4,7 +4,7 @@ import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
   HELP_SCREENS, HELP_COMMANDS, helpSpoken, detectLanguageSwitch, APP_LANGUAGES, LANG_STORAGE_KEY, canonicalCommand,
-  detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, detectGallaCommand, detectDealCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
+  detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, detectGallaCommand, detectDealCommand, detectPanchCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -28,6 +28,7 @@ import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Saakh, type SaakhAction, type SaakhShareInfo } from '../modules/Saakh.js';
 import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindow.js';
 import { CallCard, callController } from '../ui/CallCard.js';
+import { PanchOverlay, panchController } from '../ui/PanchOverlay.js';
 import { Galla, gallaController } from '../modules/Galla.js';
 import { BaatPakki, dealController, DEAL_TRACE_EVENT } from '../modules/BaatPakki.js';
 import { useDataChanged } from '../voice/dataChanged.js';
@@ -1002,6 +1003,21 @@ export const App: React.FC = () => {
         }
       }
     }
+    // ── Panch: "panch bulao" (and its rules) from anywhere; while a mediation is open, every word goes to it
+    //    (each side's statement, "bas", the choice, both "haan"). Raw text: no canonical mapping. ──
+    {
+      const pc = detectPanchCommand(text);
+      const pcGlobal = pc && ['open', 'policy_show', 'policy_pct', 'policy_amount', 'policy_defer'].includes(pc.kind);
+      if (pcGlobal || panchController.active()) {
+        const reply = await panchController.handle?.(text, Boolean(pendingProposal));
+        if (reply) {
+          voiceBus.emit('voice.action_done', { intent: `panch:${pc?.kind || 'heard'}`, latencyMs: Date.now() - ts });
+          if (reply.silent) { resumeListening(); return; }
+          await presentShopReply(reply);
+          return;
+        }
+      }
+    }
     const canonical = canonicalCommand(text);
     if (canonical) text = canonical;
 
@@ -1739,6 +1755,7 @@ export const App: React.FC = () => {
         </button>
       )}
       <CallCard language={language} />
+      <PanchOverlay language={language} />
       {serverConfig?.demo_db && (
         <div data-testid="demo-badge" className="fixed right-3 top-16 z-50 rounded-full border border-amber-500/60 bg-[#1b1608] px-2 py-0.5 text-[11px] text-amber-300 print:hidden">{tx('Demo data')}</div>
       )}

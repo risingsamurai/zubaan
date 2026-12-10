@@ -10,6 +10,7 @@ import { migration005 } from './migrations/005-shop-window.js';
 import { migration006 } from './migrations/006-phone-calls.js';
 import { migration007 } from './migrations/007-galla.js';
 import { migration008 } from './migrations/008-baat-pakki.js';
+import { migration009 } from './migrations/009-panch.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,4 +49,5 @@ export function initDb() {
   migration006(db);
   migration007(db);
   migration008(db);
+  migration009(db);
 }

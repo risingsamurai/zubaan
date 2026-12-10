@@ -3,6 +3,7 @@ import { getAllLanguages, brainUi, type LanguageInfo } from '@zubaan/shared';
 import { checkSupportedVoices, type VoiceCheckResult, Speaker, getVoicePref, setVoicePref, type VoicePref } from '../voice/speaker.js';
 import { tx } from '@zubaan/shared';
 import { PhoneContacts } from './PhoneContacts.js';
+import { PanchPolicySettings } from '../ui/PanchOverlay.js';
 
 export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = 'hi-IN' }) => {
   const [config, setConfig] = useState<any>({});
@@ -515,6 +516,9 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
 
         {/* Phone Karega: saved contacts that may be called */}
         <PhoneContacts />
+
+        {/* Panch: the owner's limits for suggested concessions */}
+        <PanchPolicySettings />
 
         {/* 22-Language Support Matrix (Section 9) */}
         <div className="py-2 space-y-3">

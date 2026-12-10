@@ -17,7 +17,7 @@ import { detectShopQuestion, SAAKH_SHARE_DAYS } from '@zubaan/shared';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const audioDir = process.env.AUDIO_DIR || path.resolve(__dirname, '../../server/data/audio');
+export const audioDir = process.env.AUDIO_DIR || path.resolve(__dirname, '../../server/data/audio');
 if (!fs.existsSync(audioDir)) {
   fs.mkdirSync(audioDir, { recursive: true });
 }

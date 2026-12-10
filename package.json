@@ -39,7 +39,8 @@
     "test:call": "tsx scripts/test-call.ts",
     "call:test": "tsx scripts/call-test.ts",
     "test:galla": "tsx scripts/test-galla.ts",
-    "test:deal": "tsx scripts/test-deal.ts"
+    "test:deal": "tsx scripts/test-deal.ts",
+    "test:panch": "tsx scripts/test-panch.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

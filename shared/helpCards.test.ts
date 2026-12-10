@@ -12,6 +12,7 @@ import { detectShopWindowCommand } from './productSpeech.js';
 import { detectCallCommand } from './phoneCall.js';
 import { detectGallaCommand, parseCashCount } from './denominations.js';
 import { detectDealCommand, parseDealCorrection } from './deal.js';
+import { detectPanchCommand } from './panch.js';
 import { HELP_COMMANDS, HELP_SCREENS, helpContent, helpSpoken, helpLabel } from './i18n.js';
 
 // Local handlers in client/src/App.tsx handleVoiceCommand (checked before /api/route).
@@ -35,7 +36,7 @@ describe('help cards', () => {
         const m = store.match(cmd, regScreen);
         const routed = r.intent !== 'unknown';
         const registry = !!m.action && m.confidence >= 0.8;
-        const local = LOCAL_HANDLERS.some((re) => re.test(cmd)) || !!detectShopQuestion(cmd) || !!detectShopWindowCommand(cmd) || !!detectCallCommand(cmd) || !!detectGallaCommand(cmd) || !!detectDealCommand(cmd) || !!parseDealCorrection(cmd) || (() => { const r = parseCashCount(cmd); return r.ok && r.ops.length > 0; })(); // local fast paths
+        const local = LOCAL_HANDLERS.some((re) => re.test(cmd)) || !!detectShopQuestion(cmd) || !!detectShopWindowCommand(cmd) || !!detectCallCommand(cmd) || !!detectGallaCommand(cmd) || !!detectDealCommand(cmd) || !!detectPanchCommand(cmd) || !!parseDealCorrection(cmd) || (() => { const r = parseCashCount(cmd); return r.ok && r.ops.length > 0; })(); // local fast paths
         expect(routed || registry || local, `route=${r.intent} reg=${m.action?.id}@${m.confidence}`).toBe(true);
       });
     }

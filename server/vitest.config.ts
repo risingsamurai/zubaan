@@ -11,7 +11,7 @@ export default defineConfig({
   test: {
     include: ['**/*.test.ts'],
     globals: true,
-    env: { ZUBAAN_DATA_DIR: testDataDir },
+    env: { ZUBAAN_DATA_DIR: testDataDir, AUDIO_DIR: path.join(testDataDir, 'audio') },
     fileParallelism: false,
   },
 });
