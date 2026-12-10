@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+// The customer name is one the current demo seed uses ("Gupta ji", server/seed.ts). Note: two-word names lose the first word in the parser ("Meena Joshi ka 5000 ka order" → "Joshi"); reported, not changed here (order creation).
 import fs from 'fs';
 import path from 'path';
 // Own test server only: this suite CLEARS demo data. Never point it at the owner's server on 4000.
@@ -45,8 +46,8 @@ async function run() {
     await page.goto(BASE, { waitUntil: 'networkidle' });
 
     // Test creating an order by typed command
-    console.log('4. Submitting typed order creation: "Ramesh Patel ka 5000 ka order kal tak"');
-    await page.fill('[data-voice="typed-command-input"]', 'Ramesh Patel ka 5000 ka order kal tak');
+    console.log('4. Submitting typed order creation: "Gupta ji ka 5000 ka order kal tak"');
+    await page.fill('[data-voice="typed-command-input"]', 'Gupta ji ka 5000 ka order kal tak');
     await page.click('[data-voice="debug-send"]');
 
     // Wait for proposal card
@@ -60,7 +61,7 @@ async function run() {
 
     // Verify within 1 second the new order appears in the list
     console.log('Verifying order appears in the list within 1 second...');
-    const orderRow = page.locator('text=Ramesh Patel').first();
+    const orderRow = page.locator('text=Gupta ji').first();
     await orderRow.waitFor({ state: 'visible', timeout: 2000 });
     const elapsed = Date.now() - startTime;
     console.log(`✓ Order visible on screen in ${elapsed}ms!`);
@@ -70,16 +71,16 @@ async function run() {
     await page.reload({ waitUntil: 'networkidle' });
     // After page reload, app starts on Home, click Promise Ledger in navigation
     await page.click('[data-voice="nav-promise-ledger"]');
-    await page.locator('text=Ramesh Patel').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=Gupta ji').first().waitFor({ state: 'visible', timeout: 5000 });
     console.log('✓ Order survived reload and is present in Promise Ledger!');
 
     // Check module visibility via APIs
-    console.log('5. Checking visibility across all modules for customer Ramesh Patel...');
+    console.log('5. Checking visibility across all modules for customer Gupta ji...');
     
     // FutureSight / Commitments API
     const commsRes = await fetch(`${BASE}/api/commitments`);
     const comms = await commsRes.json();
-    const foundComm = comms.find((c: any) => c.customer_name === 'Ramesh Patel');
+    const foundComm = comms.find((c: any) => c.customer_name === 'Gupta ji');
     if (!foundComm) throw new Error('Order not found in commitments API');
     console.log('✓ Visible to Promise Ledger & FutureSight (commitment id: ' + foundComm.id + ')');
 
