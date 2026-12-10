@@ -286,28 +286,27 @@ const INTENT_RULES: IntentRule[] = [
 // ── Entity extractors ──
 
 /**
- * Extract customer name from text.
- * Looks for "X ji", "X ne", "X ka/ki/ke", "X ko" patterns.
+ * Extract the customer name from text: up to 3 name words right before the first anchor.
+ * Anchors: "ji" (kept: "Sharma ji"), a particle (ne/ka/ki/ke/ko, का/की/के/को/ने) or a number ("Ravi 500").
+ * "Meena Joshi ka 5000 ka order" → "Meena Joshi"; "मीना जोशी का 5000" → "मीना जोशी"; "aaj ka hisaab" → null.
  */
 function extractCustomerName(text: string): string | null {
-  // Pattern: Name + ji
-  const jiMatch = text.match(/\b([a-zA-Z\u0900-\u097F]+)\s+ji\b/i);
-  if (jiMatch) return capitalize(jiMatch[1]) + ' ji';
-
-  // Pattern: Name + ne/ka/ki/ke/ko (at start or after certain words)
-  const namePatterns = [
-    /^([a-zA-Z\u0900-\u097F]+)\s+(?:ne|ka|ki|ke|ko)\b/i,
-    /\b([a-zA-Z\u0900-\u097F]+)\s+(?:ne|ka|ki|ke|ko)\b/i,
-  ];
-  for (const p of namePatterns) {
-    const m = text.match(p);
-    if (m) {
-      const name = m[1].toLowerCase();
-      // Skip common non-name words
-      if (!isCommonWord(name)) return capitalize(m[1]);
+  const tokens = String(text || '').replace(/[,.!?।;:()"“”]/g, ' ').split(/\s+/).filter(Boolean);
+  const low = tokens.map((t) => t.toLowerCase());
+  for (let i = 0; i < tokens.length; i++) {
+    const w = low[i];
+    const isJi = JI_WORDS.has(w);
+    const isAnchor = isJi || PARTICLES.has(w) || isNumberToken(w);
+    if (!isAnchor || i === 0) continue;
+    const words: string[] = [];
+    for (let j = i - 1; j >= 0 && words.length < 3; j--) {
+      if (!isNameWord(low[j])) break;
+      words.unshift(tokens[j]);
     }
+    if (!words.length) continue;
+    const name = words.map(capitalize).join(' ');
+    return isJi ? `${name} ${w === 'जी' ? 'जी' : 'ji'}` : name;
   }
-
   return null;
 }
 
@@ -315,15 +314,35 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
+const JI_WORDS = new Set(['ji', 'jee', 'जी']);
+const PARTICLES = new Set(['ne', 'ka', 'ki', 'ke', 'ko', 'का', 'की', 'के', 'को', 'ने']);
+const NUMBER_WORDS = new Set([
+  'ek', 'do', 'teen', 'char', 'chaar', 'paanch', 'panch', 'chhe', 'che', 'saat', 'aath', 'nau', 'das', 'bees', 'pachas', 'sau',
+  'hazaar', 'hazar', 'hajar', 'lakh', 'hundred', 'thousand', 'one', 'two', 'three', 'four', 'five', 'ten',
+  'एक', 'दो', 'तीन', 'चार', 'पांच', 'पाँच', 'सौ', 'हज़ार', 'हजार', 'लाख',
+]);
+function isNumberToken(w: string): boolean {
+  return /^(₹|rs\.?)?[\d,]+(\.\d+)?$/.test(w) || /^[०-९,]+$/.test(w) || NUMBER_WORDS.has(w);
+}
+
 const COMMON_WORDS = new Set([
   'aaj', 'kal', 'parso', 'kiska', 'kya', 'sabhi', 'sab', 'us', 'is',
   'naya', 'new', 'promise', 'delivery', 'payment', 'advance', 'order',
   'mein', 'mera', 'tera', 'uska', 'iska', 'yeh', 'woh', 'koi',
   'ek', 'do', 'teen', 'char', 'paanch', 'total', 'balance',
+  // words that sit before a name but are not part of it
+  'aur', 'se', 'liye', 'wala', 'wali', 'rupaye', 'rupay', 'rupees', 'rs', 'ka', 'ki', 'ke', 'ko', 'ne', 'ji', 'jee',
+  'for', 'the', 'of', 'to', 'from', 'and', 'a', 'an', 'customer', 'grahak', 'banao', 'likho', 'karo', 'diye', 'diya', 'hai',
+  'dikhao', 'kholo', 'open', 'show', 'add', 'save', 'mere', 'meri', 'humara', 'hamara', 'abhi', 'bhi',
+  'नया', 'ऑर्डर', 'आज', 'कल', 'और', 'से', 'लिए', 'में', 'ग्राहक', 'रुपये', 'एडवांस',
 ]);
 
 function isCommonWord(word: string): boolean {
   return COMMON_WORDS.has(word.toLowerCase());
+}
+
+function isNameWord(w: string): boolean {
+  return /^[a-zऀ-ॿ]{2,}$/i.test(w) && !isCommonWord(w) && !isNumberToken(w) && !JI_WORDS.has(w) && !PARTICLES.has(w);
 }
 
 /**
