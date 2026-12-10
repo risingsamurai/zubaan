@@ -7,8 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DB_PATH = path.resolve(__dirname, '..', 'data', 'zubaan.db');
-const BASE = 'http://localhost:4000';
+// the database of the server under test (ZUBAAN_DATA_DIR of your own test server), never the owner's real one by accident
+const DB_PATH = path.join(process.env.ZUBAAN_DATA_DIR || path.resolve(__dirname, '..', 'data'), 'zubaan.db');
+const BASE = process.env.BASE_URL || 'http://localhost:4000';
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 function latestToken(commitmentName: string): { token: string; commitment_id: number } {

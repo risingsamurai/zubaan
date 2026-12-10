@@ -44,12 +44,21 @@ async function main() {
     await page.reload();
     await page.waitForFunction(() => Boolean((window as any).__zubaanRecognizer), null, { timeout: 15000 });
     const last = async () => (await page.evaluate(() => ((window as any).__zubaanSpokenLog || []).slice(-1)[0] || '')) as string;
+    // the read-back is the newest spoken question; a late "saved" line from the previous "haan" can land after it
+    const readback = async () => {
+      for (let i = 0; i < 30; i++) {
+        const q = (await page.evaluate(() => [...((window as any).__zubaanSpokenLog || [])].reverse().find((x: string) => /\?\s*$/.test(x)) || '')) as string;
+        if (q) return q;
+        await page.waitForTimeout(200);
+      }
+      return last();
+    };
 
     console.log('\n[1] Visual Promise: the read-back names the customer and the measurements');
     const specsBefore = (await api('/api/specs')).length;
     await page.waitForTimeout(1500); // let the first screen settle
     await say(page, 'Ravi ka chest 38 kamar 32 measurement', 3000);
-    const rb1 = await last();
+    const rb1 = await readback();
     check('read-back: "Ravi ji ke liye: chest 38, kamar 32 save karoon?"', rb1 === 'Ravi ji ke liye: chest 38, kamar 32 save karoon?', rb1);
     check('nothing saved before "haan"', (await api('/api/specs')).length === specsBefore);
     await say(page, 'haan');
@@ -58,7 +67,7 @@ async function main() {
     console.log('\n[2] Service DNA: the read-back names the customer, the work and the amount');
     const svcBefore = (await api('/api/service-entries')).length;
     await say(page, 'Ravi ki bike service record jodo oil change 450');
-    const rb2 = await last();
+    const rb2 = await readback();
     check('read-back names Ravi, the work and the amount, as saved', rb2 === 'Ravi ji ki service: oil change, 450 rupaye. Save karoon?', rb2);
     check('no generic "Sahi hai?" / "Kripya pushti karein"', !/Kripya pushti karein/.test(rb2));
     await say(page, 'haan');
@@ -66,7 +75,7 @@ async function main() {
 
     console.log('\n[3] Order read-back in Hindi: one script (Roman), Indian-style money');
     await say(page, 'Sharma ji 2000 ka, 500 advance');
-    const rb3 = await last();
+    const rb3 = await readback();
     check('order read-back has no Devanagari', !DEVA.test(rb3) && /Total 2,000 rupaye\. Advance 500 rupaye\. Baaki 1,500 rupaye/.test(rb3), rb3);
     const uttered = (await page.evaluate(() => ((window as any).__zubaanUtteredLog || []).slice(-1)[0] || '')) as string;
     check('the voice gets the same text: digits kept, no "रुपये" inserted', uttered === rb3, uttered);
@@ -77,7 +86,7 @@ async function main() {
     await page.reload();
     await page.waitForFunction(() => Boolean((window as any).__zubaanRecognizer), null, { timeout: 15000 });
     await say(page, 'Sharma ji 2000 ka, 500 advance');
-    const rb4 = await last();
+    const rb4 = await readback();
     check('English order read-back', !DEVA.test(rb4) && /Total 2,000 rupees\. Advance 500 rupees\. Balance 1,500 rupees/.test(rb4), rb4);
     await say(page, 'no', 1500);
     await browser.close();

@@ -3,7 +3,7 @@
 import { chromium, type Browser, type Page } from 'playwright';
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const LOCAL_BASE_URL = 'http://localhost:4000';
+const LOCAL_BASE_URL = process.env.BASE_URL || 'http://localhost:4000';
 
 async function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));

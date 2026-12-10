@@ -1,30 +1,32 @@
 import { chromium } from 'playwright';
 import fs from 'fs';
 import path from 'path';
+// Own test server only: this suite CLEARS demo data. Never point it at the owner's server on 4000.
+const BASE = process.env.BASE_URL || 'http://localhost:4000';
 
 async function run() {
   console.log('--- Testing Part 1: Clean Start & Instant History ---');
   
   // 1. API test: Preview demo data
-  const previewRes = await fetch('http://localhost:4000/api/demo-data/preview');
+  const previewRes = await fetch(`${BASE}/api/demo-data/preview`);
   const preview = await previewRes.json();
   console.log('1. Initial preview counts:', preview);
 
   // 2. API test: Clear demo data
-  const clearRes = await fetch('http://localhost:4000/api/demo-data/clear', { method: 'POST' });
+  const clearRes = await fetch(`${BASE}/api/demo-data/clear`, { method: 'POST' });
   const clearData = await clearRes.json();
   console.log('2. Clear response:', clearData);
   if (!(clearData.ok || clearData.success) || !clearData.backup) {
     throw new Error('Clear demo data failed or backup missing');
   }
-  const backupPath = path.resolve(process.cwd(), 'data', clearData.backup);
+  const backupPath = path.resolve(process.env.ZUBAAN_DATA_DIR || path.resolve(process.cwd(), 'data'), clearData.backup);
   if (!fs.existsSync(backupPath)) {
     throw new Error(`Backup file not found on disk at: ${backupPath}`);
   }
   console.log(`✓ Backup successfully verified on disk: ${backupPath}`);
 
   // Check preview after clear
-  const previewAfter = await (await fetch('http://localhost:4000/api/demo-data/preview')).json();
+  const previewAfter = await (await fetch(`${BASE}/api/demo-data/preview`)).json();
   console.log('3. Preview counts after clear:', previewAfter);
   if (previewAfter.orders !== 0 || previewAfter.events !== 0) {
     throw new Error('Data not cleared!');
@@ -40,7 +42,7 @@ async function run() {
   const page = await browser.newPage();
   
   try {
-    await page.goto('http://localhost:4000', { waitUntil: 'networkidle' });
+    await page.goto(BASE, { waitUntil: 'networkidle' });
 
     // Test creating an order by typed command
     console.log('4. Submitting typed order creation: "Ramesh Patel ka 5000 ka order kal tak"');
@@ -75,20 +77,20 @@ async function run() {
     console.log('5. Checking visibility across all modules for customer Ramesh Patel...');
     
     // FutureSight / Commitments API
-    const commsRes = await fetch('http://localhost:4000/api/commitments');
+    const commsRes = await fetch(`${BASE}/api/commitments`);
     const comms = await commsRes.json();
     const foundComm = comms.find((c: any) => c.customer_name === 'Ramesh Patel');
     if (!foundComm) throw new Error('Order not found in commitments API');
     console.log('✓ Visible to Promise Ledger & FutureSight (commitment id: ' + foundComm.id + ')');
 
     // ChainMind API
-    const chainRes = await fetch('http://localhost:4000/api/commitments/' + foundComm.id);
+    const chainRes = await fetch(`${BASE}/api/commitments/` + foundComm.id);
     const chainData = await chainRes.json();
     if (!chainData.id) throw new Error('Commitment detail not accessible');
     console.log('✓ Visible to ChainMind & Order Detail screen');
 
     // Daily Hisaab / Stats
-    const statsRes = await fetch('http://localhost:4000/api/stats');
+    const statsRes = await fetch(`${BASE}/api/stats`);
     const stats = await statsRes.json();
     if (stats.toCollect < 5000) throw new Error('Daily Hisaab stats not updated with order balance');
     console.log('✓ Visible to Daily Hisaab (balance to collect: ' + stats.toCollect + ')');
