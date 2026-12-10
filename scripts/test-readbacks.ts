@@ -38,7 +38,7 @@ async function main() {
     const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
     const page = await (await browser.newContext({ permissions: ['microphone'] })).newPage();
     page.on('pageerror', (e) => { failures++; console.log('  ✗ page error:', e.message); });
-    await page.addInitScript(() => { (window as any).__zubaanSpokenLog = []; });
+    await page.addInitScript(() => { (window as any).__zubaanSpokenLog = []; (window as any).__zubaanUtteredLog = []; });
     await page.goto(BASE);
     await page.evaluate(() => localStorage.setItem('zubaan.lang', 'hi-IN'));
     await page.reload();
@@ -68,6 +68,8 @@ async function main() {
     await say(page, 'Sharma ji 2000 ka, 500 advance');
     const rb3 = await last();
     check('order read-back has no Devanagari', !DEVA.test(rb3) && /Total 2,000 rupaye\. Advance 500 rupaye\. Baaki 1,500 rupaye/.test(rb3), rb3);
+    const uttered = (await page.evaluate(() => ((window as any).__zubaanUtteredLog || []).slice(-1)[0] || '')) as string;
+    check('the voice gets the same text: digits kept, no "रुपये" inserted', uttered === rb3, uttered);
     await say(page, 'nahi', 1500);
 
     console.log('\n[4] English read-backs are fully English');

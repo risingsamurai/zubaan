@@ -1,5 +1,5 @@
 // Text-to-speech speaker using window.speechSynthesis with voice detection and fallback banner
-import { numberToWords, liveLanguageCode } from '@zubaan/shared';
+import { liveLanguageCode } from '@zubaan/shared';
 import type { LiveVoiceEngine } from './liveVoice.js';
 
 export interface VoiceCheckResult {
@@ -119,11 +119,12 @@ export class Speaker {
       this.stopAudio();
       this.currentText = text;
 
-      // Transform numbers in text to language-specific words
-      let processed = text;
-      processed = processed.replace(/\b\d+\b/g, (match) => {
-        return numberToWords(parseInt(match, 10), this.lang);
-      });
+      // Lines arrive already written by templates in ONE script with Indian-style digits ("2,000 rupaye").
+      // Hindi and English voices read those digits correctly, so they are spoken as written. (Converting each
+      // digit run to words broke grouped money — "2,000" became "दो रुपये,शून्य रुपये" — and mixed scripts.)
+      const processed = text;
+      // Test hook: the exact text handed to the voice (tests set window.__zubaanUtteredLog = []).
+      (window as any).__zubaanUtteredLog?.push(processed);
 
       // Gemini Live voice (owner session, Hindi/English): the exact line goes to Gemini. Nothing played,
       // or a number came out different: the line is said again below in the device voice.
