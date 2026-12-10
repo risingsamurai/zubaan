@@ -21,8 +21,10 @@ const SCRIPTS: Array<[RegExp, string]> = [
 ];
 const DEVANAGARI_LANGS = new Set(['hi', 'mr', 'ne', 'sa', 'kok', 'mai', 'doi', 'brx']);
 // Common Hindi words written in Latin letters (Hinglish). Two or more → the line is Hindi, not English.
-const HINGLISH = new Set(['ka', 'ki', 'ke', 'ko', 'hai', 'hain', 'mein', 'me', 'se', 'kya', 'karo', 'kar', 'do', 'dikhao', 'kholo', 'batao', 'kitna', 'kitne', 'haan', 'nahi', 'nahin', 'aur', 'wala', 'wali', 'abhi', 'kal', 'aaj', 'ji', 'bhai', 'paisa', 'rupaye', 'likho', 'bolo', 'chahiye', 'tha', 'thi', 'hua', 'gaya', 'diya']);
-const FILLER_OK = new Set(['haan', 'nahi', 'nahin', 'ji']);
+const HINGLISH = new Set(['ka', 'ki', 'ke', 'ko', 'se', 'aur', 'wala', 'wali', 'abhi', 'kal', 'aaj', 'ji', 'bhai', 'paisa', 'rupaye', 'tha', 'thi', 'hua', 'gaya', 'diya']);
+// One of these alone (a Hindi verb or question word) is enough: "ChainMind kholo" is Hindi.
+const HINDI_STRONG = new Set(['hai', 'hain', 'hoon', 'hun', 'raha', 'rahi', 'rahe', 'mein', 'kya', 'kaun', 'kaunse', 'kitna', 'kitne', 'kitni', 'karo', 'kar', 'kholo', 'khol', 'dikhao', 'dikha', 'batao', 'bata', 'likho', 'bolo', 'suno', 'chahiye', 'haan', 'nahi', 'nahin', 'dijiye', 'kijiye', 'karoon', 'karun', 'diya', 'liya', 'baaki', 'hisaab']);
+
 
 /**
  * The language a line is written in, from its script (and for Latin text, from Hinglish words).
@@ -39,6 +41,7 @@ export function detectLineLang(text: string, fallback: string): string {
   if (latin === 0) return fallback;
   const words = s.toLowerCase().match(/[a-z]+/g) || [];
   const hits = words.filter((w) => HINGLISH.has(w)).length;
-  if (hits >= 2 || (words.length > 0 && hits === words.length && words.some((w) => FILLER_OK.has(w)))) return fallback === 'mr' ? 'mr' : 'hi';
+  const strong = words.filter((w) => HINDI_STRONG.has(w)).length;
+  if (strong >= 1 || hits >= 2) return fallback === 'mr' ? 'mr' : 'hi';
   return 'en';
 }

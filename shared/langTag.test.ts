@@ -12,6 +12,9 @@ describe('langTag', () => {
   it('Hinglish in Latin letters stays Hindi', () => {
     expect(detectLineLang('Ramesh ka order dikhao', 'en')).toBe('hi');
     expect(detectLineLang('haan', 'hi')).toBe('hi');
+    expect(detectLineLang('ChainMind kholo', 'en')).toBe('hi');
+    expect(detectLineLang('Settings khol rahi hoon', 'en')).toBe('hi');
+    expect(detectLineLang('what do I do with me', 'hi')).toBe('en');
   });
   it('script decides: Devanagari, Kannada, Tamil', () => {
     expect(detectLineLang('रमेश का ऑर्डर दिखाओ', 'en')).toBe('hi');
