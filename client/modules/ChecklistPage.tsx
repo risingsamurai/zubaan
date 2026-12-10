@@ -57,7 +57,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Executes identical DB transaction as spoken command.',
     },
     status: 'Working',
-    evidence: 'Verified via ?debug=1 form and POST /api/route.',
+    evidence: 'Checked via ?debug=1 form and POST /api/route.',
   },
   {
     id: 'session-start',
@@ -76,7 +76,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'None.',
     },
     status: 'Working',
-    evidence: 'Verified hotkey event listeners in hotkey.ts (Double CapsLock <400ms & Ctrl+Space).',
+    evidence: 'Checked hotkey event listeners in hotkey.ts (Double CapsLock <400ms & Ctrl+Space).',
   },
   {
     id: 'voice-pill-controls',
@@ -114,7 +114,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Upon "haan", inserts into commitments and creates GENESIS hash in events table.',
     },
     status: 'Working',
-    evidence: 'Verified via vitest route tests and live POST /api/route execution.',
+    evidence: 'Checked via vitest route tests and live POST /api/route execution.',
   },
   {
     id: 'reject-proposal',
@@ -133,7 +133,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Proposal status marked "rejected"; 0 commitment rows created.',
     },
     status: 'Working',
-    evidence: 'Verified in assistant.ts and POST /api/route confirm.no handler.',
+    evidence: 'Checked in assistant.ts and POST /api/route confirm.no handler.',
   },
   {
     id: 'payment',
@@ -152,7 +152,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Commitment balance decrements; new payment event appended to hash chain.',
     },
     status: 'Working',
-    evidence: 'Verified in router test "Sharma ji ne 500 aur diye" and /api/route payment handler.',
+    evidence: 'Checked in router test "Sharma ji ne 500 aur diye" and /api/route payment handler.',
   },
   {
     id: 'date-change',
@@ -171,7 +171,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Updates delivery_date column in commitments upon confirmation.',
     },
     status: 'Working',
-    evidence: 'Verified in router test "Sharma ji ka delivery Friday kar do".',
+    evidence: 'Checked in router test "Sharma ji ka delivery Friday kar do".',
   },
   {
     id: 'history-verify',
@@ -209,7 +209,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Read query to events & commitments.',
     },
     status: 'Working',
-    evidence: 'Verified via router intent order.replay and /api/route replay response.',
+    evidence: 'Checked via router intent order.replay and /api/route replay response.',
   },
   {
     id: 'sending-whatsapp',
@@ -228,7 +228,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Creates entry in guest_tokens and sends tables.',
     },
     status: 'Working',
-    evidence: 'Verified in App.tsx lastCreatedSendLink card and executeProposal token generation.',
+    evidence: 'Checked in App.tsx lastCreatedSendLink card and executeProposal token generation.',
   },
   {
     id: 'customer-guest-page',
@@ -247,7 +247,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Appends acknowledged/disputed event with customer response to hash chain.',
     },
     status: 'Working',
-    evidence: 'Verified via client/src/GuestPage.tsx and POST /api/guest/:token/respond.',
+    evidence: 'Checked via client/src/GuestPage.tsx and POST /api/guest/:token/respond.',
   },
   {
     id: 'navigation-voice',
@@ -266,7 +266,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'None (view state transition).',
     },
     status: 'Working',
-    evidence: 'Verified in router test nav.open rules and App.tsx 600ms delay handler.',
+    evidence: 'Checked in router test nav.open rules and App.tsx 600ms delay handler.',
   },
   {
     id: 'lang-switch',
@@ -285,7 +285,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Updates session language.',
     },
     status: 'Working',
-    evidence: 'Verified in shared/router.test.ts lang.switch tests and App.tsx.',
+    evidence: 'Checked in shared/router.test.ts lang.switch tests and App.tsx.',
   },
   {
     id: 'help-command',
@@ -304,7 +304,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'None.',
     },
     status: 'Working',
-    evidence: 'Verified in shared/router.test.ts "kya kar sakte ho?" -> help intent.',
+    evidence: 'Checked in shared/router.test.ts "kya kar sakte ho?" -> help intent.',
   },
   {
     id: 'module-chainmind',
@@ -437,7 +437,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
       dbChange: 'Wipes and re-seeds commitments, dependencies, and service history with clean hash chains.',
     },
     status: 'Working',
-    evidence: 'POST /api/demo-reset tested and verified; seedData() restored.',
+    evidence: 'POST /api/demo-reset tested and checked; seedData() restored.',
   },
   {
     id: 'floating-pip',

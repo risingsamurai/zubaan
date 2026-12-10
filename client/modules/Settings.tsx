@@ -581,7 +581,7 @@ export const Settings: React.FC<{ language?: string }> = ({ language: uiLang = '
                       </td>
                       <td className="p-2.5">
                         <span className={`px-1.5 py-0.5 rounded text-[10px] ${l.capabilities.verified ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-gray-900 text-gray-500'}`}>
-                          {l.capabilities.verified ? 'Verified' : 'Automated'}
+                          {l.capabilities.verified ? 'Reviewed' : 'Automated'}
                         </span>
                       </td>
                     </tr>

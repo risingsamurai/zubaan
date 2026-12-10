@@ -282,7 +282,7 @@ const en: I18nStrings = {
   linkCopied: 'Link copied',
   sendFailed: 'Failed to send',
 
-  consentLine: 'Your voice will be saved in this record',
+  consentLine: 'Your voice is saved in this record',
   customerSummary: 'Your summary',
   customerApproved: 'You approved',
   customerRejected: 'You declined',
@@ -671,7 +671,7 @@ const guestEn: GuestStrings = {
   noBtn: 'No, that is wrong',
   prevAnswer: 'Your previous reply:',
   changeAnswer: 'You can choose again to change it',
-  consent: 'Your voice or confirmation will be recorded (timestamped record that supports a claim).',
+  consent: 'Your voice or confirmation is recorded (timestamped record that supports a claim).',
   micDenied: 'Microphone permission was not granted. You can reply using the buttons below.',
   saveFailed: 'Could not save your reply',
   saveFailedRetry: 'Try again',
