@@ -343,11 +343,52 @@ export interface SlipSearchHit {
   created_at: string;
 }
 
+// ── cross-script match: Devanagari is transliterated, then both sides are reduced to a consonant skeleton ──
+const DEVA: Record<string, string> = {
+  'क': 'k', 'ख': 'k', 'ग': 'g', 'घ': 'g', 'ङ': 'n', 'च': 'c', 'छ': 'c', 'ज': 'j', 'झ': 'j', 'ञ': 'n', 'ट': 't', 'ठ': 't', 'ड': 'd', 'ढ': 'd', 'ण': 'n',
+  'त': 't', 'थ': 't', 'द': 'd', 'ध': 'd', 'न': 'n', 'प': 'p', 'फ': 'f', 'ब': 'b', 'भ': 'b', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 's', 'ष': 's', 'स': 's', 'ह': 'h',
+  'ज़': 'z', 'फ़': 'f', 'ड़': 'r', 'ढ़': 'r', 'क़': 'k', 'ख़': 'k', 'ग़': 'g', '़': '',
+};
+/** consonant skeleton of one word in either script: "delivery"/"डिलीवरी" → "dlvr", "hazaar"/"हज़ार" → "hzr" */
+export function soundKey(word: string): string {
+  let w = word.toLowerCase().normalize('NFC');
+  w = w.replace(/([\u0915-\u0939])\u093C/g, (_m, c) => DEVA[c + '\u093C'] ?? DEVA[c] ?? ''); // nukta pairs: ज़ → z, फ़ → f
+  w = w.replace(/[\u0900-\u097F]/g, (ch) => (ch in DEVA ? DEVA[ch] : ''));
+  w = w.replace(/ph/g, 'f').replace(/[wv]/g, 'v').replace(/ch/g, 'c').replace(/(.)h/g, (m, a) => (/[kgtdbcjp]/.test(a) ? a : m)).replace(/q/g, 'k').replace(/x/g, 'ks');
+  w = w.replace(/[^a-z]/g, '').replace(/[aeiouy]/g, '');
+  return w.replace(/(.)\1+/g, '$1');
+}
+function soundMatches(ownerId: number, q: string): any[] {
+  const keys = q.split(/[\s,.;:!?]+/).map(soundKey).filter((k) => k.length >= 3);
+  if (!keys.length) return [];
+  const rows = db.prepare(`SELECT sm.*, c.customer_name, c.item FROM slip_messages sm
+              JOIN commitments c ON c.id = sm.commitment_id
+              WHERE sm.owner_id = ? ORDER BY sm.created_at DESC LIMIT 2000`).all(ownerId) as any[];
+  return rows.filter((m) => {
+    const words = new Set(`${m.original_text || ''} ${m.text_hi || ''} ${m.text_en || ''} ${m.customer_name || ''} ${m.item || ''}`.split(/[\s,.;:!?()]+/).map(soundKey).filter(Boolean));
+    return keys.every((k) => words.has(k));
+  }).slice(0, 50);
+}
+
 function likeEscape(s: string): string {
   return s.replace(/[%_\\]/g, (m) => `\\${m}`);
 }
 
 export function searchSlips(ownerId: number, query: string, ownerLang: SlipLang = 'hi'): SlipSearchHit[] {
+  const direct = searchSlipsDirect(ownerId, query, ownerLang);
+  // Hindi across scripts by sound ("डिलीवरी" ↔ "delivery", "हज़ार" ↔ "hazaar"): either script finds the same slips
+  const seen = new Set(direct.map((h) => h.slip_message_id));
+  const q = (query || '').trim();
+  const extra = q ? soundMatches(ownerId, q).filter((m) => !seen.has(m.id)).map((m) => toHit(m, q)) : [];
+  return [...direct, ...extra].slice(0, 50);
+}
+
+function toHit(m: any, q: string): SlipSearchHit {
+  const matched = pickMatched(m, q);
+  return { slip_message_id: m.id, commitment_id: m.commitment_id, customer_name: m.customer_name, item: m.item || null, actor: m.actor, kind: m.kind, matched_text: matched.text, matched_lang: matched.lang, snippet: snippet(matched.text, q), created_at: m.created_at };
+}
+
+function searchSlipsDirect(ownerId: number, query: string, ownerLang: SlipLang = 'hi'): SlipSearchHit[] {
   const q = (query || '').trim();
   if (!q) return [];
   const comms = db
@@ -360,11 +401,12 @@ export function searchSlips(ownerId: number, query: string, ownerLang: SlipLang 
     try {
       const ftsQuery = q.split(/\s+/).map((w) => `"${w.replace(/"/g, '')}"`).join(' ');
       const hits = db
+        // only this owner's live orders, filtered BEFORE the limit (rows of cleared/reset orders stay in the index)
         .prepare(`SELECT f.slip_message_id, f.commitment_id, f.original_text, f.text_hi, f.text_en
-                  FROM slip_fts f
+                  FROM slip_fts f JOIN commitments c ON c.id = f.commitment_id AND c.owner_id = ?
                   WHERE slip_fts MATCH ?
                   ORDER BY rank LIMIT 50`)
-        .all(ftsQuery) as any[];
+        .all(ownerId, ftsQuery) as any[];
       const out: SlipSearchHit[] = [];
       for (const h of hits) {
         const comm = commMap.get(h.commitment_id);
@@ -385,7 +427,7 @@ export function searchSlips(ownerId: number, query: string, ownerLang: SlipLang 
           created_at: msg.created_at,
         });
       }
-      return out;
+      if (out.length) return out;
     } catch { /* fall through to LIKE */ }
   }
 
