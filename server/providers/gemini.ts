@@ -13,7 +13,7 @@ import { getGeminiFunctionDeclarations, type Plan } from '@zubaan/shared';
 import type { ContextPack, LlmAdapter, LlmPlanResult } from './llm.js';
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-export const GEMINI_DEFAULT_TIMEOUT_MS = 3000;
+export const GEMINI_DEFAULT_TIMEOUT_MS = 5000; // max(3000, p90 + 500) capped at 5000: probe p90 7587 ms (20 real requests, 10 Dec)
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
 export type GeminiErrorCode =
