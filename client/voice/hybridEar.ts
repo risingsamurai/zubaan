@@ -1,0 +1,173 @@
+// client/voice/hybridEar.ts — one "ear" for the owner's session with the RobustRecognizer's interface.
+// Hindi / English: Gemini Live (LiveVoiceEngine) hears the owner, with the language fixed per session.
+// Fallback to the browser recognizer when there is no key, the language has no Live voice (kn, mr,
+// Anuvaad speakers), the connection fails, or the session drops.
+import { liveLanguageCode } from '@zubaan/shared';
+import { RobustRecognizer, type RecognizerCallbacks } from './robustRecognizer.js';
+import { LiveVoiceEngine } from './liveVoice.js';
+
+export type EarMode = 'off' | 'connecting' | 'live' | 'browser';
+
+export interface HybridEarCallbacks extends RecognizerCallbacks {
+  onMode?: (mode: EarMode, detail?: string) => void;
+  onMicLevel?: (level: number) => void;
+}
+
+export class HybridEar {
+  public readonly live: LiveVoiceEngine;
+  private robust: RobustRecognizer;
+  private cb: HybridEarCallbacks;
+  private mode: EarMode = 'off';
+  private lang = 'hi-IN';
+  private active = false;
+  private muted = false;
+  private connectSeq = 0;
+
+  private levelSubs = new Set<(level: number) => void>();
+
+  constructor(callbacks: HybridEarCallbacks) {
+    this.cb = callbacks;
+    this.robust = new RobustRecognizer({
+      ...callbacks,
+      // The browser recognizer ended the session by itself (10 min quiet, mic denied): reset, so the
+      // next start tries Gemini again.
+      onSessionEnded: (reason) => {
+        this.active = false;
+        this.connectSeq++;
+        this.live.disconnect();
+        if (this.mode !== 'off') this.setMode('off');
+        callbacks.onSessionEnded?.(reason);
+      },
+    });
+    this.live = new LiveVoiceEngine({
+      onInterim: (t) => this.cb.onInterim(t),
+      onFinal: (t) => this.cb.onFinal(t, 0.95),
+      onMicLevel: (l) => {
+        this.cb.onMicLevel?.(l);
+        this.levelSubs.forEach((fn) => fn(l));
+      },
+      onClosed: (reason) => {
+        if (!this.active) return;
+        this.fallback(`LIVE_DROPPED (${reason})`);
+      },
+    });
+  }
+
+  public getMode() { return this.mode; }
+
+  /** Mic level 0..1 for a meter, without re-rendering the whole app. */
+  public subscribeMicLevel(fn: (level: number) => void): () => void {
+    this.levelSubs.add(fn);
+    return () => { this.levelSubs.delete(fn); };
+  }
+
+  /** Start a session: Gemini Live first for Hindi/English, else (or on failure) the browser recognizer. */
+  public async startSession(lang: string): Promise<EarMode> {
+    this.active = true;
+    this.lang = lang;
+    return this.connectFor(lang);
+  }
+
+  private async connectFor(lang: string): Promise<EarMode> {
+    const seq = ++this.connectSeq;
+    const liveLang = liveLanguageCode(lang);
+    if (!liveLang) {
+      this.live.disconnect();
+      this.useBrowser(lang, 'LIVE_LANG_UNSUPPORTED');
+      return this.mode;
+    }
+    this.robust.abort(false);
+    this.setMode('connecting');
+    const ok = await this.live.connect(liveLang);
+    if (seq !== this.connectSeq || !this.active) {
+      if (seq === this.connectSeq) this.live.disconnect();
+      return this.mode;
+    }
+    if (!ok) {
+      this.useBrowser(lang, this.live.lastError || 'LIVE_FAILED');
+      return this.mode;
+    }
+    this.live.setMuted(this.muted);
+    this.setMode('live', `${this.live.model} · ${this.live.voice}`);
+    this.cb.onStateChange?.('listening');
+    return this.mode;
+  }
+
+  private useBrowser(lang: string, why: string) {
+    this.setMode('browser', why);
+    if (this.active && !this.muted) this.robust.start(lang);
+  }
+
+  private fallback(why: string) {
+    this.live.disconnect();
+    this.useBrowser(this.lang, why);
+  }
+
+  private setMode(m: EarMode, detail?: string) {
+    this.mode = m;
+    this.cb.onMode?.(m, detail);
+  }
+
+  // ── RobustRecognizer interface (used all over App) ──
+
+  /** Resume listening after a reply. Live keeps the mic open the whole time (barge-in). */
+  public start(lang = this.lang) {
+    this.active = true;
+    if (lang !== this.lang) { this.setLanguage(lang); return; }
+    if (this.mode === 'live' || this.mode === 'connecting') {
+      this.cb.onStateChange?.('listening');
+      return;
+    }
+    if (this.mode === 'off') { void this.startSession(lang); return; }
+    if (!this.muted) this.robust.start(lang);
+  }
+
+  public setLanguage(lang: string) {
+    if (lang === this.lang) return;
+    this.lang = lang;
+    this.robust.setLanguage(lang);
+    if (!this.active) return;
+    const liveLang = liveLanguageCode(lang);
+    if (this.mode === 'live' || this.mode === 'connecting') {
+      if (liveLang === this.live.lang && this.mode === 'live') return;
+      void this.connectFor(lang); // the setup (and its language) is fixed per session: reconnect
+    } else if (this.mode === 'browser' && liveLang) {
+      void this.connectFor(lang);
+    }
+  }
+
+  public getLanguage() { return this.lang; }
+
+  public stop(reason = 'Session ended') {
+    this.active = false;
+    this.connectSeq++;
+    this.live.disconnect();
+    this.setMode('off');
+    this.robust.stop(reason); // fires onSessionEnded
+  }
+
+  /** A temporary pause (while a reply is spoken). Live keeps listening so the owner can talk over it. */
+  public abort(temporary = false) {
+    if (!temporary) {
+      this.active = false;
+      this.connectSeq++;
+      this.live.disconnect();
+      this.setMode('off');
+    }
+    if (this.mode !== 'live') this.robust.abort(temporary);
+  }
+
+  public setMuted(m: boolean) {
+    this.muted = m;
+    this.live.setMuted(m);
+    if (this.mode === 'browser') {
+      if (m) this.robust.abort(false); // not temporary: a temporary abort restarts itself
+      else if (this.active) this.robust.start(this.lang);
+    }
+  }
+
+  public isMuted() { return this.muted; }
+
+  public feedInterim(text: string) { this.robust.feedInterim(text); }
+  public feedFinal(text: string, confidence = 0.95) { this.robust.feedFinal(text, confidence); }
+}

@@ -1,5 +1,6 @@
 // Text-to-speech speaker using window.speechSynthesis with voice detection and fallback banner
-import { numberToWords } from '@zubaan/shared';
+import { numberToWords, liveLanguageCode } from '@zubaan/shared';
+import type { LiveVoiceEngine } from './liveVoice.js';
 
 export interface VoiceCheckResult {
   code: string;
@@ -69,6 +70,7 @@ export class Speaker {
   private audioEl: HTMLAudioElement | null = null;
   private lastVoice = '';
   private currentText = '';
+  private live: LiveVoiceEngine | null = null;
 
   constructor(lang = 'hi-IN') {
     this.lang = lang;
@@ -81,6 +83,11 @@ export class Speaker {
 
   public setLang(lang: string) {
     this.lang = lang;
+  }
+
+  /** The owner's Gemini Live session, if any. Other speakers (guest page, Anuvaad, Settings) never get one. */
+  public setLive(engine: LiveVoiceEngine | null) {
+    this.live = engine;
   }
 
   public getLang() {
@@ -117,6 +124,28 @@ export class Speaker {
       processed = processed.replace(/\b\d+\b/g, (match) => {
         return numberToWords(parseInt(match, 10), this.lang);
       });
+
+      // Gemini Live voice (owner session, Hindi/English): the exact line goes to Gemini. Nothing played,
+      // or a number came out different: the line is said again below in the device voice.
+      const live = this.live;
+      if (live && live.isReady() && liveLanguageCode(this.lang) === live.lang) {
+        const r = await live.speak(processed, {
+          onStart: () => {
+            this.isSpeaking = true;
+            this.lastVoice = `gemini-live:${live.voice}`;
+            (window as any).__zubaanLastVoice = this.lastVoice;
+            this.onStartCallback?.();
+          },
+        });
+        if (r.interrupted || (r.ok && r.numbersOk)) {
+          this.isSpeaking = false;
+          if (!r.interrupted && this.onEndCallback) setTimeout(() => this.onEndCallback!(), 250);
+          resolve();
+          return;
+        }
+        if (r.ok && !r.numbersOk) console.warn('Gemini voice changed a number; saying the line again in the device voice.');
+        this.isSpeaking = false;
+      }
 
       // Gemini voice (Leda) if the owner picked it; any failure falls through to the device voice.
       if (getVoicePref() === 'gemini' && (await this.playServerTts(processed, 'gemini', resolve))) return;
@@ -271,6 +300,7 @@ export class Speaker {
 
   public stop() {
     this.stopAudio();
+    this.live?.stopSpeaking();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       this.isSpeaking = false;
