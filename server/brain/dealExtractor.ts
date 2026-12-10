@@ -12,7 +12,7 @@
 // in this repo use (gemini.ts, geminiVision.ts). It has only been run against a mocked endpoint
 // (GEMINI_API_BASE), not against the live API. The model is GEMINI_DEAL_MODEL, else GEMINI_MODEL, else
 // the repo default (gemini-3.5-flash-lite).
-import { DealSpansSchema, type DealSpan } from '@zubaan/shared';
+import { DealSpansSchema, finalReplyText, type DealSpan } from '@zubaan/shared';
 import { GEMINI_DEFAULT_MODEL } from '../providers/gemini.js';
 
 export const DEAL_TIMEOUT_MS = 20000;
@@ -108,7 +108,7 @@ export async function extractDealSpans(audio: Buffer | null, mime: string, hint:
     });
     if (!r.ok) return { ok: false, code: r.status === 429 ? 'DEAL_RATE_LIMIT' : 'DEAL_UPSTREAM', status: r.status };
     const j = (await r.json()) as any;
-    const text = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || '').join('').trim();
+    const text = finalReplyText(j?.candidates?.[0]?.content?.parts);
     let parsed: unknown;
     try { parsed = JSON.parse(text); } catch { return { ok: false, code: 'DEAL_BAD_REPLY' }; }
     const spans = sanitiseSpans(parsed);

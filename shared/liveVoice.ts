@@ -98,6 +98,20 @@ export function liveAudioParts(serverContent: any): string[] {
 }
 
 /**
+ * The final reply text of a Gemini response's parts: thought parts are dropped, and any
+ * <think>…</think> / <thinking>…</thinking> block a model writes inline is removed.
+ * Used wherever model text is shown, spoken or parsed, so internal reasoning never reaches the owner.
+ */
+export function finalReplyText(parts: unknown): string {
+  const list = Array.isArray(parts) ? parts : [];
+  const joined = list
+    .filter((p: any) => p && !p.thought && typeof p.text === 'string')
+    .map((p: any) => p.text as string)
+    .join('');
+  return joined.replace(/<(think|thinking|thought)>[\s\S]*?<\/\1>/gi, '').replace(/<(think|thinking|thought)>[\s\S]*$/i, '').trim();
+}
+
+/**
  * Did Gemini say the line's numbers as written? Every non-zero number of the line must be heard,
  * and no number may be heard that the line does not have. Lines without numbers always pass.
  */

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildBrowserLiveSetup, liveLanguageCode, liveAudioParts, spokenNumbersMatch, pillStateOf, sayTurn, transcriptFitsLanguage,
+  buildBrowserLiveSetup, liveLanguageCode, liveAudioParts, spokenNumbersMatch, pillStateOf, sayTurn, transcriptFitsLanguage, finalReplyText,
   LIVE_BROWSER_MODEL_DEFAULT, LIVE_BROWSER_VOICE_DEFAULT, LIVE_TURN_TOOL, LIVE_CONSTRAINED_WS,
 } from './liveVoice.js';
 
@@ -123,6 +123,20 @@ describe('transcriptFitsLanguage', () => {
     expect(transcriptFitsLanguage('রমেশের অর্ডার', 'hi-IN')).toBe(false); // Bengali
     expect(transcriptFitsLanguage('ರಮೇಶ್', 'en-IN')).toBe(false); // Kannada
     expect(transcriptFitsLanguage('Ramesh ਦਾ order', 'hi-IN')).toBe(false); // mixed Gurmukhi
+  });
+});
+
+describe('finalReplyText', () => {
+  it('drops thought parts', () => {
+    expect(finalReplyText([{ thought: true, text: 'The user wants Hindi so I will' }, { text: 'Namaste' }])).toBe('Namaste');
+  });
+  it('removes inline think blocks, closed or not', () => {
+    expect(finalReplyText([{ text: '<think>plan the answer</think>{"a":1}' }])).toBe('{"a":1}');
+    expect(finalReplyText([{ text: 'Haan <thinking>hmm' }])).toBe('Haan');
+  });
+  it('ignores non-text parts and bad input', () => {
+    expect(finalReplyText([{ inlineData: { data: 'x' } }, { text: 'ok' }])).toBe('ok');
+    expect(finalReplyText(undefined)).toBe('');
   });
 });
 

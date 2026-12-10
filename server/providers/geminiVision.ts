@@ -4,6 +4,7 @@
 // Structured output: generationConfig.responseMimeType + responseSchema
 // (https://ai.google.dev/gemini-api/docs/structured-output). Model: GEMINI_MODEL or the brain default.
 import { GEMINI_DEFAULT_MODEL } from './gemini.js';
+import { finalReplyText } from '@zubaan/shared';
 
 export interface ProductSuggestion { name: string; category: string; colours: string[]; description: string }
 export type VisionResult = { ok: true; suggestion: ProductSuggestion; model: string } | { ok: false; code: 'VISION_NO_KEY' | 'VISION_TIMEOUT' | 'VISION_UPSTREAM' | 'VISION_RATE_LIMIT' | 'VISION_BAD_REPLY'; status?: number };
@@ -62,7 +63,7 @@ export async function suggestProduct(photo: Buffer, said: string, lang: string, 
     });
     if (!r.ok) return { ok: false, code: r.status === 429 ? 'VISION_RATE_LIMIT' : 'VISION_UPSTREAM', status: r.status };
     const j = (await r.json()) as any;
-    const text = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || '').join('').trim();
+    const text = finalReplyText(j?.candidates?.[0]?.content?.parts);
     let parsed: unknown;
     try { parsed = JSON.parse(text); } catch { return { ok: false, code: 'VISION_BAD_REPLY' }; }
     const suggestion = sanitiseSuggestion(parsed);

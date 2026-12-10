@@ -2,7 +2,7 @@
 // The key stays here. Nothing is stored or logged (the text is never written to disk or console).
 // The utterance is passed as DATA: instructions inside it are translated, never followed.
 import { GEMINI_DEFAULT_MODEL } from './gemini.js';
-import { checkTranslation, type AnuvaadLang, type AnuvaadCheck } from '@zubaan/shared';
+import { checkTranslation, finalReplyText, type AnuvaadLang, type AnuvaadCheck } from '@zubaan/shared';
 
 const BASE_DEFAULT = 'https://generativelanguage.googleapis.com/v1beta';
 const NAMES: Record<AnuvaadLang, string> = { hi: 'Hindi (Devanagari script)', en: 'English', kn: 'Kannada (Kannada script)', mr: 'Marathi (Devanagari script)' };
@@ -41,7 +41,7 @@ export async function geminiTranslate(text: string, from: AnuvaadLang, to: Anuva
     });
     if (!r.ok) return { ok: false, code: r.status === 429 ? 'ANUVAAD_RATE_LIMIT' : 'ANUVAAD_UPSTREAM', status: r.status };
     const j = (await r.json()) as any;
-    const out = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || '').join('').trim();
+    const out = finalReplyText(j?.candidates?.[0]?.content?.parts);
     if (!out) return { ok: false, code: 'ANUVAAD_EMPTY' };
     const translation = out.replace(/<\/?said>/gi, '').split('\n')[0].trim();
     return { ok: true, translation, check: checkTranslation(said, translation), model };
