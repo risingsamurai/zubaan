@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildBrowserLiveSetup, liveLanguageCode, liveAudioParts, spokenNumbersMatch, pillStateOf, sayTurn,
+  buildBrowserLiveSetup, liveLanguageCode, liveAudioParts, spokenNumbersMatch, pillStateOf, sayTurn, transcriptFitsLanguage,
   LIVE_BROWSER_MODEL_DEFAULT, LIVE_BROWSER_VOICE_DEFAULT, LIVE_TURN_TOOL, LIVE_CONSTRAINED_WS,
 } from './liveVoice.js';
 
@@ -108,6 +108,21 @@ describe('pillStateOf', () => {
     expect(pillStateOf({ sessionState: 'SPEAKING', awaitingHaan: true, ended: false })).toBe('speaking');
     expect(pillStateOf({ sessionState: 'IDLE', awaitingHaan: false, ended: true })).toBe('ended');
     expect(pillStateOf({ sessionState: 'IDLE', awaitingHaan: false, ended: false })).toBeNull();
+  });
+});
+
+describe('transcriptFitsLanguage', () => {
+  it('accepts Hinglish, Devanagari, English, digits and ₹', () => {
+    expect(transcriptFitsLanguage('Ramesh ka order 2000 ka', 'hi-IN')).toBe(true);
+    expect(transcriptFitsLanguage('रमेश का ऑर्डर ₹2,000', 'hi-IN')).toBe(true);
+    expect(transcriptFitsLanguage('open the ledger, please!', 'en-IN')).toBe(true);
+    expect(transcriptFitsLanguage('haan', 'hi-IN')).toBe(true);
+  });
+  it('rejects speech written in another script', () => {
+    expect(transcriptFitsLanguage('رمیش کا آرڈر', 'hi-IN')).toBe(false); // Urdu
+    expect(transcriptFitsLanguage('রমেশের অর্ডার', 'hi-IN')).toBe(false); // Bengali
+    expect(transcriptFitsLanguage('ರಮೇಶ್', 'en-IN')).toBe(false); // Kannada
+    expect(transcriptFitsLanguage('Ramesh ਦਾ order', 'hi-IN')).toBe(false); // mixed Gurmukhi
   });
 });
 

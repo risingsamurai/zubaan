@@ -338,6 +338,13 @@ export const App: React.FC = () => {
         if (mode === 'browser' && detail) voiceBus.emit('voice.engine', { engine: 'browser', reason: detail, timestamp: Date.now() });
         if (mode === 'live') voiceBus.emit('voice.engine', { engine: 'gemini-live', detail, timestamp: Date.now() });
       },
+      onUnclear: (heard, code) => {
+        // Not run as a command: say the fixed "didn't get that" line and keep listening.
+        voiceBus.emit('voice.unclear', { heard, code, timestamp: Date.now() });
+        const line = voiceAck(languageRef.current, 'notUnderstood');
+        setPillCaption(line);
+        void speakerRef.current?.speak(line);
+      },
       onInterim: (text) => {
         // The owner talking over a reply stops it (its own echo does not).
         if (speakerRef.current?.isBargeIn(text)) speakerRef.current.stop();

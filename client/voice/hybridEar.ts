@@ -2,7 +2,7 @@
 // Hindi / English: Gemini Live (LiveVoiceEngine) hears the owner, with the language fixed per session.
 // Fallback to the browser recognizer when there is no key, the language has no Live voice (kn, mr,
 // Anuvaad speakers), the connection fails, or the session drops.
-import { liveLanguageCode } from '@zubaan/shared';
+import { liveLanguageCode, transcriptFitsLanguage } from '@zubaan/shared';
 import { RobustRecognizer, type RecognizerCallbacks } from './robustRecognizer.js';
 import { LiveVoiceEngine } from './liveVoice.js';
 
@@ -11,6 +11,8 @@ export type EarMode = 'off' | 'connecting' | 'live' | 'browser';
 export interface HybridEarCallbacks extends RecognizerCallbacks {
   onMode?: (mode: EarMode, detail?: string) => void;
   onMicLevel?: (level: number) => void;
+  /** A finished utterance that was not run (e.g. transcribed in another language's script). */
+  onUnclear?: (heard: string, code: string) => void;
 }
 
 export class HybridEar {
@@ -41,7 +43,14 @@ export class HybridEar {
     });
     this.live = new LiveVoiceEngine({
       onInterim: (t) => this.cb.onInterim(t),
-      onFinal: (t) => this.cb.onFinal(t, 0.95),
+      onFinal: (t) => {
+        // Speech written in another script was heard as another language: never run it as a command.
+        if (this.live.lang && !transcriptFitsLanguage(t, this.live.lang)) {
+          this.cb.onUnclear?.(t, 'LIVE_WRONG_SCRIPT');
+          return;
+        }
+        this.cb.onFinal(t, 0.95);
+      },
       onMicLevel: (l) => {
         this.cb.onMicLevel?.(l);
         this.levelSubs.forEach((fn) => fn(l));

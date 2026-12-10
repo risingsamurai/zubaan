@@ -112,6 +112,18 @@ export function spokenNumbersMatch(expected: string, heard: string): { ok: boole
   return { ok: missing.length === 0 && extra.length === 0, missing, extra };
 }
 
+/**
+ * Is a transcript written in a script the owner's language uses? Hindi/English sessions accept Latin
+ * and Devanagari letters only. A transcript in another script (Urdu/Arabic, Bengali, Gurmukhi, Tamil, …)
+ * means the speech was taken as another language: it is never run as a command.
+ */
+export function transcriptFitsLanguage(text: string, _lang: LiveLang): boolean {
+  for (const ch of text.match(/\p{L}/gu) || []) {
+    if (!/[\p{Script=Latin}\p{Script=Devanagari}]/u.test(ch)) return false;
+  }
+  return true;
+}
+
 // ── Voice pill state ──
 export const PILL_STATES = ['listening', 'thinking', 'speaking', 'waiting-haan', 'ended'] as const;
 export type PillState = (typeof PILL_STATES)[number];
