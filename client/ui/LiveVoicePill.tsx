@@ -16,6 +16,10 @@ export interface LiveVoicePillProps {
   onEnd?: () => void;
   /** Instead of micLevel: a source the pill subscribes to (keeps the parent from re-rendering per frame). */
   micLevelSource?: { subscribeMicLevel: (fn: (level: number) => void) => () => void } | null;
+  /** Command Center only: input → reply language tag, e.g. "HI → TA". */
+  langTag?: string;
+  /** Command Center only: engine wording ("OFFLINE · browser voice", "switching…"). */
+  engineLabel?: string;
 }
 
 const LABEL: Record<PillState, string> = {
@@ -34,7 +38,7 @@ const DOT: Record<PillState, string> = {
   ended: 'bg-[#64748B]',
 };
 
-export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: micLevelProp = 0, micMuted = false, engine = 'off', onToggleMic, onEnd, micLevelSource }) => {
+export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: micLevelProp = 0, micMuted = false, engine = 'off', onToggleMic, onEnd, micLevelSource, langTag, engineLabel }) => {
   const [subscribedLevel, setSubscribedLevel] = useState(0);
   useEffect(() => {
     if (!micLevelSource) return;
@@ -47,7 +51,7 @@ export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: m
   const micLevel = micLevelSource ? subscribedLevel : micLevelProp;
   const label = micMuted && (state === 'listening' || state === 'waiting-haan') ? 'Mic band hai' : LABEL[state];
   const dot = state === 'listening' && !micMuted && micLevel > 0.1 ? 'bg-[#FF5D22]' : DOT[state];
-  const engineText = engine === 'live' ? tx('Gemini awaaz') : engine === 'browser' ? tx('Browser awaaz') : engine === 'connecting' ? tx('Jod rahi hoon') : '';
+  const engineText = engineLabel || (engine === 'live' ? tx('Gemini awaaz') : engine === 'browser' ? tx('Browser awaaz') : engine === 'connecting' ? tx('Jod rahi hoon') : '');
 
   return (
     <div
@@ -59,6 +63,7 @@ export const LiveVoicePill: React.FC<LiveVoicePillProps> = ({ state, micLevel: m
     >
       <span className={`w-2 h-2 rounded-full ${dot}`} />
       <span className="font-mono text-[10px] uppercase tracking-wider font-semibold whitespace-nowrap">{tx(label)}</span>
+      {langTag && <span data-testid="pill-lang" className="font-mono text-[10px] uppercase tracking-wider text-sky-300 whitespace-nowrap">{langTag}</span>}
 
       {state === 'listening' && !micMuted && (
         <span className="inline-flex items-end gap-[2px] h-2.5" aria-hidden="true">

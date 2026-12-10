@@ -10,9 +10,9 @@ for (const line of fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8').spl
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
 }
 
-async function tryOne(model: string, voice: string): Promise<string> {
+async function tryOne(model: string, voice: string, lang = 'hi-IN', mode: 'voice' | 'command' = 'voice', reply?: string): Promise<string> {
   const env = { ...process.env, GEMINI_BROWSER_LIVE_MODEL: model, GEMINI_BROWSER_LIVE_VOICE: voice };
-  const t = await mintLiveToken('hi-IN', { env });
+  const t = await mintLiveToken(lang, { env, mode, reply });
   if (!t.ok) return `token refused: ${t.code}`;
   return await new Promise<string>((resolve) => {
     const ws = new WebSocket(`${t.wsUrl}?access_token=${encodeURIComponent(t.token)}`);
@@ -27,5 +27,6 @@ async function tryOne(model: string, voice: string): Promise<string> {
   });
 }
 
+// usage: probe:live [model:voice[:lang[:mode[:reply]]],...]
 const pairs = (process.argv[2] || 'gemini-3.8-live:Aoede,gemini-4-live:Aoede').split(',').map((p) => p.split(':'));
-(async () => { for (const [m, v] of pairs) console.log(`${m} / ${v}: ${await tryOne(m, v)}`); })();
+(async () => { for (const [m, v, l, mo, r] of pairs) console.log(`${m} / ${v} / ${l || 'hi-IN'} / ${mo || 'voice'}${r ? ` -> ${r}` : ''}: ${await tryOne(m, v, l || 'hi-IN', (mo as any) || 'voice', r)}`); })();

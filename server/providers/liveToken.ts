@@ -5,13 +5,14 @@
 // https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens — POST v1beta/auth_tokens with
 // x-goog-api-key; the token is the response "name"; the browser passes it as access_token to
 // BidiGenerateContentConstrained.
-import { buildBrowserLiveSetup, liveLanguageCode, LIVE_BROWSER_MODEL_DEFAULT, LIVE_BROWSER_VOICE_DEFAULT, LIVE_CONSTRAINED_WS } from '@zubaan/shared';
+import { buildBrowserLiveSetup, buildCommandLiveSetup, liveCmdLang, liveLanguageCode, LIVE_BROWSER_MODEL_DEFAULT, LIVE_BROWSER_VOICE_DEFAULT, LIVE_CONSTRAINED_WS } from '@zubaan/shared';
+import { commandLiveSystemText } from './brain-prompt.js';
 
 export const LIVE_TOKEN_URL_DEFAULT = 'https://generativelanguage.googleapis.com/v1beta/auth_tokens';
 const TIMEOUT_MS = 6000;
 
 export type LiveTokenResult =
-  | { ok: true; token: string; model: string; voice: string; lang: string; wsUrl: string; setup: ReturnType<typeof buildBrowserLiveSetup>; expiresAt: string }
+  | { ok: true; token: string; model: string; voice: string; lang: string; wsUrl: string; setup: ReturnType<typeof buildBrowserLiveSetup> | ReturnType<typeof buildCommandLiveSetup>; expiresAt: string; mode: 'voice' | 'command'; reply?: string }
   | { ok: false; status: number; code: string; message: string; next_step: string };
 
 export function browserLiveModel(env: NodeJS.ProcessEnv = process.env): string {
@@ -23,13 +24,17 @@ export function browserLiveVoice(env: NodeJS.ProcessEnv = process.env): string {
 
 export async function mintLiveToken(
   langIn: unknown,
-  opts: { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch; now?: Date } = {},
+  opts: { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch; now?: Date; mode?: 'voice' | 'command'; reply?: unknown; resumeHandle?: unknown } = {},
 ): Promise<LiveTokenResult> {
   const env = opts.env || process.env;
   const doFetch = opts.fetchImpl || fetch;
-  const lang = liveLanguageCode(typeof langIn === 'string' ? langIn : '');
+  const mode = opts.mode === 'command' ? 'command' : 'voice';
+  // Command Center: any language the Live docs list (shared/commandLive.ts); the owner's voice session: hi/en.
+  const cmdIn = mode === 'command' ? liveCmdLang(typeof langIn === 'string' ? langIn : '') : null;
+  const cmdReply = mode === 'command' ? (liveCmdLang(typeof opts.reply === 'string' ? opts.reply : '') || cmdIn) : null;
+  const lang = mode === 'command' ? (cmdIn ? cmdIn.code : null) : liveLanguageCode(typeof langIn === 'string' ? langIn : '');
   if (!lang) {
-    return { ok: false, status: 400, code: 'LIVE_LANG_UNSUPPORTED', message: 'The Gemini voice is set up for Hindi and English only.', next_step: 'The browser voice is used for this language.' };
+    return { ok: false, status: 400, code: 'LIVE_LANG_UNSUPPORTED', message: mode === 'command' ? 'This language is not in the Command Center list (shared/commandLive.ts).' : 'The Gemini voice is set up for Hindi and English only.', next_step: 'The browser voice is used for this language.' };
   }
   const key = env.GEMINI_API_KEY;
   if (!key) {
@@ -37,7 +42,10 @@ export async function mintLiveToken(
   }
   const model = browserLiveModel(env);
   const voice = browserLiveVoice(env);
-  const setup = buildBrowserLiveSetup({ lang, model, voice });
+  const handle = typeof opts.resumeHandle === 'string' && /^[\w\-./=+]{1,512}$/.test(opts.resumeHandle) ? opts.resumeHandle : null;
+  const setup = mode === 'command'
+    ? buildCommandLiveSetup({ model, voice, input: cmdIn!.code, reply: cmdReply!.code, systemText: commandLiveSystemText(), resumeHandle: handle })
+    : buildBrowserLiveSetup({ lang: lang as 'hi-IN' | 'en-IN', model, voice });
   const now = opts.now || new Date();
   const expiresAt = new Date(now.getTime() + 30 * 60_000).toISOString();
   const body = {
@@ -63,7 +71,7 @@ export async function mintLiveToken(
     if (!token) {
       return { ok: false, status: 502, code: 'LIVE_TOKEN_EMPTY', message: 'Gemini answered without a token.', next_step: 'The browser voice is used for now.' };
     }
-    return { ok: true, token, model, voice, lang, wsUrl: env.GEMINI_BROWSER_LIVE_WS || LIVE_CONSTRAINED_WS, setup, expiresAt };
+    return { ok: true, token, model, voice, lang, wsUrl: env.GEMINI_BROWSER_LIVE_WS || LIVE_CONSTRAINED_WS, setup, expiresAt, mode, ...(cmdReply ? { reply: cmdReply.code } : {}) };
   } catch (e: any) {
     return { ok: false, status: 502, code: e?.name === 'AbortError' ? 'LIVE_TOKEN_TIMEOUT' : 'LIVE_TOKEN_NETWORK', message: 'Could not reach Gemini for a voice token.', next_step: 'The browser voice is used for now. Check the internet connection.' };
   } finally {

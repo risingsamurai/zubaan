@@ -1,5 +1,4 @@
 // Text-to-speech speaker using window.speechSynthesis with voice detection and fallback banner
-import { liveLanguageCode } from '@zubaan/shared';
 import type { LiveVoiceEngine } from './liveVoice.js';
 
 export interface VoiceCheckResult {
@@ -81,6 +80,12 @@ export class Speaker {
     }
   }
 
+  /** Text only (no voice) for this language name: the reply language has no voice here; never say Hindi in its place. */
+  private textOnly: string | null = null;
+  public setTextOnly(langName: string | null) {
+    this.textOnly = langName;
+  }
+
   public setLang(lang: string) {
     this.lang = lang;
   }
@@ -104,7 +109,8 @@ export class Speaker {
     this.onNoVoiceCallback = onNoVoice;
   }
 
-  public async speak(text: string): Promise<void> {
+  /** deviceOnly: skip the Gemini voice (number-guard replay, offline). */
+  public async speak(text: string, opts: { deviceOnly?: boolean } = {}): Promise<void> {
     // Test hook: tests set window.__zubaanSpokenLog = [] to capture every spoken line.
     if (typeof window !== 'undefined') (window as any).__zubaanSpokenLog?.push(text);
     return new Promise(async (resolve) => {
@@ -125,11 +131,17 @@ export class Speaker {
       const processed = text;
       // Test hook: the exact text handed to the voice (tests set window.__zubaanUtteredLog = []).
       (window as any).__zubaanUtteredLog?.push(processed);
+      if (this.textOnly) {
+        this.onNoVoiceCallback?.(this.textOnly, processed);
+        if (this.onEndCallback) setTimeout(() => this.onEndCallback!(), 250);
+        resolve();
+        return;
+      }
 
       // Gemini Live voice (owner session, Hindi/English): the exact line goes to Gemini. Nothing played,
       // or a number came out different: the line is said again below in the device voice.
       const live = this.live;
-      if (live && live.isReady() && liveLanguageCode(this.lang) === live.lang) {
+      if (live && live.isReady() && !opts.deviceOnly && live.acceptsSpeech(this.lang)) {
         const r = await live.speak(processed, {
           onStart: () => {
             this.isSpeaking = true;

@@ -48,7 +48,9 @@
     "test:readbacks": "tsx scripts/test-readbacks.ts",
     "test:ravi-day": "tsx scripts/test-ravi-day.ts",
     "test:command": "tsx scripts/test-command.ts",
-    "probe:live": "tsx scripts/live-probe.ts"
+    "probe:live": "tsx scripts/live-probe.ts",
+    "test:command-live": "tsx scripts/test-command-live.ts",
+    "eval:command": "tsx scripts/eval-command.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

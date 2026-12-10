@@ -8,7 +8,27 @@
 //   - If a number in what it said differs from the line, speak() reports numbersOk=false and the
 //     Speaker re-says the line in the device voice.
 //   - Thought parts are dropped (liveAudioParts) and model text is never shown.
-import { liveAudioParts, spokenNumbersMatch, sayTurn, LIVE_TURN_TOOL, LIVE_IN_RATE, LIVE_OUT_RATE, type LiveLang } from '@zubaan/shared';
+import { liveAudioParts, spokenNumbersMatch, sayTurn, LIVE_TURN_TOOL, LIVE_IN_RATE, LIVE_OUT_RATE, numberGuard, transcriptFitsInput, liveLanguageCode, type LiveLang, type CommandToolResult } from '@zubaan/shared';
+
+/** Command Center mode: Gemini operates the app through tools (shared/commandLive.ts). */
+export interface CommandModeHooks {
+  /** Run one tool call in the app; resolve only when the step has really finished. */
+  onToolCall: (call: { id: string; name: string; args: Record<string, unknown> }, heard: string) => Promise<CommandToolResult>;
+  /** A write is waiting for the owner's yes: the owner's words go to the app's confirm path, not to Gemini's tools. */
+  isHolding: () => boolean;
+  /** The owner's words (interim and final) for the transcript; final=true at the end of a turn. */
+  onOwnerLine?: (text: string, final: boolean) => void;
+  /** Gemini's own transcript of what it is saying (shown as Zubaan's line; never its reasoning). */
+  onModelLine?: (text: string, final: boolean) => void;
+  /** Gemini said a number that is not in the code-made lines: audio was cut; say the lines in the device voice. */
+  onNumberMismatch?: (lines: string[], spoken: string, extra: number[]) => void;
+  /** "ruko" heard while Gemini talks: audio already stopped (local, no round trip). */
+  onStopHeard?: (ms: number) => void;
+  /** The owner's speech was in a script the input language does not use: nothing was run. */
+  onWrongScript?: (heard: string) => void;
+  /** The server will close this connection soon (goAway): reconnect with the resumption handle. */
+  onGoAway?: () => void;
+}
 
 export interface LiveEngineEvents {
   onInterim?: (text: string) => void;
@@ -69,12 +89,28 @@ export function downsampleTo16k(input: Float32Array, inRate: number): Int16Array
   return out;
 }
 
+/** "ruko", "ruko ruko", "stop", "bas": a short turn made only of stop words. */
+export function isStopWords(text: string): boolean {
+  const words = text.toLowerCase().replace(/[.,!?।]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 3) return false;
+  return words.every((w) => /^(ruko|ruk|jao|stop|bas|karo|chup|रुको|रुक|जाओ|बस|करो|चुप)$/.test(w)) && words.some((w) => /^(ruko|ruk|stop|bas|chup|रुको|रुक|बस|चुप)$/.test(w));
+}
+
 const CONNECT_TIMEOUT_MS = 7000;
 const NO_AUDIO_TIMEOUT_MS = 5000;
 const TURN_REPLY_TIMEOUT_MS = 12000;
 
 export class LiveVoiceEngine {
   public lang: LiveLang | null = null;
+  /** 'voice': Gemini is the ear and the mouth only (owner_turn). 'command': Gemini calls the app's tools. */
+  public mode: 'voice' | 'command' = 'voice';
+  public input = '';
+  public reply = '';
+  /** Latest session-resumption handle (valid 2 h after the session ends, per the Live docs). */
+  public resumeHandle: string | null = null;
+  private cmd: CommandModeHooks | null = null;
+  private turn = { heard: '', spoken: '', barge: '', lines: [] as string[], tools: 0, suppressed: false, ownerSpoke: false, flagged: false };
+  private toolChain: Promise<void> = Promise.resolve();
   public voice = '';
   public model = '';
   public lastError: string | null = null;
@@ -112,11 +148,17 @@ export class LiveVoiceEngine {
   }
 
   /** Open a session in this language. Resolves true once Gemini accepted the setup and the mic runs. */
-  public async connect(lang: LiveLang): Promise<boolean> {
+  public async connect(lang: LiveLang, command?: { input: string; reply: string; hooks: CommandModeHooks; resume?: boolean }): Promise<boolean> {
     this.disconnect();
     this.closing = false;
     this.lastError = null;
     this.lang = lang;
+    this.mode = command ? 'command' : 'voice';
+    this.cmd = command ? command.hooks : null;
+    this.input = command ? command.input : '';
+    this.reply = command ? command.reply : '';
+    if (!command?.resume) this.resumeHandle = null;
+    this.resetTurn();
     // Output context first, while the click's user activation is still fresh.
     try {
       this.outCtx = new AudioContext({ sampleRate: LIVE_OUT_RATE });
@@ -127,7 +169,7 @@ export class LiveVoiceEngine {
 
     let tok: any;
     try {
-      const r = await fetch('/api/voice/live-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang }) });
+      const r = await fetch('/api/voice/live-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command ? { lang: command.input, mode: 'command', reply: command.reply, resume_handle: command.resume ? this.resumeHandle : undefined } : { lang }) });
       tok = await r.json().catch(() => ({}));
       if (!r.ok || !tok?.token) {
         this.lastError = tok?.code || `LIVE_TOKEN_HTTP_${r.status}`;
@@ -225,6 +267,12 @@ export class LiveVoiceEngine {
     });
   }
 
+  /** Can the Gemini voice say a line written for this app language? */
+  public acceptsSpeech(appLang: string): boolean {
+    if (this.mode === 'command') return true; // Gemini speaks the reply language; lines arrive in hi/en with numbers by code
+    return liveLanguageCode(appLang) === this.lang;
+  }
+
   public stopSpeaking() {
     this.stopPlayback();
     this.finishSay({ interrupted: true });
@@ -270,7 +318,141 @@ export class LiveVoiceEngine {
     return text;
   }
 
+  private resetTurn() {
+    this.turn = { heard: '', spoken: '', barge: '', lines: [], tools: 0, suppressed: false, ownerSpoke: false, flagged: false };
+  }
+
+  private onCommandMessage(m: any) {
+    const hooks = this.cmd!;
+    if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate?.newHandle) this.resumeHandle = String(m.sessionResumptionUpdate.newHandle);
+    if (m.goAway) hooks.onGoAway?.();
+    if (m.toolCall?.functionCalls) {
+      for (const f of m.toolCall.functionCalls) {
+        const call = { id: String(f.id || ''), name: String(f.name || ''), args: (f.args && typeof f.args === 'object' ? f.args : {}) as Record<string, unknown> };
+        // One call at a time, in order; the response goes out only after the app finished the step.
+        this.toolChain = this.toolChain.then(async () => {
+          const heard = this.turn.heard.trim();
+          this.turn.tools++;
+          let result: CommandToolResult;
+          if (hooks.isHolding()) {
+            this.turn.suppressed = true;
+            this.stopPlayback();
+            result = { ok: false, say: '', error: 'WAITING_FOR_OWNER' };
+          } else if (heard && this.input && !transcriptFitsInput(heard, this.input)) {
+            this.turn.suppressed = true;
+            this.stopPlayback();
+            hooks.onWrongScript?.(heard);
+            result = { ok: false, say: '', error: 'NOT_UNDERSTOOD' };
+          } else {
+            try { result = await hooks.onToolCall(call, heard); } catch (e: any) { result = { ok: false, say: '', error: `APP_ERROR: ${String(e?.message || e).slice(0, 80)}` }; }
+          }
+          if (result.say) this.turn.lines.push(result.say);
+          this.send({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response: result }] } });
+        });
+      }
+    }
+    const sc = m.serverContent;
+    if (!sc) return;
+    if (sc.interrupted) {
+      this.stopPlayback();
+      this.finishSay({ interrupted: true });
+    }
+    if (sc.inputTranscription?.text) {
+      const piece = String(sc.inputTranscription.text);
+      // The owner talks over Zubaan: what they say from here on is checked on its own (barge-in / "ruko").
+      const overSpeech = this.sources.length > 0 || !!this.turn.spoken || !!this.say?.started;
+      if (overSpeech) this.turn.barge += piece;
+      // A line the app asked for that has not started yet is dropped: the owner has moved on.
+      if (this.say && !this.say.started) this.finishSay({ interrupted: true });
+      this.turn.heard += piece;
+      this.turn.ownerSpoke = true;
+      const heard = this.turn.heard.trim();
+      hooks.onOwnerLine?.(heard, false);
+      // "ruko" / "stop": cut the audio here, without waiting for Gemini (target < 100 ms).
+      if (isStopWords(heard) || (this.turn.barge && isStopWords(this.turn.barge))) {
+        const t0 = performance.now();
+        this.stopPlayback();
+        this.finishSay({ interrupted: true });
+        this.turn.suppressed = true;
+        hooks.onStopHeard?.(performance.now() - t0);
+      }
+    }
+    const audio = liveAudioParts(sc);
+    if (audio.length) {
+      // Never speak first: model audio plays only in a turn the owner started (or a line the app asked for).
+      if (this.say || (!this.turn.suppressed && this.turn.ownerSpoke)) for (const b64 of audio) this.playCommand(b64);
+      else this.droppedChunks += audio.length;
+    }
+    if (sc.outputTranscription?.text) {
+      const piece = String(sc.outputTranscription.text);
+      if (this.say) this.say.spoken += piece;
+      else if (!this.turn.suppressed) {
+        this.turn.spoken += piece;
+        hooks.onModelLine?.(this.turn.spoken.trim(), false);
+        const g = numberGuard(this.turn.lines, this.turn.spoken, false, !['hi', 'en'].includes(this.reply));
+        if (!g.ok && !this.turn.flagged) {
+          this.turn.flagged = true;
+          this.turn.suppressed = true;
+          this.stopPlayback();
+          hooks.onNumberMismatch?.([...this.turn.lines], this.turn.spoken, g.extra);
+        }
+      }
+    }
+    if (sc.turnComplete) {
+      if (this.say && this.say.started) {
+        this.say.modelDone = true;
+        this.maybeFinishSay();
+      }
+      const t = this.turn;
+      void this.toolChain.then(() => {
+        if (this.turn !== t) return;
+        if (!t.flagged && !t.suppressed && t.spoken.trim()) {
+          const g = numberGuard(t.lines, t.spoken, true, !['hi', 'en'].includes(this.reply));
+          if (!g.ok) { t.flagged = true; this.stopPlayback(); hooks.onNumberMismatch?.([...t.lines], t.spoken, g.extra); }
+        }
+        if (t.spoken.trim()) hooks.onModelLine?.(t.spoken.trim(), true);
+        const heard = t.heard.trim();
+        if (heard) {
+          hooks.onOwnerLine?.(heard, true);
+          // The app's own paths: a reply to a pending write, a turn Gemini did not act on, or speech in another script.
+          if (hooks.isHolding() || !t.tools) {
+            if (this.input && !transcriptFitsInput(heard, this.input)) hooks.onWrongScript?.(heard);
+            else this.events.onFinal?.(heard);
+          }
+        }
+        this.resetTurn();
+      });
+    }
+  }
+
+  private playCommand(b64: string) {
+    if (this.say) { this.play(b64); return; }
+    // Gemini's own turn (after tools): same gapless queue, no PendingSay.
+    const ctx = this.outCtx;
+    if (!ctx) return;
+    const pcm = int16FromBase64(b64);
+    if (!pcm.length) return;
+    const buf = ctx.createBuffer(1, pcm.length, LIVE_OUT_RATE);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    const startAt = Math.max(ctx.currentTime + 0.02, this.nextPlayTime);
+    src.start(startAt);
+    this.nextPlayTime = startAt + buf.duration;
+    this.sources.push(src);
+    (window as any).__zubaanLivePlayed = ((window as any).__zubaanLivePlayed || 0) + 1;
+    src.onended = () => { this.sources = this.sources.filter((x) => x !== src); };
+  }
+
+  /** Is Gemini's audio playing right now (its own turn or an app line)? */
+  public isPlaying() {
+    return this.sources.length > 0 || !!this.say?.started;
+  }
+
   private onServerMessage(m: any) {
+    if (this.mode === 'command' && this.cmd) { this.onCommandMessage(m); return; }
     if (m.toolCall?.functionCalls) {
       for (const f of m.toolCall.functionCalls) {
         const id = String(f.id || '');

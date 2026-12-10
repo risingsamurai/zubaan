@@ -62,3 +62,12 @@ body {
 @keyframes zc-pulse { 0%,100% { box-shadow: 0 0 0 rgba(125,211,252,0); } 50% { box-shadow: 0 0 18px rgba(125,211,252,.35); } }
 @keyframes zc-talk { from { transform: scaleY(.6); } to { transform: scaleY(2.2); } }
 @media (prefers-reduced-motion: reduce) { .zc-robot * , .zc-node { animation: none !important; } }
+
+/* Command Center: the robot's halo follows the live mic level (set as --zc-mic by CommandMode) */
+.zc-robot-listening .zc-halo { opacity: calc(0.25 + var(--zc-mic, 0) * 0.75); transition: opacity 80ms linear; }
+@media (max-width: 767px) {
+  .zc-root header { flex-wrap: wrap; padding: 0.5rem 0.75rem; }
+  .zc-root .zc-node { width: 4.5rem; height: 4.5rem; font-size: 0.7rem; }
+  .zc-root .zc-feature { width: 3.75rem; height: 3.75rem; font-size: 9px; }
+  .zc-root footer { grid-template-columns: 1fr; font-size: 1rem; }
+}

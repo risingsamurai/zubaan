@@ -2,9 +2,11 @@
 // Hindi / English: Gemini Live (LiveVoiceEngine) hears the owner, with the language fixed per session.
 // Fallback to the browser recognizer when there is no key, the language has no Live voice (kn, mr,
 // Anuvaad speakers), the connection fails, or the session drops.
-import { liveLanguageCode, transcriptFitsLanguage } from '@zubaan/shared';
+import { liveLanguageCode, transcriptFitsLanguage, liveCmdLang } from '@zubaan/shared';
 import { RobustRecognizer, type RecognizerCallbacks } from './robustRecognizer.js';
-import { LiveVoiceEngine } from './liveVoice.js';
+import { LiveVoiceEngine, type CommandModeHooks } from './liveVoice.js';
+
+export interface CommandEarConfig { input: string; reply: string; hooks: CommandModeHooks }
 
 export type EarMode = 'off' | 'connecting' | 'live' | 'browser';
 
@@ -24,6 +26,9 @@ export class HybridEar {
   private active = false;
   private muted = false;
   private connectSeq = 0;
+  /** Command Center: Gemini operates the app through tools (null = the normal ear-and-mouth session). */
+  private command: CommandEarConfig | null = null;
+  private resumeTries = 0;
 
   private levelSubs = new Set<(level: number) => void>();
 
@@ -45,7 +50,7 @@ export class HybridEar {
       onInterim: (t) => this.cb.onInterim(t),
       onFinal: (t) => {
         // Speech written in another script was heard as another language: never run it as a command.
-        if (this.live.lang && !transcriptFitsLanguage(t, this.live.lang)) {
+        if (this.live.mode === 'voice' && this.live.lang && !transcriptFitsLanguage(t, this.live.lang)) {
           this.cb.onUnclear?.(t, 'LIVE_WRONG_SCRIPT');
           return;
         }
@@ -57,6 +62,8 @@ export class HybridEar {
       },
       onClosed: (reason) => {
         if (!this.active) return;
+        // Command Center: one quick resume with the session handle before giving up on Gemini.
+        if (this.command && this.live.resumeHandle && this.resumeTries < 1) { this.resumeTries++; void this.connectFor(this.lang, true); return; }
         this.fallback(`LIVE_DROPPED (${reason})`);
       },
     });
@@ -65,6 +72,21 @@ export class HybridEar {
   }
 
   public getMode() { return this.mode; }
+
+  /**
+   * Enter / leave the Command Center's Live mode. Reconnects the one Live session (the setup, its tools and
+   * languages are locked per token). Language switches reuse the resumption handle so the context carries over.
+   */
+  public setCommand(cfg: CommandEarConfig | null, opts: { resume?: boolean } = {}) {
+    const wasCommand = !!this.command;
+    this.command = cfg;
+    this.resumeTries = 0;
+    if (!this.active) return;
+    if (!cfg && !wasCommand) return;
+    void this.connectFor(this.lang, !!opts.resume && !!cfg);
+  }
+
+  public getCommand() { return this.command; }
 
   /** Mic level 0..1 for a meter, without re-rendering the whole app. */
   public subscribeMicLevel(fn: (level: number) => void): () => void {
@@ -79,17 +101,18 @@ export class HybridEar {
     return this.connectFor(lang);
   }
 
-  private async connectFor(lang: string): Promise<EarMode> {
+  private async connectFor(lang: string, resume = false): Promise<EarMode> {
     const seq = ++this.connectSeq;
-    const liveLang = liveLanguageCode(lang);
+    const cmd = this.command;
+    const liveLang = cmd ? (liveCmdLang(cmd.input) ? (liveLanguageCode(lang) || 'hi-IN') : null) : liveLanguageCode(lang);
     if (!liveLang) {
       this.live.disconnect();
       this.useBrowser(lang, 'LIVE_LANG_UNSUPPORTED');
       return this.mode;
     }
     this.robust.abort(false);
-    this.setMode('connecting');
-    const ok = await this.live.connect(liveLang);
+    this.setMode('connecting', resume ? 'switching' : undefined);
+    const ok = await this.live.connect(liveLang, cmd ? { input: cmd.input, reply: cmd.reply, hooks: { ...cmd.hooks, onGoAway: () => { void this.connectFor(this.lang, true); } }, resume } : undefined);
     if (seq !== this.connectSeq || !this.active) {
       if (seq === this.connectSeq) this.live.disconnect();
       return this.mode;
@@ -99,7 +122,8 @@ export class HybridEar {
       return this.mode;
     }
     this.live.setMuted(this.muted);
-    this.setMode('live', `${this.live.model} · ${this.live.voice}`);
+    this.resumeTries = 0;
+    this.setMode('live', `${this.live.model} · ${this.live.voice}${cmd ? ` · ${cmd.input.toUpperCase()} → ${cmd.reply.toUpperCase()}` : ''}`);
     this.cb.onStateChange?.('listening');
     return this.mode;
   }
@@ -139,6 +163,7 @@ export class HybridEar {
     this.robust.setLanguage(lang);
     if (!this.active) return;
     const liveLang = liveLanguageCode(lang);
+    if (this.command) return; // Command Center languages are set by setCommand (input / reply), not the app language
     if (this.mode === 'live' || this.mode === 'connecting') {
       if (liveLang === this.live.lang && this.mode === 'live') return;
       void this.connectFor(lang); // the setup (and its language) is fixed per session: reconnect

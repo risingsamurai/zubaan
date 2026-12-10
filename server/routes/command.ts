@@ -4,8 +4,12 @@
 //                                 sends the plain "haan"/"nahi"/correction through the EXISTING confirmation flow.
 //   POST /api/command/run-steps — run the plan steps that waited behind a write, through the SAME executor
 //                                 (reads run, any further write becomes a proposal needing "haan").
+//   POST /api/command/tool      — one Gemini Live tool call from the Command Center: only tools of Working features
+//                                 (shared/commandLive.ts), checked by validatePlan and run by executePlan. A write only
+//                                 becomes a proposal (the existing "haan" gate saves). Returns the real result and a
+//                                 code-made say line; the browser answers Gemini only after it has applied the result.
 import express from 'express';
-import { validatePlan, decideConfirm, isExactConfirmPhrase, classifyReplyOffline } from '@zubaan/shared';
+import { validatePlan, decideConfirm, isExactConfirmPhrase, classifyReplyOffline, isCommandServerTool, COMMAND_HIDDEN_TOOLS, toolRegistry, liveCmdLang } from '@zubaan/shared';
 import { getPendingProposal } from '../assistant.js';
 import { executePlan } from '../brain/executor.js';
 import { classifyConfirmReply } from '../providers/geminiConfirm.js';
@@ -40,4 +44,62 @@ commandRouter.post('/command/run-steps', (req, res) => {
   if (!validation.valid) return res.status(400).json({ error: 'COMMAND_BAD_STEPS', message: validation.error, next_step: 'Say the command again.' });
   const execution = executePlan(validation.plan!, text, ownerId, { language: context.language, selectedCommitmentId: context.selected_commitment_id ?? null });
   res.json({ mode: 'ai', plan: validation.plan, execution });
+});
+
+/** Values the model must never decide: money and dates are computed by code from the owner's words. */
+const MODEL_COMPUTED_ARGS: Record<string, string[]> = { order_create: ['balance'], read_daily_hisaab: ['date'] };
+const NOT_READY: Record<string, string> = { hi: 'Yeh abhi taiyaar nahi hai.', en: 'That is not ready yet.' };
+const WAITING: Record<string, string> = { hi: 'Pehle pichhli baat par haan ya nahi boliye.', en: 'Please say yes or no to the last one first.' };
+
+commandRouter.post('/command/tool', (req, res) => {
+  const ownerId = Number(req.body?.owner_id || 1);
+  const name = String(req.body?.name || '');
+  const text = String(req.body?.text || '').slice(0, 500);
+  const context = req.body?.context || {};
+  const lang = context.language === 'en-IN' || context.language === 'en' ? 'en' : 'hi';
+  // A reply language without code templates gets the line in Hindi/English plus say_in: Gemini says it in
+  // that language and the number guard checks that no number changed.
+  const replyLang = liveCmdLang(context.reply);
+  const sayIn = replyLang && !['hi', 'en'].includes(replyLang.code) ? replyLang.name : undefined;
+  if (!isCommandServerTool(name)) {
+    return res.status(400).json({ tool_result: { ok: false, error: 'COMMAND_TOOL_NOT_READY', say: NOT_READY[lang], reason: COMMAND_HIDDEN_TOOLS[name] || 'Not a Command Center tool.', say_in: sayIn } });
+  }
+  const def = toolRegistry.get(name)!;
+  if (def.kind === 'write' && getPendingProposal(ownerId)) {
+    return res.status(409).json({ tool_result: { ok: false, error: 'WAITING_FOR_OWNER', say: WAITING[lang], say_in: sayIn } });
+  }
+  const args: Record<string, unknown> = { ...(req.body?.args && typeof req.body.args === 'object' ? req.body.args : {}) };
+  for (const k of MODEL_COMPUTED_ARGS[name] || []) delete args[k];
+  const validation = validatePlan({ language: lang, steps: [{ tool: name, args }] }, undefined, { strictArgs: false });
+  if (!validation.valid) {
+    return res.status(400).json({ tool_result: { ok: false, error: 'COMMAND_BAD_ARGS', say: lang === 'en' ? 'I could not use that. Please say it again.' : 'Yeh samajh nahi aaya, dobara boliye.', detail: validation.error, say_in: sayIn } });
+  }
+  const execution = executePlan(validation.plan!, text, ownerId, { language: context.language, selectedCommitmentId: context.selected_commitment_id ?? null });
+  const r: any = execution.results?.[0] || {};
+  const say = String(r.proposal?.readback_text || r.spoken_reply || execution.overall_reply || '');
+  const ok = Boolean(r.success || r.proposal);
+  res.json({
+    mode: 'ai',
+    plan: validation.plan,
+    execution,
+    tool_result: { ok, say, error: ok ? undefined : String(r.error || r.result_data?.client_action || 'COMMAND_TOOL_FAILED'), proposal: Boolean(r.proposal), say_in: sayIn },
+  });
+});
+
+/** Number-guard log: which numbers Gemini added (no audio, no text, no names). */
+export const guardLog: Array<{ at: string; extra: number[]; lines: number }> = [];
+commandRouter.post('/command/guard', (req, res) => {
+  const extra = (Array.isArray(req.body?.extra) ? req.body.extra : []).map(Number).filter(Number.isFinite).slice(0, 10);
+  const entry = { at: new Date().toISOString(), extra, lines: Number(req.body?.lines) || 0 };
+  guardLog.push(entry);
+  if (guardLog.length > 100) guardLog.shift();
+  console.warn(`[command] number guard: Gemini said ${extra.join(', ') || '?'} not in the code-made line(s); line re-said in the device voice`);
+  res.json({ logged: true });
+});
+commandRouter.get('/command/guard', (_req, res) => res.json(guardLog));
+
+/** Command Center screen text for a language (reviewed for hi/en; machine-translated and cached otherwise). */
+commandRouter.get('/command/ui-text', async (req, res) => {
+  const { commandUiText } = await import('../providers/geminiUiText.js');
+  res.json(await commandUiText(String(req.query.lang || 'en')));
 });

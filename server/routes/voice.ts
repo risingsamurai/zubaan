@@ -16,7 +16,7 @@ voiceRouter.post('/voice/live-token', async (req, res) => {
     const { status, ...rest } = refused;
     return res.status(status).json(rest);
   }
-  const result = await mintLiveToken(req.body?.lang);
+  const result = await mintLiveToken(req.body?.lang, { mode: req.body?.mode === 'command' ? 'command' : 'voice', reply: req.body?.reply, resumeHandle: req.body?.resume_handle });
   if (!result.ok) {
     const { status, ...rest } = result;
     return res.status(status).json(rest);

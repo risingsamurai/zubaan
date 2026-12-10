@@ -32,7 +32,8 @@ import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindo
 import { CallCard, callController } from '../ui/CallCard.js';
 import { PanchOverlay, panchController } from '../ui/PanchOverlay.js';
 import { CommandMode, commandController, emitCommandEvent } from '../modules/CommandMode.js';
-import { COMMAND_OPEN, commandText } from '@zubaan/shared';
+import { COMMAND_OPEN, commandText, isCommandClientTool, liveCmdLang, parseLanguageSwitch, langSwitchLine, type CommandToolResult, type LangSwitch } from '@zubaan/shared';
+import type { CommandModeHooks } from '../voice/liveVoice.js';
 import { Galla, gallaController } from '../modules/Galla.js';
 import { BaatPakki, dealController, DEAL_TRACE_EVENT } from '../modules/BaatPakki.js';
 import { useDataChanged } from '../voice/dataChanged.js';
@@ -124,7 +125,7 @@ export const App: React.FC = () => {
   const [sessionEndReason, setSessionEndReason] = useState<string | null>(null);
   const [pendingProposal, setPendingProposal] = useState<any | null>(null);
   const pendingProposalRef = useRef<any | null>(null);
-  useEffect(() => { pendingProposalRef.current = pendingProposal; }, [pendingProposal]);
+  useEffect(() => { pendingProposalRef.current = pendingProposal; pendingProposalRefEarly.current = pendingProposal; }, [pendingProposal]);
   const [liveDraft, setLiveDraft] = useState<PartialDraftResult | null>(null);
   const [lastCreatedSendLink, setLastCreatedSendLink] = useState<{ link: string; waLink: string } | null>(null);
   const [linkStatusSent, setLinkStatusSent] = useState(false);
@@ -185,6 +186,7 @@ export const App: React.FC = () => {
   // Gemini Live (hi/en) with the browser recognizer as fallback; same interface as RobustRecognizer.
   const recognizerRef = useRef<HybridEar | null>(null);
   const [earMode, setEarMode] = useState<EarMode>('off');
+  const [earDetail, setEarDetail] = useState<string>('');
   const [micMuted, setMicMuted] = useState(false);
   const [pillEnded, setPillEnded] = useState(false);
   const handleVoiceCommandRef = useRef<(text: string, startTs?: number) => Promise<void> | void>(() => {});
@@ -242,11 +244,39 @@ export const App: React.FC = () => {
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
   useEffect(() => { selectedCommitmentRef.current = selectedCommitmentId; }, [selectedCommitmentId]);
   // ── Zubaan Command (route /command): a full-screen section on top of the same pipeline ──
+  const pendingProposalRefEarly = useRef<any | null>(null);
   const [commandOpen, setCommandOpen] = useState<boolean>(() => typeof window !== 'undefined' && window.location.pathname === '/command');
   const commandOpenRef = useRef<boolean>(commandOpen);
   useEffect(() => { commandOpenRef.current = commandOpen; }, [commandOpen]);
   const commandReturnRef = useRef<{ screen: string; commitmentId: number | null; path: string } | null>(null);
   const commandHistoryRef = useRef<Array<{ user: string; assistant: string }>>([]);
+  // Command Center languages: input (what the owner speaks), reply (what Zubaan speaks), screen (text).
+  const [cmdLangs, setCmdLangs] = useState<{ input: string; reply: string; screen: string }>(() => {
+    const c = liveCmdLang(String(language).slice(0, 2))?.code || 'hi';
+    return { input: c, reply: c, screen: c };
+  });
+  const cmdLangsRef = useRef(cmdLangs);
+  useEffect(() => { cmdLangsRef.current = cmdLangs; }, [cmdLangs]);
+  const runCommandToolRef = useRef<(call: { id: string; name: string; args: Record<string, unknown> }, heard: string) => Promise<CommandToolResult>>(async () => ({ ok: false, say: '', error: 'NOT_READY' }));
+  const applyCommandLanguageRef = useRef<(sw: LangSwitch) => CommandToolResult>(() => ({ ok: false, say: '' }));
+  // One stable hooks object for the Live engine; every method reads the latest app state through refs.
+  const commandHooksRef = useRef<CommandModeHooks>({
+    isHolding: () => Boolean(pendingProposalRefEarly.current),
+    onToolCall: (call, heard) => runCommandToolRef.current(call, heard),
+    onOwnerLine: (text, final) => emitCommandEvent({ type: 'owner-line', text, final, lang: cmdLangsRef.current.input }),
+    onModelLine: (text, final) => emitCommandEvent({ type: 'model-line', text, final, lang: cmdLangsRef.current.reply }),
+    onNumberMismatch: (lines, _spoken, extra) => {
+      // Logged without audio or text: only which numbers were added. The code-made lines are said again.
+      fetch('/api/command/guard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ extra, lines: lines.length }) }).catch(() => {});
+      emitCommandEvent({ type: 'number-guard', extra });
+      if (lines.length) void speakerRef.current?.speak(lines.join(' '), { deviceOnly: true });
+    },
+    onStopHeard: (ms) => { speakerRef.current?.stop(); emitCommandEvent({ type: 'stopped', ms }); },
+    onWrongScript: (heard) => {
+      emitCommandEvent({ type: 'unclear', text: heard });
+      void speakerRef.current?.speak(commandText(languageRef.current, 'unclearNoContext'), { deviceOnly: true });
+    },
+  });
   const openCommand = useCallback(() => {
     if (commandOpenRef.current) return;
     commandReturnRef.current = { screen: currentScreenRef.current, commitmentId: selectedCommitmentRef.current, path: window.location.pathname === '/command' ? '/' : window.location.pathname };
@@ -363,6 +393,7 @@ export const App: React.FC = () => {
     const rec = new HybridEar({
       onMode: (mode, detail) => {
         setEarMode(mode);
+        setEarDetail(detail || '');
         if (mode === 'browser' && detail) voiceBus.emit('voice.engine', { engine: 'browser', reason: detail, timestamp: Date.now() });
         if (mode === 'live') voiceBus.emit('voice.engine', { engine: 'gemini-live', detail, timestamp: Date.now() });
       },
@@ -489,6 +520,25 @@ export const App: React.FC = () => {
   };
   toggleSessionRef.current = toggleSession;
 
+  // Command Center, offline, reply language with no voice here (not hi/en/kn/mr): text only, never Hindi in its place.
+  useEffect(() => {
+    const noVoice = commandOpen && earMode !== 'live' && !['hi', 'en', 'kn', 'mr'].includes(cmdLangs.reply);
+    speakerRef.current?.setTextOnly(noVoice ? (liveCmdLang(cmdLangs.reply)?.name || cmdLangs.reply) : null);
+  }, [commandOpen, earMode, cmdLangs.reply]);
+
+  // Command Center open: the one Live session switches to tool mode (Gemini operates the app). Pre-warm: the
+  // token and socket are made as soon as it opens, not when the owner first speaks. Closed: back to normal.
+  useEffect(() => {
+    const ear = recognizerRef.current;
+    if (!ear) return;
+    if (commandOpen) {
+      ear.setCommand({ input: cmdLangsRef.current.input, reply: cmdLangsRef.current.reply, hooks: commandHooksRef.current });
+      if (!sessionActiveRef.current) void toggleSessionRef.current();
+    } else if (ear.getCommand()) {
+      ear.setCommand(null);
+    }
+  }, [commandOpen]);
+
   // ── Speak and resume ──
   const speakAndResume = useCallback(async (text: string) => {
     if (commandOpenRef.current) {
@@ -518,6 +568,7 @@ export const App: React.FC = () => {
       await speech;
     }
   }, []);
+  const ackThenSpoken = ackThen;
 
   // ── Execute a single route result ──
   const executeRouteResult = useCallback(async (routeResult: RouterResult, data: any, startTs: number) => {
@@ -742,7 +793,17 @@ export const App: React.FC = () => {
   }, [language]);
 
   // ── Run the steps of an AI brain plan, in order, each with a spoken ack first ──
-  const runBrainSteps = useCallback(async (brainData: any, text: string, ts: number) => {
+  const runBrainSteps = useCallback(async (brainData: any, text: string, ts: number, opts: { quiet?: boolean; lines?: string[] } = {}) => {
+    // quiet: a Command Center tool call. The UI work is the same, but the lines are collected and handed back
+    // to Gemini as the tool result's say line instead of being spoken here (one voice at a time).
+    const quiet = Boolean(opts.quiet);
+    const collected = opts.lines || [];
+    const ackThen = async (line: string, action?: () => unknown | Promise<unknown>) => {
+      if (!quiet) return ackThenSpoken(line, action);
+      if (line) collected.push(line);
+      if (action) await action();
+    };
+    const sayLine = async (line: string) => { if (quiet) { if (line) collected.push(line); return; } await speakerRef.current?.speak(line); };
     const token = commandTokenRef.current;
     const results: any[] = brainData.execution?.results || [];
     const stale = () => token !== commandTokenRef.current;
@@ -762,7 +823,7 @@ export const App: React.FC = () => {
     try {
       for (const r of results) {
         if (stale()) return;
-        if (commandOpenRef.current) emitCommandEvent({ type: 'step', index: results.indexOf(r), result: { skipped: r.skipped, success: r.success, proposal: Boolean(r.proposal) } });
+        if (commandOpenRef.current && !quiet) emitCommandEvent({ type: 'step', index: results.indexOf(r), result: { skipped: r.skipped, success: r.success, proposal: Boolean(r.proposal) } });
         const tool = String(r.step?.tool || '');
         const args = r.step?.args || {};
         const data = r.result_data || {};
@@ -775,8 +836,8 @@ export const App: React.FC = () => {
           proposalShown = true;
           const readback = r.spoken_reply || t(language).confirmPrompt;
           setPillCaption(`${voiceAck(language, 'draftReady')} — ${readback}`.slice(0, 120));
-          recognizerRef.current?.abort(true);
-          await speakerRef.current?.speak(readback);
+          if (!quiet) recognizerRef.current?.abort(true);
+          await sayLine(readback);
           continue;
         }
 
@@ -849,7 +910,7 @@ export const App: React.FC = () => {
             }
             await ackThen(voiceAck(language, 'press', { name: actionLabel(action, language) }), async () => {
               const ok = await pressControl(action.id, 2000);
-              if (!ok) await speakerRef.current?.speak(voiceAck(language, 'notFound', { name: actionLabel(action, language) }));
+              if (!ok) await sayLine(voiceAck(language, 'notFound', { name: actionLabel(action, language) }));
             });
             break;
           }
@@ -862,7 +923,7 @@ export const App: React.FC = () => {
             const label = action ? actionLabel(action, language) : id;
             await ackThen(voiceAck(language, 'press', { name: label }), async () => {
               const ok = await pressByDataVoice(id, 2000);
-              if (!ok) await speakerRef.current?.speak(voiceAck(language, 'notFound', { name: label }));
+              if (!ok) await sayLine(voiceAck(language, 'notFound', { name: label }));
             });
             break;
           }
@@ -904,7 +965,7 @@ export const App: React.FC = () => {
           case 'session_stop':
             sessionActiveRef.current = false;
             recognizerRef.current?.stop('Voice: stop');
-            speakerRef.current?.speak(t(language).sessionStopped);
+            void sayLine(t(language).sessionStopped);
             setSessionState('IDLE');
             return;
           default: {
@@ -932,14 +993,73 @@ export const App: React.FC = () => {
         await ackThen(brainData.execution.overall_reply);
       }
       voiceBus.emit('voice.action_done', { intent: 'brain.plan', latencyMs: Date.now() - ts });
-      if (commandOpenRef.current) emitCommandEvent({ type: 'steps-done' });
+      if (commandOpenRef.current && !quiet) emitCommandEvent({ type: 'steps-done' });
     } finally {
       if (!stale()) {
         sequenceRunningRef.current = false;
-        resumeListening();
+        if (!quiet) resumeListening();
       }
     }
   }, [language, navigateTo, openOrder, goBack, ackThen, resumeListening, handleLanguageChange, pendingProposal]);
+
+  // ── Command Center: Gemini Live tool calls. Each one runs on the server (validatePlan + executePlan; a write only
+  //    becomes a proposal), then the SAME UI steps run here, and only then is the result handed back to Gemini. ──
+  applyCommandLanguageRef.current = (sw: LangSwitch) => {
+    const prev = cmdLangsRef.current;
+    const next = { ...prev };
+    if (sw.input && liveCmdLang(sw.input)) next.input = liveCmdLang(sw.input)!.code;
+    if (sw.reply && liveCmdLang(sw.reply)) next.reply = liveCmdLang(sw.reply)!.code;
+    if (sw.screen && liveCmdLang(sw.screen)) next.screen = liveCmdLang(sw.screen)!.code;
+    cmdLangsRef.current = next;
+    setCmdLangs(next);
+    emitCommandEvent({ type: 'languages', ...next });
+    if (next.screen !== prev.screen && ['hi', 'en', 'kn', 'mr'].includes(next.screen)) handleLanguageChange(`${next.screen}-IN` as Language);
+    if (next.input !== prev.input || next.reply !== prev.reply) {
+      // The Live setup (and its languages) is locked per token: reconnect once Gemini has finished its line,
+      // resuming the session so the conversation carries over.
+      const t0 = performance.now();
+      const tick = () => {
+        const ear = recognizerRef.current;
+        if (!ear || !commandOpenRef.current) return;
+        if (ear.live.isPlaying() && performance.now() - t0 < 4000) { setTimeout(tick, 100); return; }
+        ear.setCommand({ input: next.input, reply: next.reply, hooks: commandHooksRef.current }, { resume: true });
+      };
+      setTimeout(tick, 300);
+    }
+    return { ok: true, say: langSwitchLine(languageRef.current, next) };
+  };
+
+  runCommandToolRef.current = async (call, heard) => {
+    emitCommandEvent({ type: 'tool-start', name: call.name, args: call.args, heard });
+    const L = languageRef.current;
+    let result: CommandToolResult;
+    try {
+      if (isCommandClientTool(call.name)) {
+        if (call.name === 'open_command_center') { openCommand(); result = { ok: true, say: commandText(L, 'welcome') }; }
+        else if (call.name === 'exit_command_center') { exitCommand(); result = { ok: true, say: commandText(L, 'bye') }; }
+        else if (call.name === 'stop') { speakerRef.current?.stop(); result = { ok: true, say: '' }; }
+        else result = applyCommandLanguageRef.current(call.args as LangSwitch);
+      } else {
+        const res = await fetch('/api/command/tool', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: call.name, args: call.args, text: heard, context: { language: L, reply: cmdLangsRef.current.reply, current_screen: currentScreenRef.current, selected_commitment_id: selectedCommitmentRef.current } }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (j.execution) {
+          const lines: string[] = [];
+          await runBrainSteps(j, heard, Date.now(), { quiet: true, lines });
+          result = { ...j.tool_result, say: lines.filter(Boolean).join(' ') || j.tool_result?.say || '' };
+        } else {
+          result = j.tool_result || { ok: false, say: '', error: `HTTP_${res.status}` };
+        }
+      }
+    } catch (e: any) {
+      result = { ok: false, say: commandText(L, 'error'), error: `COMMAND_TOOL_NETWORK: ${String(e?.message || e).slice(0, 60)}` };
+    }
+    emitCommandEvent({ type: 'tool-done', name: call.name, ok: result.ok, proposal: Boolean((result as any).proposal), error: result.error, say: result.say });
+    return result;
+  };
 
   // ── Handle voice command ──
   // ── Bolo Aur Becho: speak the screen's reply; an order proposal goes to the existing "haan" flow ──
@@ -1066,6 +1186,14 @@ export const App: React.FC = () => {
       return;
     }
     if (commandOpenRef.current && commandController.handle && !panchController.active() && dealController.stage() !== 'listening') {
+      // "ab Tamil mein bolo", "reply in English", "screen Hindi mein karo": local, no model call.
+      const sw = !pendingProposalRef.current ? parseLanguageSwitch(text) : null;
+      if (sw) {
+        emitCommandEvent({ type: 'owner-line', text, final: true, lang: cmdLangsRef.current.input });
+        const r = applyCommandLanguageRef.current(sw);
+        await speakAndResume(r.say);
+        return;
+      }
       const cr = await commandController.handle(text, Boolean(pendingProposalRef.current));
       if (cr.handled) {
         voiceBus.emit('voice.action_done', { intent: 'command.local', latencyMs: Date.now() - ts });
@@ -1073,7 +1201,13 @@ export const App: React.FC = () => {
         return;
       }
       if (cr.forward) text = cr.forward;
-      else { commandHistoryRef.current = [...commandHistoryRef.current, { user: text, assistant: '' }].slice(-3); }
+      else {
+        commandHistoryRef.current = [...commandHistoryRef.current, { user: text, assistant: '' }].slice(-3);
+        // Gemini Live in tool mode already heard this turn and chose not to act (it answered by voice):
+        // the old pipeline must not run it a second time.
+        const ear = recognizerRef.current;
+        if (ear?.getCommand() && ear.getMode() === 'live') { resumeListening(); return; }
+      }
     }
     // Core phrases in en/hi/kn/mr ("ಹೌದು", "मागे", "ಕೆಳಗೆ" …) become the one canonical command the
     // flows below already handle. Whole utterances only; the flows themselves are unchanged.
@@ -1876,6 +2010,10 @@ export const App: React.FC = () => {
           navigateTo={navigateTo}
           runBrainData={(data, txt) => runBrainSteps(data, txt, Date.now())}
           panelHostId="zc-panel-slot"
+          langs={cmdLangs}
+          earMode={earMode}
+          micSource={recognizerRef.current}
+          onLangs={(sw: LangSwitch) => { const r = applyCommandLanguageRef.current(sw); void speakAndResume(r.say); }}
         />
       )}
       {serverConfig?.demo_db && (
@@ -2280,6 +2418,8 @@ export const App: React.FC = () => {
               state={ps}
               micMuted={micMuted}
               engine={earMode}
+              langTag={commandOpen ? `${cmdLangs.input.toUpperCase()} → ${cmdLangs.reply.toUpperCase()}` : undefined}
+              engineLabel={commandOpen ? (earMode === 'browser' ? 'OFFLINE · browser voice' : earMode === 'connecting' ? (earDetail === 'switching' ? 'switching…' : 'connecting…') : undefined) : undefined}
               micLevelSource={recognizerRef.current}
               onToggleMic={toggleMicMute}
               onEnd={() => { if (sessionActiveRef.current) void toggleSessionRef.current(); }}

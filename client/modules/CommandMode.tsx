@@ -8,7 +8,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   COMMAND_FEATURES, commandText, stepLabel, commandSuggestions, commandLang,
   COMMAND_EXIT, COMMAND_STOP, COMMAND_CAPABILITIES, COMMAND_WHAT_IS, type CommandFeature,
+  liveCmdLang, type LangSwitch,
 } from '@zubaan/shared';
+import { HelpCard } from '../ui/HelpCard.js';
 
 export const COMMAND_EVENT = 'zubaan:command-event';
 export function emitCommandEvent(detail: Record<string, unknown>) {
@@ -35,11 +37,30 @@ interface Props {
   runBrainData: (data: any, text: string) => Promise<void>;
   /** App's existing module screen for the current step (moved into the right panel) */
   panelHostId: string;
+  /** Input / reply / screen languages of the Command Center. */
+  langs?: { input: string; reply: string; screen: string };
+  /** 'live' = Gemini operates the app through tools; 'browser' = offline fallback (existing brain). */
+  earMode?: string;
+  onLangs?: (sw: LangSwitch) => void;
+  /** Mic level source: the robot's glow follows it without re-rendering. */
+  micSource?: { subscribeMicLevel: (fn: (level: number) => void) => () => void } | null;
 }
 
-export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingProposal, selectedName, onExit, stopSpeech, navigateTo, runBrainData, panelHostId }) => {
+export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingProposal, selectedName, onExit, stopSpeech, navigateTo, runBrainData, panelHostId, langs, earMode, micSource }) => {
   const L = commandLang(language);
-  const T = (k: Parameters<typeof commandText>[1], v?: Record<string, string | number>) => commandText(language, k, v);
+  // Screen language other than hi/en: machine-translated Command Center text (cached on the server), with a badge.
+  const [uiText, setUiText] = useState<{ lang: string; strings: Record<string, string>; fallback: boolean } | null>(null);
+  useEffect(() => {
+    const sc = langs?.screen;
+    if (!sc || sc === 'hi' || sc === 'en') { setUiText(null); return; }
+    let alive = true;
+    fetch(`/api/command/ui-text?lang=${encodeURIComponent(sc)}`).then((r) => r.json()).then((j) => { if (alive) setUiText(j); }).catch(() => {});
+    return () => { alive = false; };
+  }, [langs?.screen]);
+  const T = (k: Parameters<typeof commandText>[1], v?: Record<string, string | number>) => {
+    const s = uiText && !uiText.fallback ? uiText.strings?.[k] : undefined;
+    return s ? s.replace(/\{(\w+)\}/g, (_, x) => String(v?.[x] ?? '')) : commandText(language, k, v);
+  };
   const [nodes, setNodes] = useState<PlanNode[]>([]);
   const [transcript, setTranscript] = useState('');
   const [reply, setReply] = useState('');
@@ -47,6 +68,12 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
   const [detail, setDetail] = useState<PlanNode | CommandFeature | null>(null);
   const [lastKind, setLastKind] = useState<{ tools?: string[]; kind?: string } | null>(null);
   const heardAt = useRef<number>(0);
+  const [lines, setLines] = useState<Array<{ who: 'owner' | 'zubaan'; text: string; lang: string }>>([]);
+  const [note, setNote] = useState('');
+  const turnOpen = useRef(false);
+  const toolSeq = useRef(0);
+  const robotRef = useRef<HTMLDivElement | null>(null);
+  const addLine = (who: 'owner' | 'zubaan', text: string, lang: string) => setLines((ls) => [...ls, { who, text, lang }].slice(-6));
   const nodesRef = useRef<PlanNode[]>([]);
   const lastPlan = useRef<{ steps: any[]; results: any[]; text: string } | null>(null);
   const finalRef = useRef<RobotState | null>(null);
@@ -120,6 +147,64 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
           finalRef.current = 'done';
           setRobot('done');
         }
+      } else if (d.type === 'owner-line') {
+        // Gemini Live tool mode: the owner's words as Gemini hears them. A new turn starts fresh circles.
+        const text = String(d.text || '');
+        if (!turnOpen.current) {
+          turnOpen.current = true;
+          heardAt.current = d.at ?? performance.now();
+          if (!pendingRef.current) setN(() => [{ id: 'heard', kind: 'heard', icon: '👂', label: T('heard'), status: 'active', ms: null, detail: text }]);
+          setNote('');
+          finalRef.current = null;
+          setRobot('listening');
+        }
+        setTranscript(text);
+        if (d.final) {
+          turnOpen.current = false;
+          setN((n) => n.map((x) => (x.kind === 'heard' ? { ...x, status: 'ok', ms: x.ms ?? 0, detail: text } : x)));
+          addLine('owner', text, String(d.lang || ''));
+        }
+      } else if (d.type === 'tool-start') {
+        const sl = stepLabel(String(d.name), language);
+        const id = `tool-${++toolSeq.current}`;
+        setN((n) => {
+          let next = n.some((x) => x.kind === 'heard') ? n : [{ id: 'heard', kind: 'heard' as const, icon: '👂', label: T('heard'), status: 'ok' as NodeStatus, ms: 0, detail: String(d.heard || '') }, ...n];
+          next = next.map((x) => (x.kind === 'heard' && x.status === 'active' ? { ...x, status: 'ok' as NodeStatus, ms } : x));
+          if (!next.some((x) => x.kind === 'understood')) next = [...next, { id: 'understood', kind: 'understood' as const, icon: '🧠', label: T('understood'), status: 'ok' as NodeStatus, ms, detail: 'gemini-live tools' }];
+          next = [...next, { id, kind: 'step' as const, icon: sl.icon, label: sl.label, status: 'active' as NodeStatus, ms: null, detail: `${d.name} ${JSON.stringify(d.args || {})}` }];
+          // at most 4 step circles (the plan limit): the oldest finished step makes room
+          const steps = next.filter((x) => x.kind === 'step');
+          if (steps.length > 4) next = next.filter((x) => x.id !== steps[0].id);
+          return next;
+        });
+        setLastKind({ tools: [String(d.name)] });
+        setRobot('thinking');
+      } else if (d.type === 'tool-done') {
+        const st: NodeStatus = d.proposal ? 'wait' : d.ok ? 'ok' : 'fail';
+        setN((n) => {
+          const last = [...n].reverse().find((x) => x.kind === 'step' && x.status === 'active');
+          return last ? n.map((x) => (x.id === last.id ? { ...x, status: st, ms, detail: `${x.detail || ''}${d.error ? ` — ${d.error}` : ''}` } : x)) : n;
+        });
+        if (d.say) setReply(String(d.say));
+        if (!d.ok && !d.proposal && d.error) { finalRef.current = null; setRobot('error'); setNote(String(d.error)); }
+      } else if (d.type === 'model-line') {
+        setReply(String(d.text || ''));
+        if (d.final) {
+          addLine('zubaan', String(d.text || ''), String(d.lang || ''));
+          if (!pendingRef.current && nodesRef.current.some((x) => x.kind === 'step') && !nodesRef.current.some((x) => x.status === 'active' || x.status === 'wait' || x.status === 'fail')) {
+            setN((n) => (n.some((x) => x.kind === 'done') ? n : [...n, { id: 'done', kind: 'done', icon: '✓', label: T('finished'), status: 'ok', ms }]));
+            finalRef.current = 'done';
+            setRobot('done');
+          }
+        }
+      } else if (d.type === 'number-guard') {
+        setNote(L === 'en' ? 'A number was said differently: the line is repeated by the device voice.' : 'Ek number alag bola gaya: line device awaaz mein dobara.');
+      } else if (d.type === 'stopped') {
+        setRobot('idle');
+        setNote(`ruko: ${Math.round(Number(d.ms) || 0)} ms`);
+      } else if (d.type === 'unclear') {
+        setReply(T('unclearNoContext'));
+        setRobot('waiting');
       } else if (d.type === 'error') {
         finalRef.current = 'error';
         setRobot('error');
@@ -146,6 +231,12 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
     else if (pendingRef.current) setRobot('waiting');
     else if (sessionState === 'LISTENING') setRobot(finalRef.current || 'listening');
   }, [sessionState]);
+
+  // The robot's glow follows the mic level (CSS variable, no re-render per frame)
+  useEffect(() => {
+    if (!micSource) return;
+    return micSource.subscribeMicLevel((lvl) => { robotRef.current?.style.setProperty('--zc-mic', String(Math.min(1, Math.max(0, lvl)))); });
+  }, [micSource]);
 
   // Pre-warm: voices, server config (and with it the Gemini connection on the server)
   useEffect(() => {
@@ -220,7 +311,15 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
   return (
     <div className="zc-root fixed inset-0 z-40 flex flex-col bg-[#05070a] text-white" data-testid="command" data-robot={shownRobot}>
       <header className="flex items-center justify-between gap-4 px-6 py-3 border-b border-white/10">
-        <div className="flex items-center gap-3 text-2xl font-semibold tracking-tight">🤖 {T('title')}</div>
+        <div className="flex items-center gap-3 text-2xl font-semibold tracking-tight">🤖 {T('title')}
+          {langs && (
+            <span className="rounded-full border border-white/15 px-3 py-1 font-mono text-xs uppercase tracking-wider text-white/70" data-testid="command-langs" title="input → reply · screen">
+              {langs.input} → {langs.reply} · {L === 'en' ? 'screen' : 'screen'} {langs.screen}
+              {!['hi', 'en'].includes(langs.screen) && <span className="ml-2 text-amber-300 normal-case" data-testid="command-unreviewed">{uiText?.fallback ? `${liveCmdLang(langs.screen)?.name || langs.screen}: translation not available, English shown` : 'unreviewed translation'}</span>}
+            </span>
+          )}
+          <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white/50" data-testid="command-engine">{earMode === 'live' ? 'gemini live · tools' : earMode === 'browser' ? 'offline · browser voice' : earMode === 'connecting' ? 'connecting…' : 'voice off'}</span>
+        </div>
         <div className="flex flex-wrap gap-2" data-testid="command-suggestions">
           {suggestions.map((s) => (
             <button key={s} type="button" data-voice="cmd-suggest" onClick={() => say(s)}
@@ -259,7 +358,14 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
               </React.Fragment>
             );
           })}
-          <Robot state={shownRobot} label={T(shownRobot)} />
+          <div ref={robotRef} className="relative z-10 flex flex-col items-center">
+            <Robot state={shownRobot} label={T(shownRobot)} />
+            {pendingProposal && <span className="mt-2 rounded-full bg-amber-500/20 px-3 py-1 text-base text-amber-200" data-testid="command-say-haan">{L === 'en' ? 'Say "haan" to save' : '"Haan" boliye to save hoga'}</span>}
+            {note && <span className="mt-2 max-w-sm text-center text-sm text-white/60" data-testid="command-note">{note}</span>}
+            {langs && earMode !== 'live' && !['hi', 'en', 'kn', 'mr'].includes(langs.reply) && (
+              <span className="mt-2 max-w-sm rounded bg-amber-500/15 px-3 py-1 text-center text-sm text-amber-200" data-testid="command-no-voice">voice not available for {liveCmdLang(langs.reply)?.name || langs.reply} — replies are shown as text</span>
+            )}
+          </div>
           {detail && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 max-w-lg rounded-xl border border-white/15 bg-black/80 p-4 text-base" data-testid="command-detail">
               {'kind' in detail
@@ -273,8 +379,18 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
         <aside id={panelHostId} className="hidden lg:block w-[42vw] border-l border-white/10" aria-hidden="true" />
       </div>
 
-      <footer className="grid grid-cols-2 gap-6 border-t border-white/10 px-6 py-4 text-xl" data-testid="command-footer">
-        <p className="truncate"><span className="text-sm uppercase text-white/50">{T('transcript')}</span><br /><span data-testid="command-transcript">{transcript || '…'}</span></p>
+      <div className="px-6 pt-2"><HelpCard screen="command" language={language} /></div>
+      <footer className="grid grid-cols-2 gap-6 border-t border-white/10 px-6 py-4 pb-24 text-xl" data-testid="command-footer">
+        <div className="min-w-0">
+          <span className="text-sm uppercase text-white/50">{T('transcript')}</span><br /><span className="block truncate" data-testid="command-transcript">{transcript || '…'}</span>
+          {lines.length > 0 && (
+            <ul className="mt-2 max-h-28 overflow-y-auto text-base text-white/70" data-testid="command-lines">
+              {lines.map((l, i) => (
+                <li key={i} className="truncate"><span className={`mr-2 font-mono text-[10px] uppercase ${l.who === 'owner' ? 'text-sky-300' : 'text-emerald-300'}`}>{l.who === 'owner' ? (L === 'en' ? 'you' : 'aap') : 'zubaan'}{l.lang ? ` · ${l.lang}` : ''}</span>{l.text}</li>
+              ))}
+            </ul>
+          )}
+        </div>
         <p className="truncate"><span className="text-sm uppercase text-white/50">{T('reply')}</span><br /><span data-testid="command-reply">{reply || '…'}</span></p>
       </footer>
     </div>

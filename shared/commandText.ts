@@ -56,6 +56,11 @@ const T = {
 } as const;
 export type CommandKey = keyof typeof T.hi;
 
+/** The English table: the source for machine-translated screen text in unreviewed languages. */
+export function commandTextTable(lang: 'hi' | 'en' = 'en'): Record<string, string> {
+  return { ...T[lang] } as Record<string, string>;
+}
+
 export function commandText(lang: string | null | undefined, key: CommandKey, vars: Record<string, string | number> = {}): string {
   const s: string = T[commandLang(lang)][key];
   return s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
