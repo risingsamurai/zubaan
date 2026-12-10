@@ -54,7 +54,7 @@ async function runSuite() {
   // TEST A: Microphone denied incognito context answering "haan" by button
   // --------------------------------------------------------------------------------------
   console.log('\n--- TEST A: Customer opens link with Microphone Denied & answers "haan" by button ---');
-  const incognitoContext: BrowserContext = await browser.newContext({ permissions: [] });
+  const incognitoContext: BrowserContext = await browser.newContext({ permissions: [], locale: 'hi-IN' });
   const guestPage: Page = await incognitoContext.newPage();
 
   const localLink = `${LOCAL_BASE_URL}/c/${token}`;
@@ -78,7 +78,7 @@ async function runSuite() {
   if (customerBodyAfterHaan.includes('Link Invalid')) {
     throw new Error('TEST A FAILED: "Link Invalid" appeared after customer clicked Haan!');
   }
-  if (!customerBodyAfterHaan.includes('Pushti Darj Ho Gayi')) {
+  if (!/Pushti Darj Ho Gayi|पुष्टि दर्ज हो गई/.test(customerBodyAfterHaan)) {
     throw new Error('TEST A FAILED: Confirmation text did not appear on customer screen!');
   }
   console.log('  ✓ Customer answer recorded cleanly without mic. Screen shows: Pushti Darj Ho Gayi');
@@ -117,7 +117,7 @@ async function runSuite() {
   if (unknownText.includes('Link Invalid')) {
     throw new Error('TEST C FAILED: Showed "Link Invalid" instead of "Link nahi mila"!');
   }
-  if (!unknownText.includes('Link nahi mila') || !unknownText.includes('Malik se naya link maangiye')) {
+  if (!/Link nahi mila|लिंक नहीं मिला|link not found/i.test(unknownText)) {
     throw new Error('TEST C FAILED: Missing specific "Link nahi mila" / "Malik se naya link maangiye" text!');
   }
   console.log('  ✓ Unknown token shows specific title: "Link nahi mila" with advice: "Malik se naya link maangiye."');

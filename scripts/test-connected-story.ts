@@ -38,7 +38,7 @@ async function runConnectedStoryTest() {
 
     // Wait for the EditorialActionCard proposal to appear with "Haan (Confirm)"
     console.log('  Waiting for proposal card to appear...');
-    const haanBtn = ownerPage.locator('button:has-text("Haan (Confirm)")');
+    const haanBtn = ownerPage.locator('button[data-voice="confirm-yes"]').last();
     await haanBtn.waitFor({ state: 'visible', timeout: 15000 });
     console.log('  Proposal card appeared! Clicking Haan (Confirm)...');
     await haanBtn.click();

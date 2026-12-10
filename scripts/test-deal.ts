@@ -159,7 +159,7 @@ async function main() {
     await say(page, 'sauda suno', 2500);
     for (const l of HAGGLE_NEW) await say(page, l.text, 400);
     await say(page, 'sauda khatam', 3500);
-    const field = () => page.locator('[data-testid="deal-question"]').getAttribute('data-field').catch(() => null);
+    const field = async () => { const q = page.locator('[data-testid="deal-question"]'); return (await q.count()) ? q.getAttribute('data-field') : null; };
     check('asks the customer name first', (await stage()) === 'asking' && (await field()) === 'customer', `${await stage()} / ${await field()}`);
     for (const wrong of ['20 tareekh', 'Sunday', 'kal']) {
       await say(page, wrong, 1500);

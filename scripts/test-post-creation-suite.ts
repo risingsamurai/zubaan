@@ -83,7 +83,7 @@ async function runTestSuite() {
     await page.keyboard.press('Enter');
 
     // Wait for proposal card
-    const haanBtn = page.locator('button:has-text("Haan (Confirm)")').last();
+    const haanBtn = page.locator('button[data-voice="confirm-yes"]').last();
     await haanBtn.waitFor({ state: 'visible', timeout: 6000 });
     console.log('  Proposal card appeared.');
 

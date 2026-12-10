@@ -34,13 +34,17 @@
     "test:ask": "tsx scripts/test-ask.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "start:demo": "tsx scripts/start-demo.ts",
+    "seed:demo-ravi": "tsx scripts/seed-demo-ravi.ts",
+    "start:demo-ravi": "tsx scripts/start-demo-ravi.ts",
     "test:saakh": "tsx scripts/test-saakh.ts",
     "test:shop": "tsx scripts/test-shop.ts",
     "test:call": "tsx scripts/test-call.ts",
     "call:test": "tsx scripts/call-test.ts",
     "test:galla": "tsx scripts/test-galla.ts",
     "test:deal": "tsx scripts/test-deal.ts",
-    "test:panch": "tsx scripts/test-panch.ts"
+    "test:panch": "tsx scripts/test-panch.ts",
+    "test:readbacks": "tsx scripts/test-readbacks.ts",
+    "test:ravi-day": "tsx scripts/test-ravi-day.ts"
   },
   "allowScripts": {
     "better-sqlite3": true
