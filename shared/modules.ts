@@ -294,6 +294,17 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
     unitLabel: 'notes',
   },
   {
+    id: 'baat-pakki',
+    route: '/baat-pakki',
+    labels: { en: 'Baat Pakki', hi: 'बात पक्की', kn: 'ಮಾತು ಪಕ್ಕಾ', mr: 'बात पक्की' },
+    aliases: ['baat pakki', 'sauda', 'deal', 'बात पक्की', 'ಮಾತು ಪಕ್ಕಾ'],
+    functionalKeywords: ['sauda', 'haggle', 'mol bhav', 'deal'],
+    voiceHints: { en: 'say: sauda suno', hi: 'बोलो: सौदा सुनो', hinglish: 'bolo: sauda suno' },
+    description: 'Listens to a haggle; code works out the final terms and asks what is unclear; your "haan" makes the order.',
+    indexMarker: '/1.2',
+    unitLabel: 'deals',
+  },
+  {
     id: 'settings',
     route: '/settings',
     labels: {

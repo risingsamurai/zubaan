@@ -20,6 +20,8 @@ export interface VoiceTraceEntry {
   validationStatus?: 'PASS' | 'FAIL';
   validationErrors?: string[];
   fallbackReason?: string;
+  /** Baat Pakki: the deal engine's own steps; overrides and unclear steps render amber */
+  dealSteps?: Array<{ rule: string; detail: string; status: 'ok' | 'ambiguous' | 'override' | 'missing' }>;
 }
 
 interface VoiceTracePanelProps {
@@ -202,6 +204,16 @@ export const VoiceTracePanel: React.FC<VoiceTracePanelProps> = ({
                   <span className="text-zinc-500 block text-[10px]">Normalized:</span>
                   <span className="text-zinc-400 select-all">"{trace.normalizedText}"</span>
                 </div>
+
+                {trace.dealSteps && trace.dealSteps.length > 0 && (
+                  <ol className="space-y-0.5 text-[10px]" data-testid="trace-deal-steps">
+                    {trace.dealSteps.map((st, k) => (
+                      <li key={k} data-status={st.status} className={st.status === 'ok' ? 'text-zinc-300' : st.status === 'missing' ? 'text-zinc-500' : 'text-amber-400'}>
+                        <span className="font-mono">{st.rule}</span>: {st.detail}
+                      </li>
+                    ))}
+                  </ol>
+                )}
 
                 {/* AI Plan / LLM Telemetry */}
                 {trace.llmTelemetry && (

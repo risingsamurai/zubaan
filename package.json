@@ -30,6 +30,7 @@
     "test:acceptance": "tsx scripts/test-acceptance.ts",
     "test:browser": "tsx scripts/test-browser-voice.ts",
     "eval:ai": "tsx scripts/eval-ai.ts",
+    "eval:deal": "tsx scripts/eval-deal.ts",
     "test:ask": "tsx scripts/test-ask.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "start:demo": "tsx scripts/start-demo.ts",
@@ -37,7 +38,8 @@
     "test:shop": "tsx scripts/test-shop.ts",
     "test:call": "tsx scripts/test-call.ts",
     "call:test": "tsx scripts/call-test.ts",
-    "test:galla": "tsx scripts/test-galla.ts"
+    "test:galla": "tsx scripts/test-galla.ts",
+    "test:deal": "tsx scripts/test-deal.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

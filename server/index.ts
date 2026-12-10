@@ -10,6 +10,7 @@ import { apiRouter } from './routes/api.js';
 import { shopRouter } from './routes/shop.js';
 import { callsRouter } from './routes/calls.js';
 import { gallaRouter } from './routes/galla.js';
+import { dealRouter } from './routes/deal.js';
 import { attachCallStream } from './phoneCall.js';
 import { warmGemini } from './providers/gemini.js';
 
@@ -50,6 +51,7 @@ app.use('/api', apiRouter);
 app.use('/api', shopRouter);
 app.use('/api', callsRouter);
 app.use('/api', gallaRouter);
+app.use('/api', dealRouter);
 
 // Serve client build from client/dist (works whether running from server/ or server/dist/)
 const clientDist = fs.existsSync(path.resolve(process.cwd(), 'client/dist'))

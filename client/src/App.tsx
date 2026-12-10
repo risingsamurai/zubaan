@@ -4,7 +4,7 @@ import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
   HELP_SCREENS, HELP_COMMANDS, helpSpoken, detectLanguageSwitch, APP_LANGUAGES, LANG_STORAGE_KEY, canonicalCommand,
-  detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, detectGallaCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
+  detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, detectGallaCommand, detectDealCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -29,6 +29,7 @@ import { Saakh, type SaakhAction, type SaakhShareInfo } from '../modules/Saakh.j
 import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindow.js';
 import { CallCard, callController } from '../ui/CallCard.js';
 import { Galla, gallaController } from '../modules/Galla.js';
+import { BaatPakki, dealController, DEAL_TRACE_EVENT } from '../modules/BaatPakki.js';
 import { useDataChanged } from '../voice/dataChanged.js';
 import { saakhSummary, type SaakhReportData } from '../modules/SaakhReport.js';
 import { Settings } from '../modules/Settings.js';
@@ -862,7 +863,7 @@ export const App: React.FC = () => {
   // ── Handle voice command ──
   // ── Bolo Aur Becho: speak the screen's reply; an order proposal goes to the existing "haan" flow ──
   const presentShopReply = useCallback(async (r: ShopReply) => {
-    await ackThen(r.say);
+    if (r.say) await ackThen(r.say);
     if (r.proposal) {
       // same steps as the pending-proposal branch of executeRouteResult: read back, wait for "haan"/"nahi"
       setPendingProposal(r.proposal);
@@ -874,6 +875,20 @@ export const App: React.FC = () => {
     }
     resumeListening();
   }, [ackThen, resumeListening, language]);
+  useEffect(() => {
+    const onTrace = (e: Event) => {
+      const d = (e as CustomEvent).detail as { steps: VoiceTraceEntry['dealSteps']; source: string; spans: Array<{ speaker: string; text: string }> };
+      const entry: VoiceTraceEntry = {
+        id: `deal-${Date.now()}`, timestamp: new Date().toISOString(), interimStream: [],
+        finalTranscript: d.spans.map((s) => `${s.speaker}: ${s.text}`).join(' | ').slice(0, 400), normalizedText: '',
+        routerJson: null, executedAction: `baat_pakki (${d.source})`, latencies: { tCaptionMs: null, tNavMs: null, tProposedMs: null },
+        mode: 'deal', dealSteps: d.steps,
+      };
+      setVoiceTraces((prev) => [...prev.slice(-9), entry]);
+    };
+    window.addEventListener(DEAL_TRACE_EVENT, onTrace);
+    return () => window.removeEventListener(DEAL_TRACE_EVENT, onTrace);
+  }, []);
   useEffect(() => {
     const onSay = (e: Event) => { void presentShopReply((e as CustomEvent).detail as ShopReply); };
     window.addEventListener('zubaan:shop-say', onSay);
@@ -966,6 +981,26 @@ export const App: React.FC = () => {
       voiceBus.emit('voice.action_done', { intent: 'anuvaad.heard', latencyMs: Date.now() - ts });
       resumeListening();
       return;
+    }
+    // ── Baat Pakki: "sauda suno" from anywhere. While it listens, every word is the haggle (raw text, before any
+    //    canonical mapping) and nothing is spoken; while it asks, the answer goes to its one question; on the card,
+    //    corrections ("advance 300") go to it and "haan"/"nahi" fall through to the existing proposal flow. ──
+    {
+      const dealStage = dealController.stage();
+      const dealCmd = detectDealCommand(text);
+      if (dealCmd?.kind === 'start' || dealStage === 'listening' || dealStage === 'asking' || (dealStage === 'card' && currentScreenRef.current === 'baat-pakki')) {
+        if (currentScreenRef.current !== 'baat-pakki') {
+          navigateTo('baat-pakki');
+          for (let i = 0; i < 30 && !dealController.handle; i++) await new Promise((r) => setTimeout(r, 50));
+        }
+        const reply = await dealController.handle?.(text, Boolean(pendingProposal));
+        if (reply) {
+          voiceBus.emit('voice.action_done', { intent: `deal:${dealCmd?.kind || dealStage}`, latencyMs: Date.now() - ts });
+          if (reply.silent) { resumeListening(); return; }
+          await presentShopReply(reply);
+          return;
+        }
+      }
     }
     const canonical = canonicalCommand(text);
     if (canonical) text = canonical;
@@ -1863,6 +1898,7 @@ export const App: React.FC = () => {
             {currentScreen === 'daily-hisaab' && <DailyHisaab onOpenGalla={() => navigateTo('galla')} onOpenSaakh={() => { void runSaakh({ kind: 'open' }).then((l) => ackThen(l)); }} />}
             {currentScreen === 'shop' && <ShopWindow language={language} />}
             {currentScreen === 'galla' && <Galla language={language} />}
+            {currentScreen === 'baat-pakki' && <BaatPakki language={language} />}
             {currentScreen === 'saakh' && (
               <Saakh
                 report={saakhReport}

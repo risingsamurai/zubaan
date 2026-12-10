@@ -54,3 +54,5 @@ export { expectedCash, explainGap, SPEAK_MAX, SHOW_MAX, PAIR_LIMIT } from './rec
 export type { Receipt, CashEntry, OpenBalance, ExpectedBreakdown, Explanation, ExplanationCode, Fix, PayMode } from './reconcile.js';
 export { gallaText, gallaLang, rupeesText, allGallaTemplates, explanationLine, GALLA_TEXT_UNREVIEWED } from './gallaText.js';
 export type { GallaKey, GallaLang } from './gallaText.js';
+export { resolveDeal, analyseSpan, nextQuestion, applyAnswer, parseDealCorrection, dealToOrderPayload, dealReady, dealReadback, dealTraceRecord, detectDealCommand, matchCustomer, computeTotals, dealText, questionText, DealSpanSchema, DealSpansSchema, DEAL_SPEAKERS, DEAL_MAX_SECONDS, DEAL_MAX_PRICE, DEAL_MAX_QTY } from './deal.js';
+export type { Deal, DealSpan, DealSpeaker, DealQuestion, DealFieldName, DealTextKey, DealCommand, DealContext, TraceStep, KnownCustomer, CustomerPick, Field as DealField, Unit as DealUnit } from './deal.js';
