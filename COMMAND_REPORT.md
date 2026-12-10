@@ -3,6 +3,28 @@
 Zubaan Command: one full-screen section (/command) where a Gemini Live assistant runs the app's Working features through tools, in 19 languages, with separate input, reply and screen languages.
 
 "Run" below means I ran it. Nothing here was tested with a real microphone, real speakers or a phone (see "Hand tests still needed").
+
+## 00. Update, 10 Dec night: names, "Grahak", English lead-in, text-brain speed, contrast
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Name parser keeps the whole name | Fixed (0a34f1b) | "Meena Joshi ka 5000 ka order" → "Meena Joshi". shared/nameParser.test.ts covers two-word names, ji, single names, "Ravi 500", "Ravi teen hazaar" and मीना जोशी. Only extractCustomerName changed. |
+| 2 | Never save "Grahak" | Fixed (075a56e, 6b4beca) | AI mode with no key falls back to Classic (LLM_NO_KEY). On Gemini 429, timeout or breaker open, Classic runs and keeps the real name. A "Grahak" from the model is replaced by the owner's words. With no name at all the app asks "Grahak ka naam boliye." and saves nothing. server/grahak.test.ts 9/9. The voice-control browser check (AI mode, no key) shows "Meena Joshi". Each suite sets its own brain mode (scripts/lib/brainMode.ts). The askName line was shortened to fit the 5-word voice-ack limit. |
+| 3 | No English lead-in in a Hindi reply | Fixed (b62737c) | Persona: "Speak ONLY in <reply language>… No preamble and no English lead-in." Code: the client reads Gemini's first words; if they are English it cuts the audio and the device voice says the app's own line (logged as a `language` guard, no text). The app's own code-made lines are never flagged. Real Live, 10 Hindi turns: **2/10 English lead-ins before, 0/10 after** (scripts/live-leadin.ts). One wording made Gemini say "SAY:" aloud; reworded, now 0/10. test-command-live 49/49. |
+| 4 | Text-brain model and timeout | Partly: timeout set, default unchanged (ee5d262) | 20 real requests each (scripts/probe-brain.ts, real context pack, temp DB): see table below. The default stays gemini-3.5-flash-lite: 2.5 is unavailable, and 3.1 had 25% errors and 50% on the eval. Timeout = max(3000, 7587+500) capped → **5000 ms**. Neither model reaches 90% on the 60-case live eval sample. |
+| 5 | AA contrast on home and /command at 1366×768 | Fixed (f4fc64b) | axe-core (@axe-core/playwright), rule color-contrast: **38 failures → 0** (home 260 elements pass, /command 40). Not-ready cards are still greyed (grayscale and a dashed border, no opacity). test-design, test-pill-overlap and voice coverage (214/214) pass. Run with `BASE_URL=… npx tsx scripts/test-contrast.ts`. |
+
+Text-brain models (10 Dec, real key, Hindi context, 10 cases × 2):
+
+| Model | Answered | Correct tool | p50 | p90 | Errors | Live eval (60-case sample, 20 s timeout) |
+|---|---|---|---|---|---|---|
+| gemini-2.5-flash-lite | 0/20 | – | – | – | 20× HTTP 404 "no longer available to new users" | not run |
+| gemini-3.1-flash-lite | 15/20 | 14 | 1233 ms | 1381 ms | 5× 429 (an earlier run: all 503 "high demand") | 30/60 (50%): 18 timeouts, 1× 429, 10 wrong tool, 1 injection case; p50 4752 ms |
+| gemini-3.5-flash-lite (default) | 20/20 | 18 | 1266 ms | 7587 ms | 0 (4 answers over 3000 ms) | 47/60 (78%): 11 wrong tool, 2 network/timeout; p50 4137 ms |
+
+The 3.1 latency is the fastest when it answers, but on this key it fails a quarter of requests or more. Recheck it when its quota and demand settle. A command the text brain does not answer within 5 s is still handled by Classic.
+
+Tests this round (own servers on 4397/4393/4385, temp DBs; 4000/4100 not used): test:shared 1176/1176; test:server 214 pass, 3 skipped; test-command-live 49/49; test-design, test-pill-overlap, test-contrast pass; voice coverage 100%. The suite run in 0.6 (no resets between suites) passed after item 2. **test-readbacks fails 2 checks, and fails the same way before these changes** (the Service DNA read-back shows the Visual Promise read-back). It was not fixed here.
 ## 0. Update, 10 Dec evening: Gemini failures, one voice control, design system, Home and Command Center
 
 ### 0.1 Why Gemini was failing (cause, from real requests)
