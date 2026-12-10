@@ -1,5 +1,6 @@
 // shared/confirmIntent.ts — natural confirmation for a PENDING write (Zubaan Command). Hindi (Roman, Devanagari,
-// Hinglish) and English only. The classifier only labels the owner's reply to the read-back:
+// Hinglish) and English, plus short yes/no words in every Command Center language (MULTI_YES / MULTI_NO; the
+// Gemini classifier handles longer replies in any language). The classifier only labels the owner's reply to the read-back:
 //   yes | no | change | unclear
 // It can never create or edit a proposal. Code applies the gates: a yes counts only with confidence ≥ 0.85
 // AND within 30 s of the read-back; anything else is asked again. "change" text is parsed by the existing
@@ -19,7 +20,7 @@ export type ConfirmLabel = z.infer<typeof ConfirmLabelSchema>;
 
 // Whole-reply phrases (after normalising). 50+ each.
 export const YES_PHRASES = [
-  'haan', 'han', 'haa', 'haanji', 'haan ji', 'ha ji', 'ji haan', 'ji', 'haan haan', 'haan sahi hai', 'sahi hai', 'sahi', 'bilkul sahi',
+  'haan', 'han', 'haa', 'ha', 'haanji', 'haan ji', 'ha ji', 'ji haan', 'ji', 'haan haan', 'haan sahi hai', 'sahi hai', 'sahi', 'bilkul sahi',
   'theek hai', 'thik hai', 'theek', 'thik', 'bilkul', 'bilkul theek', 'kar do', 'kardo', 'kar dijiye', 'kar dena', 'haan kar do',
   'ho jaye', 'chalega', 'chalo theek hai', 'done', 'pakka', 'pakka hai', 'save karo', 'save kar do', 'likh do', 'likh lo', 'jama karo',
   'bhej do', 'haan bhej do', 'haan sahi hai bhej do', 'sahi hai bhej do', 'theek hai bhej do', 'haan karo', 'zaroor', 'ji bilkul',
@@ -35,8 +36,50 @@ export const NO_PHRASES = [
   'dont send', 'never mind', 'nevermind', 'thats wrong', 'that is wrong', 'no no',
   'नहीं', 'नही', 'ना', 'मत करो', 'गलत है', 'गलत', 'रहने दो', 'रद्द करो', 'कैंसल', 'अभी नहीं', 'मत भेजो', 'नहीं नहीं',
 ];
-const YES_SET = new Set(YES_PHRASES);
-const NO_SET = new Set(NO_PHRASES);
+/** Short yes / no words in the other Command Center languages (shared/commandLive.ts). Not reviewed by native speakers. */
+export const MULTI_YES: Record<string, string[]> = {
+  bn: ['হ্যাঁ', 'হ্যা', 'হাঁ', 'ঠিক আছে', 'ঠিক', 'আচ্ছা', 'হ্যাঁ ঠিক আছে', 'করে দাও'],
+  mr: ['हो', 'होय', 'बरोबर', 'ठीक आहे', 'हो बरोबर', 'चालेल', 'कर', 'हो कर'],
+  te: ['అవును', 'సరే', 'ఔను', 'అవును సరే', 'సరిగ్గా ఉంది', 'చేయండి'],
+  ta: ['ஆமா', 'ஆமாம்', 'சரி', 'ஆமாம் சரி', 'சரியா இருக்கு', 'செய்யுங்க'],
+  gu: ['હા', 'હાં', 'બરાબર', 'ઠીક છે', 'હા બરાબર', 'કરી દો'],
+  kn: ['ಹೌದು', 'ಸರಿ', 'ಆಯ್ತು', 'ಹೌದು ಸರಿ', 'ಮಾಡಿ', 'ಓಕೆ'],
+  ml: ['അതെ', 'ശരി', 'ഉവ്വ്', 'അതെ ശരി', 'ചെയ്യൂ'],
+  or: ['ହଁ', 'ହଁ ଠିକ ଅଛି', 'ଠିକ ଅଛି', 'ଠିକ୍', 'କରିଦିଅ'],
+  pa: ['ਹਾਂ', 'ਹਾਂਜੀ', 'ਠੀਕ ਹੈ', 'ਹਾਂ ਠੀਕ ਹੈ', 'ਕਰ ਦਿਓ', 'ਸਹੀ ਹੈ'],
+  es: ['sí', 'si', 'vale', 'correcto', 'claro', 'de acuerdo', 'sí correcto'],
+  fr: ['oui', 'd accord', 'c est bon', 'exact', 'oui c est ça', 'parfait'],
+  ar: ['نعم', 'أيوه', 'ايوه', 'أجل', 'صح', 'تمام', 'موافق'],
+  pt: ['sim', 'certo', 'isso', 'pode', 'correto', 'tá bom', 'ta bom'],
+  ru: ['да', 'верно', 'правильно', 'хорошо', 'да верно', 'ладно'],
+  de: ['richtig', 'genau', 'stimmt', 'ja genau', 'ja richtig', 'in ordnung'], // bare "ja" left out: in Hindi it means "go"
+  ja: ['はい', 'そうです', 'ええ', 'はいそうです', 'お願いします', 'オーケー'],
+  zh: ['是', '是的', '对', '对的', '好的', '好', '可以'],
+};
+export const MULTI_NO: Record<string, string[]> = {
+  bn: ['না', 'না না', 'ভুল', 'বাতিল', 'করো না'],
+  mr: ['नाही', 'नको', 'चूक', 'नाही नाही', 'रद्द कर'],
+  te: ['కాదు', 'వద్దు', 'తప్పు', 'కాదు కాదు'],
+  ta: ['இல்லை', 'வேண்டாம்', 'தப்பு', 'இல்ல'],
+  gu: ['ના', 'નહીં', 'ખોટું', 'ના ના'],
+  kn: ['ಇಲ್ಲ', 'ಬೇಡ', 'ತಪ್ಪು', 'ಇಲ್ಲ ಇಲ್ಲ'],
+  ml: ['ഇല്ല', 'വേണ്ട', 'തെറ്റ്'],
+  or: ['ନା', 'ନାହିଁ', 'ଭୁଲ'],
+  pa: ['ਨਹੀਂ', 'ਨਾ', 'ਗਲਤ', 'ਨਹੀਂ ਨਹੀਂ'],
+  es: ['no', 'no no', 'incorrecto', 'cancela', 'mal'],
+  fr: ['non', 'non non', 'pas correct', 'annule', 'faux'],
+  ar: ['لا', 'لأ', 'غلط', 'إلغاء'],
+  pt: ['não', 'nao', 'errado', 'cancela'],
+  ru: ['нет', 'неверно', 'отмена', 'нет нет'],
+  de: ['nein', 'falsch', 'abbrechen', 'nein nein'],
+  ja: ['いいえ', 'いや', '違います', 'ちがう'],
+  zh: ['不', '不是', '不对', '错了', '取消'],
+};
+const YES_SET = new Set([...YES_PHRASES, ...Object.values(MULTI_YES).flat()]);
+const NO_SET = new Set([...NO_PHRASES, ...Object.values(MULTI_NO).flat()]);
+const MULTI_YES_LEAD = Object.values(MULTI_YES).flat().filter((w) => !/^[a-z ]+$/.test(w));
+const MULTI_NO_LEAD = Object.values(MULTI_NO).flat().filter((w) => !/^[a-z ]+$/.test(w));
+const leadOf = (t: string, words: string[]) => words.filter((w) => t === w || t.startsWith(`${w} `)).sort((a, b) => b.length - a.length)[0] || '';
 const YES_LEAD = /^(haan|han|haa|haanji|ji haan|yes|yeah|ok|okay|theek hai|sahi hai|bilkul|हाँ|हां|जी हाँ|ठीक है|सही है)\b/;
 const NO_LEAD = /^(nahi|nahin|nai|no|nope|galat|mat|cancel|नहीं|नही|गलत|मत)\b/;
 // a number, a date or a field after "no" → a change ("nahi, 1800 karo", "no, advance 300", "nahi kal tak")
@@ -45,7 +88,7 @@ const CHANGE_HINT = /\d|\b(advance|total|baaki|balance|tareekh|date|kal|parson|p
 const HEDGE = /\b(baad mein|baad me|dekhenge|dekhte hain|shayad|maybe|lekin|par abhi|but|later|sochna|soch ke|pata nahi|ruko zara|ek minute|abhi nahi|not sure|हो सकता|बाद में|शायद|देखेंगे)\b/;
 
 export function normaliseReply(text: string): string {
-  return String(text || '').toLowerCase().replace(/[.,!?।"'’]/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(text || '').toLowerCase().replace(/[.,!?।"'’。、，！？،¿¡]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /** Offline classifier: exact phrases, then leading yes/no with hedges and change hints. */
@@ -55,18 +98,22 @@ export function classifyReplyOffline(text: string): ConfirmLabel {
   const hedged = HEDGE.test(t);
   if (YES_SET.has(t) && !hedged) return { intent: 'yes', confidence: 0.97 };
   if (NO_SET.has(t)) return { intent: 'no', confidence: 0.97 };
-  const yesLead = YES_LEAD.test(t);
-  const noLead = NO_LEAD.test(t);
+  const multiNo = leadOf(t, MULTI_NO_LEAD);
+  const multiYes = leadOf(t, MULTI_YES_LEAD);
+  const yesLead = YES_LEAD.test(t) || Boolean(multiYes);
+  const noLead = NO_LEAD.test(t) || Boolean(multiNo);
   if (noLead) {
-    const rest = t.replace(NO_LEAD, '').trim();
+    const rest = (NO_LEAD.test(t) ? t.replace(NO_LEAD, '') : t.slice(multiNo.length)).trim();
     if (rest && CHANGE_HINT.test(rest)) return { intent: 'change', confidence: 0.9, change_text: rest };
     if (hedged || yesLead) return { intent: 'unclear', confidence: 0.4 };
     return { intent: 'no', confidence: rest ? 0.86 : 0.95 };
   }
   if (yesLead) {
     if (hedged) return { intent: 'unclear', confidence: 0.4 };
-    const rest = t.replace(YES_LEAD, '').trim();
+    const rest = (YES_LEAD.test(t) ? t.replace(YES_LEAD, '') : t.slice(multiYes.length)).trim();
     if (!rest || YES_SET.has(rest)) return { intent: 'yes', confidence: 0.92 };
+    // "haan par 500 nahi 600": a yes with a corrected number is a change, read back again
+    if (/\d+\s*(nahi|नहीं|not|no)\s*,?\s*\d+/.test(rest) || (/^(par|lekin|but|पर|लेकिन)\b/.test(rest) && /\d/.test(rest))) return { intent: 'change', confidence: 0.88, change_text: rest.replace(/^(par|lekin|but|पर|लेकिन)\s*/, '') };
     if (/\b(nahi|no|mat|galat|नहीं)\b/.test(rest)) return { intent: 'unclear', confidence: 0.3 };
     if (CHANGE_HINT.test(rest) && /\d/.test(rest)) return { intent: 'change', confidence: 0.86, change_text: rest };
     return { intent: 'yes', confidence: 0.86 };

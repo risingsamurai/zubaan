@@ -69,3 +69,44 @@ describe('the code gates', () => {
     expect(isExactConfirmPhrase('haan haan, baad mein dekhenge')).toBe(false);
   });
 });
+
+describe('natural yes / no in every Command Center language (Phase D)', () => {
+  const YES: Record<string, string[]> = {
+    hi: ['haan', 'ha', 'sahi hai', 'सही है', 'theek hai', 'kar do'], en: ['correct', 'yes', 'perfect'],
+    bn: ['হ্যাঁ', 'ঠিক আছে'], mr: ['होय', 'हो', 'बरोबर'], te: ['అవును', 'సరే'], ta: ['ஆமாம்', 'சரி'], gu: ['હા', 'બરાબર'],
+    kn: ['ಹೌದು', 'ಸರಿ'], ml: ['അതെ', 'ശരി'], or: ['ହଁ'], pa: ['ਹਾਂ', 'ਠੀਕ ਹੈ'], es: ['sí', 'vale'], fr: ['oui', "d'accord"],
+    ar: ['نعم', 'تمام'], pt: ['sim', 'certo'], ru: ['да', 'верно'], de: ['ja genau', 'richtig'], ja: ['はい', 'はい。'], zh: ['是的', '对'],
+  };
+  const NO: Record<string, string[]> = {
+    hi: ['nahi', 'nahi nahi', 'नहीं'], en: ['no', 'wrong'], bn: ['না'], mr: ['नाही', 'नको'], te: ['కాదు'], ta: ['இல்லை'], gu: ['ના'],
+    kn: ['ಇಲ್ಲ', 'ಬೇಡ'], ml: ['ഇല്ല'], or: ['ନା'], pa: ['ਨਹੀਂ'], es: ['no'], fr: ['non'], ar: ['لا'], pt: ['não'], ru: ['нет'], de: ['nein'], ja: ['いいえ'], zh: ['不对'],
+  };
+  for (const [lang, words] of Object.entries(YES)) {
+    it.each(words)(`${lang} yes: %s`, (w) => {
+      const l = classifyReplyOffline(w);
+      expect(l.intent).toBe('yes');
+      expect(decideConfirm(l, 0, 1000)).toEqual({ action: 'confirm' });
+    });
+  }
+  for (const [lang, words] of Object.entries(NO)) {
+    it.each(words)(`${lang} no: %s`, (w) => {
+      expect(classifyReplyOffline(w).intent).toBe('no');
+      expect(decideConfirm(classifyReplyOffline(w), 0, 1000)).toEqual({ action: 'reject' });
+    });
+  }
+  it('tricky: "haan par 500 nahi 600" → change, read back again', () => {
+    const l = classifyReplyOffline('haan par 500 nahi 600');
+    expect(l.intent).toBe('change');
+    expect(decideConfirm(l, 0, 1000)).toEqual({ action: 'change', text: '500 nahi 600' });
+  });
+  it('tricky: "nahi nahi" → no; silence → nothing', () => {
+    expect(classifyReplyOffline('nahi nahi').intent).toBe('no');
+    expect(decideConfirm(classifyReplyOffline(''), 0, 1000)).toEqual({ action: 'ask_again', reason: 'unclear' });
+  });
+  it('a bare "ja" (Hindi: "go") is never a yes', () => {
+    expect(classifyReplyOffline('ja').intent).not.toBe('yes');
+  });
+  it('a yes after 30 s is asked again in every language', () => {
+    expect(decideConfirm(classifyReplyOffline('ಹೌದು'), 0, 31_000)).toEqual({ action: 'ask_again', reason: 'too_late' });
+  });
+});
