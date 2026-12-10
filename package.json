@@ -36,7 +36,8 @@
     "test:saakh": "tsx scripts/test-saakh.ts",
     "test:shop": "tsx scripts/test-shop.ts",
     "test:call": "tsx scripts/test-call.ts",
-    "call:test": "tsx scripts/call-test.ts"
+    "call:test": "tsx scripts/call-test.ts",
+    "test:galla": "tsx scripts/test-galla.ts"
   },
   "allowScripts": {
     "better-sqlite3": true

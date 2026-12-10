@@ -8,6 +8,7 @@ import { migration003 } from './migrations/003-apni-bhasha.js';
 import { migration004 } from './migrations/004-saakh.js';
 import { migration005 } from './migrations/005-shop-window.js';
 import { migration006 } from './migrations/006-phone-calls.js';
+import { migration007 } from './migrations/007-galla.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,4 +45,5 @@ export function initDb() {
   migration004(db);
   migration005(db);
   migration006(db);
+  migration007(db);
 }

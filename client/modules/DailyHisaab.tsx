@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDataChanged } from '../voice/dataChanged.js';
-import { tx } from '@zubaan/shared';
+import { tx, gallaText, rupeesText, getUiLang } from '@zubaan/shared';
 
-export const DailyHisaab: React.FC<{ onOpenSaakh?: () => void }> = ({ onOpenSaakh }) => {
+export const DailyHisaab: React.FC<{ onOpenSaakh?: () => void; onOpenGalla?: () => void }> = ({ onOpenSaakh, onOpenGalla }) => {
   const [commitments, setCommitments] = useState<any[]>([]);
   // Same server function that answers "aaj kitna kamaya" by voice (advances + payments, IST ranges)
   const [byRange, setByRange] = useState<Record<string, number> | null>(null);
+  // Galla Milan: today's cash count, if any (same receipts as the rows below)
+  const [galla, setGalla] = useState<{ closing: { counted: number; expected: number; gap: number; status: string } | null } | null>(null);
 
   const refresh = useCallback(() => {
     fetch('/api/commitments').then((r) => r.json()).then(setCommitments).catch(() => {});
     fetch('/api/hisaab').then((r) => r.json()).then(setByRange).catch(() => {});
+    fetch('/api/galla/today').then((r) => r.json()).then(setGalla).catch(() => {});
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
   useDataChanged(refresh);
@@ -25,6 +28,12 @@ export const DailyHisaab: React.FC<{ onOpenSaakh?: () => void }> = ({ onOpenSaak
         <p className="text-xs text-gray-400 mt-1">
           {tx("Kewal real data records se ganana kiya gaya hisaab.")}
         </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-zinc-300" data-testid="hisaab-galla" data-status={galla?.closing?.status || 'none'}>
+          <span>{galla?.closing
+            ? gallaText(getUiLang(), 'hisaabRow', { counted: rupeesText(galla.closing.counted), expected: rupeesText(galla.closing.expected), gap: rupeesText(galla.closing.gap) })
+            : gallaText(getUiLang(), 'notCountedToday')}</span>
+          {onOpenGalla && <button type="button" data-voice="dh-galla" onClick={onOpenGalla} className="rounded-md border border-[#0f3460] px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-400">{tx('Galla Milan')}</button>}
+        </div>
         {onOpenSaakh && (
           <button type="button" data-voice="dh-saakh" onClick={onOpenSaakh} className="mt-3 rounded-md border border-[#0f3460] px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-400">{tx('Saakh report')}</button>
         )}

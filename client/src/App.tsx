@@ -4,7 +4,7 @@ import {
   MODULE_REGISTRY, route, splitCompoundClauses, normalize, parsePartial,
   actionRegistry, getAllGlobalActions, SCREEN_ACTIONS, t, tKey, voiceAck, brainUi, readOutText, isPressableAction,
   HELP_SCREENS, HELP_COMMANDS, helpSpoken, detectLanguageSwitch, APP_LANGUAGES, LANG_STORAGE_KEY, canonicalCommand,
-  detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
+  detectShopQuestion, nameCore, detectSaakhCommand, detectShopWindowCommand, detectGallaCommand, shopText, saakhText, SAAKH_DEFAULT_MONTHS, SAAKH_SHARE_DAYS,
 } from '@zubaan/shared';
 import type { HelpScreen } from '@zubaan/shared';
 import { RobustRecognizer } from '../voice/robustRecognizer.js';
@@ -28,6 +28,7 @@ import { DailyHisaab } from '../modules/DailyHisaab.js';
 import { Saakh, type SaakhAction, type SaakhShareInfo } from '../modules/Saakh.js';
 import { ShopWindow, shopController, type ShopReply } from '../modules/ShopWindow.js';
 import { CallCard, callController } from '../ui/CallCard.js';
+import { Galla, gallaController } from '../modules/Galla.js';
 import { useDataChanged } from '../voice/dataChanged.js';
 import { saakhSummary, type SaakhReportData } from '../modules/SaakhReport.js';
 import { Settings } from '../modules/Settings.js';
@@ -1011,6 +1012,24 @@ export const App: React.FC = () => {
       }
     }
 
+    // ── Galla Milan (offline cash count): "galla gino" and expense / withdrawal / morning-float phrases work from
+    //    any screen; while counting, everything said on its screen goes to the count (no AI). ──
+    const gallaCmd = detectGallaCommand(text);
+    const gallaAnywhere = gallaCmd && ['start', 'expense', 'withdrawal', 'opening'].includes(gallaCmd.kind);
+    const gallaBusy = here === 'galla' && gallaController.busy() && !pendingProposal;
+    if (gallaAnywhere || gallaBusy || (gallaCmd && here === 'galla')) {
+      if (currentScreenRef.current !== 'galla') {
+        navigateTo('galla');
+        for (let i = 0; i < 30 && !gallaController.handle; i++) await new Promise((r) => setTimeout(r, 50));
+      }
+      const reply = await gallaController.handle?.(text);
+      if (reply) {
+        voiceBus.emit('voice.action_done', { intent: `galla:${gallaCmd?.kind || 'count'}`, latencyMs: Date.now() - ts });
+        await presentShopReply(reply);
+        return;
+      }
+    }
+
     // ── Phone Karega: "X ko phone karke pucho/batao …", the call's "haan"/"nahi" (only when no proposal is
     //    pending), and "call band karo". The server checks contact + allowlist; nothing is dialled before "haan". ──
     const callReply = await callController.handle?.(text, Boolean(pendingProposal));
@@ -1841,8 +1860,9 @@ export const App: React.FC = () => {
             {currentScreen === 'service-dna' && <ServiceDNA language={language} onOpenOrder={openOrder} />}
             {currentScreen === 'dispute-twin' && <DisputeTwin language={language} onOpenOrder={openOrder} />}
             {currentScreen === 'visual-promise' && <VisualPromise language={language} onOpenOrder={openOrder} />}
-            {currentScreen === 'daily-hisaab' && <DailyHisaab onOpenSaakh={() => { void runSaakh({ kind: 'open' }).then((l) => ackThen(l)); }} />}
+            {currentScreen === 'daily-hisaab' && <DailyHisaab onOpenGalla={() => navigateTo('galla')} onOpenSaakh={() => { void runSaakh({ kind: 'open' }).then((l) => ackThen(l)); }} />}
             {currentScreen === 'shop' && <ShopWindow language={language} />}
+            {currentScreen === 'galla' && <Galla language={language} />}
             {currentScreen === 'saakh' && (
               <Saakh
                 report={saakhReport}

@@ -283,6 +283,17 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
     unitLabel: 'products',
   },
   {
+    id: 'galla',
+    route: '/galla',
+    labels: { en: 'Galla Milan', hi: 'गल्ला मिलान', kn: 'ಗಲ್ಲಾ ಮಿಲನ', mr: 'गल्ला मिलान' },
+    aliases: ['galla milan', 'galla', 'cash count', 'गल्ला मिलान', 'ಗಲ್ಲಾ ಮಿಲನ', 'गल्ला'],
+    functionalKeywords: ['galla', 'cash count', 'chillar', 'notes count'],
+    voiceHints: { en: 'say: galla gino', hi: 'बोलो: गल्ला गिनो', hinglish: 'bolo: galla gino' },
+    description: 'Count the cash drawer by voice; compares with the day\'s records and explains a difference. No AI.',
+    indexMarker: '/1.1',
+    unitLabel: 'notes',
+  },
+  {
     id: 'settings',
     route: '/settings',
     labels: {
