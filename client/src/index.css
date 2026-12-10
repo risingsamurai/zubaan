@@ -4,9 +4,9 @@
 
 body {
   margin: 0;
-  background-color: #1a1a2e;
-  color: #e8e8e8;
-  font-family: 'Inter', 'Noto Sans Devanagari', 'Noto Sans Kannada', sans-serif;
+  background-color: var(--z-bg);
+  color: var(--z-text);
+  font-family: var(--z-font);
   -webkit-font-smoothing: antialiased;
 }
 

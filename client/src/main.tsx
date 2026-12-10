@@ -4,6 +4,7 @@ import { App } from './App.js';
 import { GuestPage } from './GuestPage.js';
 import { SaakhPublicPage } from './SaakhPublicPage.js';
 import { ShopPublicPage } from './ShopPublicPage.js';
+import './theme.css';
 import './index.css';
 
 const isGuest = window.location.pathname.startsWith('/c/');
