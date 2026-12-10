@@ -33,7 +33,7 @@ import { PanchOverlay, panchController } from '../ui/PanchOverlay.js';
 import { CommandMode, commandController, emitCommandEvent } from '../modules/CommandMode.js';
 import { recordLatency } from '../voice/latencyStats.js';
 import { parseContactVoice, contactReadback, isExactConfirmPhrase, classifyReplyOffline, type ContactVoice } from '@zubaan/shared';
-import { COMMAND_OPEN, commandText, isCommandClientTool, liveCmdLang, parseLanguageSwitch, langSwitchLine, type CommandToolResult, type LangSwitch } from '@zubaan/shared';
+import { COMMAND_OPEN, commandText, isCommandClientTool, liveCmdLang, parseLanguageSwitch, langSwitchLine, type CommandToolResult, type LangSwitch, detectLineLang, formatLangTag } from '@zubaan/shared';
 import type { CommandModeHooks } from '../voice/liveVoice.js';
 import { Galla, gallaController } from '../modules/Galla.js';
 import { BaatPakki, dealController, DEAL_TRACE_EVENT } from '../modules/BaatPakki.js';
@@ -277,8 +277,8 @@ export const App: React.FC = () => {
   const commandHooksRef = useRef<CommandModeHooks>({
     isHolding: () => Boolean(pendingProposalRefEarly.current),
     onToolCall: (call, heard) => runCommandToolRef.current(call, heard),
-    onOwnerLine: (text, final) => { if (final) liveHeardRef.current = text; emitCommandEvent({ type: 'owner-line', text, final, lang: cmdLangsRef.current.input }); },
-    onModelLine: (text, final) => emitCommandEvent({ type: 'model-line', text, final, lang: cmdLangsRef.current.reply }),
+    onOwnerLine: (text, final) => { if (final) liveHeardRef.current = text; emitCommandEvent({ type: 'owner-line', text, final, lang: detectLineLang(text, cmdLangsRef.current.input) }); },
+    onModelLine: (text, final) => emitCommandEvent({ type: 'model-line', text, final, lang: detectLineLang(text, cmdLangsRef.current.reply) }),
     onNumberMismatch: (lines, _spoken, extra) => {
       // Logged without audio or text: only which numbers were added. The code-made lines are said again.
       fetch('/api/command/guard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ extra, lines: lines.length }) }).catch(() => {});
@@ -1206,7 +1206,7 @@ export const App: React.FC = () => {
       // "ab Tamil mein bolo", "reply in English", "screen Hindi mein karo": local, no model call.
       const sw = !pendingProposalRef.current ? parseLanguageSwitch(text) : null;
       if (sw) {
-        emitCommandEvent({ type: 'owner-line', text, final: true, lang: cmdLangsRef.current.input });
+        emitCommandEvent({ type: 'owner-line', text, final: true, lang: detectLineLang(text, cmdLangsRef.current.input) });
         const r = applyCommandLanguageRef.current(sw);
         await speakAndResume(r.say);
         return;
@@ -2121,6 +2121,8 @@ export const App: React.FC = () => {
         fallbackReason={lastFallbackReason}
         onOpenSettings={() => navigateTo('settings')}
         onOpenCommand={openCommand}
+        commandLangTag={commandOpen ? formatLangTag(cmdLangs) : undefined}
+        onCommandLanguage={commandOpen ? (code: string) => { applyCommandLanguageRef.current({ input: code, reply: code, screen: code } as LangSwitch); } : undefined}
       />
 
       {/* Typed Command Box for voice fallback and test automation */}
@@ -2501,7 +2503,7 @@ export const App: React.FC = () => {
               onConfirm={handleConfirm}
               micMuted={micMuted}
               engine={earMode}
-              langTag={commandOpen ? `${cmdLangs.input.toUpperCase()} → ${cmdLangs.reply.toUpperCase()}` : undefined}
+              langTag={commandOpen ? formatLangTag(cmdLangs) : undefined}
               engineLabel={commandOpen ? (earMode === 'browser' ? 'OFFLINE · browser voice' : earMode === 'connecting' ? (earDetail === 'switching' ? 'switching…' : 'connecting…') : undefined) : undefined}
               micLevelSource={recognizerRef.current}
               onToggleMic={ps === 'off' ? () => { void toggleSessionRef.current(); } : toggleMicMute}

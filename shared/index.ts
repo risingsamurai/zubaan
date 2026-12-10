@@ -65,3 +65,4 @@ export { COMMAND_FEATURES, commandText, commandTextTable, commandLang, stepLabel
 export * from './commandLive.js';
 export * from './contactVoice.js';
 export * from './brandNames.js';
+export * from './langTag';

@@ -252,6 +252,14 @@ async function main() {
     for (let i = 0; i < 60 && tokenBodies.length === tokensB; i++) await sleep(50);
     check('"reply in English" switches locally (no tool needed)', tokenBodies.length > tokensB && tokenBodies[tokenBodies.length - 1]?.bidiGenerateContentSetup?.generationConfig?.speechConfig?.languageCode === 'en-IN');
     await page.waitForTimeout(600);
+    // one source of truth: header, pill and top bar show the same tag
+    const tags = await page.evaluate(() => ['command-langs', 'pill-lang', 'topnav-langs'].map((id) => (document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').trim().toUpperCase().match(/[A-Z]{2,3} → [A-Z]{2,3} · [A-Z]{2,3}/)?.[0] || ''));
+    check('header, pill and top bar show the same input → reply · screen', tags[0] !== '' && tags.every((t) => t === tags[0]), JSON.stringify(tags));
+    // the transcript tag comes from what was said: an English line under a Hindi input is tagged EN
+    owner('thank you very much'); turnEnd();
+    await page.waitForTimeout(500);
+    const tagLine = await page.evaluate(() => [...document.querySelectorAll('li')].map((l) => (l as HTMLElement).innerText).find((t) => t.includes('thank you very much')) || '');
+    check('English line tagged EN (not HI)', /· en/i.test(tagLine) && !/· hi/i.test(tagLine), tagLine);
 
     console.log('\n[9] exit_command_center returns to the screen before');
     console.log('\n[9b] Typed text / suggestion chips go to Gemini Live (not the text brain); the top bar names Gemini');

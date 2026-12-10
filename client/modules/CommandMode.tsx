@@ -10,6 +10,7 @@ import {
   COMMAND_EXIT, COMMAND_STOP, COMMAND_CAPABILITIES, COMMAND_WHAT_IS, type CommandFeature,
   liveCmdLang, type LangSwitch,
 } from '@zubaan/shared';
+import { formatLangTag } from '@zubaan/shared';
 import { HelpCard } from '../ui/HelpCard.js';
 import { recordLatency } from '../voice/latencyStats.js';
 
@@ -334,7 +335,7 @@ export const CommandMode: React.FC<Props> = ({ language, sessionState, pendingPr
         <div className="flex items-center gap-3 text-2xl font-semibold tracking-tight">🤖 {T('title')}
           {langs && (
             <span className="rounded-full border border-white/15 px-3 py-1 font-mono text-xs uppercase tracking-wider text-white/70" data-testid="command-langs" title="input → reply · screen">
-              {langs.input} → {langs.reply} · {L === 'en' ? 'screen' : 'screen'} {langs.screen}
+              {formatLangTag(langs)}
               {!['hi', 'en'].includes(langs.screen) && <span className="ml-2 text-amber-300 normal-case" data-testid="command-unreviewed">{uiText?.fallback ? `${liveCmdLang(langs.screen)?.name || langs.screen}: translation not available, English shown` : 'unreviewed translation'}</span>}
             </span>
           )}

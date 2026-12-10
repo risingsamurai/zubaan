@@ -15,6 +15,9 @@ interface TopNavProps {
   fallbackReason?: string | null;
   onOpenSettings?: () => void;
   onOpenCommand?: () => void;
+  /** On /command: the shared "IN → REPLY · SCREEN" tag, and a handler that sets all three to one language. */
+  commandLangTag?: string;
+  onCommandLanguage?: (code: string) => void;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -30,6 +33,8 @@ export const TopNav: React.FC<TopNavProps> = ({
   fallbackReason,
   onOpenSettings,
   onOpenCommand,
+  commandLangTag,
+  onCommandLanguage,
 }) => {
   // Requirement 1: Show "AI: <provider>" only when a real provider answered the last request.
   // When no key is set or the adapter is fake, show "Classic" and NEVER "AI: Fake".
@@ -85,8 +90,9 @@ export const TopNav: React.FC<TopNavProps> = ({
         {/* Language selector chip */}
         <select
           value={language}
-          onChange={(e) => onLanguageChange(e.target.value as Language)}
+          onChange={(e) => { const v = e.target.value as Language; if (onCommandLanguage) onCommandLanguage(v.slice(0, 2)); else onLanguageChange(v); }}
           data-voice="global-lang"
+          title={commandLangTag ? `input → reply · screen: ${commandLangTag}` : undefined}
           className="bg-[#111111] border border-[#1F1F1F] text-gray-300 rounded px-2.5 py-1.5 outline-none hover:border-gray-500 transition cursor-pointer"
         >
           <option value="hi-IN">हिं (Hindi)</option>
@@ -94,6 +100,9 @@ export const TopNav: React.FC<TopNavProps> = ({
           <option value="kn-IN">ಕನ್ನ (Kannada)</option>
           <option value="mr-IN">मरा (Marathi)</option>
         </select>
+        {commandLangTag && (
+          <span data-testid="topnav-langs" className="rounded border border-[#1F1F1F] bg-[#111111] px-2.5 py-1.5 text-gray-300" title="input → reply · screen">{commandLangTag}</span>
+        )}
 
         {/* Speech Provider Chip */}
         <span className="hidden sm:inline-block px-2.5 py-1.5 rounded bg-[#111111] border border-[#1F1F1F] text-gray-400">
